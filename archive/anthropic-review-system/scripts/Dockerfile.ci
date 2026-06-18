@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1
+#
+# templates/scripts/Dockerfile.ci
+#
+# Cost-aware local CI image. Pairs with templates/scripts/docker-compose.ci.yml
+# and templates/scripts/ci-local. Goal: a deterministic environment that
+# matches what GitHub Actions runs, so adopters can validate locally without
+# burning CI minutes on every push.
+#
+# Build context is the repo root (compose passes context: .); the bind-mounted
+# /workspace at runtime overlays the COPYed pyproject.toml/uv.lock here, which
+# is fine: we only used those at build time to pre-warm /opt/venv. The venv
+# lives outside /workspace so the bind-mount doesn't hide it.
+
+# Pinned from python:3.12-slim.
+FROM python:3.12-slim@sha256:090ba77e2958f6af52a5341f788b50b032dd4ca28377d2893dcf1ecbdfdfe203
+
+# git is required: tests run `git init`/`git diff`/`git log` against tmp
+# repos, and ai_review itself shells out to git for branch + base-ref
+# resolution. python:3.12-slim does not include git.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Pull uv from an immutable upstream image. Multi-stage copy is faster and more
+# reliable than running `pip install uv` inside the slim image.
+COPY --from=ghcr.io/astral-sh/uv:0.10.4@sha256:4cac394b6b72846f8a85a7a0e577c6d61d4e17fe2ccee65d9451a8b3c9efb4ac \
+    /uv /uvx /usr/local/bin/
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /workspace
+
+# Pre-warm /opt/venv at build time. Only the manifest + lockfile + python pin
+# are copied here; the rest of the repo is bind-mounted at runtime.
+COPY pyproject.toml uv.lock .python-version /workspace/
+RUN uv sync --frozen
+
+# Snapshot the hashes of the manifest files used to build /opt/venv. At
+# runtime, ci-local diffs these against the bind-mounted host versions and
+# fails loudly with a "docker compose build" hint if they've drifted.
+# Without this, a stale image silently uses an old /opt/venv against a new
+# uv.lock, and `uv run --frozen` surfaces a generic lockfile error that
+# does not point the developer at the rebuild step.
+RUN sha256sum pyproject.toml uv.lock .python-version > /opt/venv/.build-manifest.sha256
+
+# No CMD/ENTRYPOINT: the compose service supplies the command, typically
+# `templates/scripts/ci-local --mode <mode>`.

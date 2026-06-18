@@ -1,0 +1,10 @@
+# ai-kit.yaml — machine-readable safety/workflow manifest for this project.
+# Packs and review read this as context; tools may parse it later. Empty-but-present is valid.
+sensitive_paths: []               # globs touching regulated/client/secret data, e.g. "data/clients/**"
+test_commands: []                 # how to run tests, e.g. "uv run --frozen pytest -q"
+package_managers: []              # e.g. "uv", "npm" — informs dependency/slopsquatting guidance
+destructive_command_patterns:     # commands AI suggestions must be flagged for
+  - "rm -rf"
+  - "git push --force"
+  - "DROP TABLE"
+review_escalators: []             # paths/conditions that force deep review, e.g. "**/auth/**"

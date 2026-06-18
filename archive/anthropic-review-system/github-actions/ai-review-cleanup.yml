@@ -1,0 +1,57 @@
+# .github/workflows/ai-review-cleanup.yml
+#
+# Companion to ai-pr-review-agnostic.yml. When a PR closes (merged or
+# abandoned), the per-PR review/<head-branch> audit branch is no longer needed.
+# This workflow deletes it.
+#
+# Idempotent by design: if the audit branch is already gone (e.g. the PR was
+# closed without ever running a review, or this workflow ran twice), the
+# delete is skipped and the job still succeeds.
+#
+# Setup: installed alongside ai-pr-review-agnostic.yml by setup-project.sh. No
+# secrets beyond the default GITHUB_TOKEN are required.
+
+name: AI PR Review Cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+# contents: write -> delete the audit branch ref.
+permissions:
+  contents: write
+
+# Serialize cleanups for the same PR; a double-close event should not race.
+concurrency:
+  group: ai-review-cleanup-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete review audit branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          AUDIT_BRANCH="review/${HEAD_REF}"
+          # git/refs encodes the branch name in the URL path; slashes in
+          # HEAD_REF (e.g. feature/foo) are part of the ref and pass through
+          # unescaped, matching how the ref was created.
+          set +e
+          DELETE_OUTPUT="$(gh api --method DELETE "repos/${REPO}/git/refs/heads/${AUDIT_BRANCH}" 2>&1)"
+          DELETE_STATUS=$?
+          set -e
+
+          if [ "$DELETE_STATUS" -eq 0 ]; then
+            echo "Deleted ${AUDIT_BRANCH}."
+          elif printf '%s\n' "$DELETE_OUTPUT" | grep -q "HTTP 404"; then
+            echo "No audit branch ${AUDIT_BRANCH} to delete (already gone)."
+          else
+            printf '%s\n' "$DELETE_OUTPUT"
+            exit "$DELETE_STATUS"
+          fi

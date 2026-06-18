@@ -1,0 +1,72 @@
+# Review System
+
+This directory contains the kit's AI-assisted review system. Two review paths are available: a lean 2-pass core review for the majority of changes, and a deeper 4-pass review for high-risk or complex work.
+
+Use the 5-question selector below to choose the right path before starting a review session.
+
+---
+
+## 5-Question Selector
+
+Answer each question for the change you are about to review. Most questions have a low / medium / high answer. The routing rule is at the bottom.
+
+**1. Data sensitivity**
+Does the change touch regulated data (PII, HIPAA, export-controlled), client-owned data, or any path listed in `docs/ai/ai-kit.yaml` `sensitive_paths`?
+
+- Low: no sensitive data touched; no sensitive_paths match.
+- Medium: internal data only; no regulated or client-owned data.
+- High: regulated or client-owned data; or at least one sensitive_paths glob matches.
+
+**2. Blast radius**
+If this change has a defect, how many callers, services, users, or data records could be affected?
+
+- Low: isolated to a single module or endpoint with few callers.
+- Medium: a shared utility, library function, or API used by multiple services or teams.
+- High: a core framework component, authentication layer, data pipeline, or anything that affects all users or all records.
+
+**3. File count and spread**
+How many files does the diff touch, and how spread are they across the codebase?
+
+- Low: 1-3 files in the same module or layer.
+- Medium: 4-10 files, or files in 2-3 distinct modules.
+- High: more than 10 files, or files spanning many modules, layers, or services.
+
+**4. Testability**
+How confident are you that the change's behavior is covered by tests that you can run?
+
+- Low: no automated tests exist for this area and the behavior is hard to verify manually.
+- Medium: partial coverage; some paths are tested, some are not.
+- High: good coverage; tests exist for the new behavior and key failure paths.
+
+Note: a High testability score is favorable — it reduces review risk. For routing purposes, Low testability increases risk.
+
+**5. Production impact**
+What is the consequence of a defect reaching production?
+
+- Low: easily rolled back, no data loss, affects only internal tooling or non-critical paths.
+- Medium: user-visible degradation or data inconsistency that is recoverable.
+- High: irreversible data loss, security breach, compliance violation, or extended outage.
+
+---
+
+## Routing Rule
+
+**Any high-risk answer triggers deep review:**
+If any single question answers High on data sensitivity, blast radius, or production impact — or if file spread is High — use the deep review. Also check `docs/ai/ai-kit.yaml` `review_escalators`: if any entry matches a path in the diff, deep review is required regardless of the other answers.
+
+**Low testability also triggers deep review:**
+A change that is hard to verify with tests carries higher residual risk. When testability is Low, use the deep review regardless of the other answers — an unverifiable change is a risk signal on its own.
+
+**All low risk -> Core:**
+If every question is Low or Medium, testability is not Low, and no review_escalators are triggered, the core review is sufficient.
+
+---
+
+## Review Paths
+
+- **Core review (default):** [`core-review.md`](core-review.md) — lean 2-pass review for most changes.
+- **Deep review (high-risk):** [`deep-review.md`](deep-review.md) — 4-pass review with risk scoping and a dedicated security sub-pass.
+- **CI option (provider-bound):** `archive/anthropic-review-system/` in the AI starter kit repo — the pre-reboot 4-pass system for teams already operating on Anthropic with a CI runner. It is not part of this overlay; find it in the kit repo and read its ARCHIVE-NOTE.md before using it.
+
+For severity definitions, finding shape, and merge gates, see [`review-rubric.md`](review-rubric.md).
+For a quick manual alternative to an AI session, see [`checklist.md`](checklist.md).

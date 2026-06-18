@@ -1,0 +1,49 @@
+# templates/scripts/docker-compose.ci.yml
+#
+# Cost-aware local CI orchestration. Pairs with templates/scripts/Dockerfile.ci
+# and templates/scripts/ci-local.
+#
+# Usage from the repo root:
+#   docker compose --project-directory . \
+#     -f templates/scripts/docker-compose.ci.yml build
+#   docker compose --project-directory . \
+#     -f templates/scripts/docker-compose.ci.yml run --rm ci \
+#     templates/scripts/ci-local --mode test
+#
+# The --project-directory . flag is essential: compose resolves the
+# `context:` and `volumes:` paths relative to that directory. Running from
+# anywhere else changes those resolutions and breaks the bind mount.
+
+services:
+  ci:
+    build:
+      context: .
+      dockerfile: templates/scripts/Dockerfile.ci
+    image: ai-toolkit-ci:latest
+    working_dir: /workspace
+    # Run as the host user so files created in the bind-mounted /workspace
+    # (.pytest_cache, __pycache__, coverage artifacts) are owned by the
+    # developer, not root. On macOS Docker Desktop the filesystem layer
+    # auto-translates ownership, so HOST_UID/HOST_GID are advisory there.
+    # On Linux dev hosts and Linux CI runners this is required to avoid
+    # leaving sudo-required artifacts in the working tree.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    # init: true reaps zombie processes and forwards SIGTERM/SIGINT to PID 1,
+    # so Ctrl-C cleanly stops a hung test run instead of leaving an orphaned
+    # container.
+    init: true
+    volumes:
+      # Bind the repo into /workspace so ci-local sees the live tree, not
+      # the snapshot baked into the image.
+      - .:/workspace
+    environment:
+      # Match the env baked into the image; explicit here so a developer
+      # poking at the container can see what's set.
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      UV_LINK_MODE: copy
+      # uv caches under $HOME by default; with user:UID:GID set, $HOME may
+      # not be writable. Route the cache into the bind-mounted workspace
+      # under .uv-cache (already covered by `__pycache__/*` / `.uv-cache/`
+      # gitignore-additions if adopters install it; toolkit dev hits this
+      # at .uv-cache/ inside the bind-mounted repo).
+      UV_CACHE_DIR: /workspace/.uv-cache

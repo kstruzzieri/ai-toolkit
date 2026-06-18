@@ -1,0 +1,25 @@
+schema_version: 1
+findings:
+  - id: SEC-001
+    pass: adversarial-security
+    severity: high
+    category: security
+    file: pkg/auth/session.go
+    line: 91
+    claim: "Session token comparison vulnerable to timing attack"
+    evidence: |
+      Line 91: `if storedToken == providedToken {` uses Go's == operator,
+      which short-circuits on the first byte mismatch and reveals match
+      progress via response latency.
+    why_it_matters: |
+      Timing side channels on auth comparisons have been used to recover
+      tokens from internet-exposed services. The fix is one line; the cost
+      of staying vulnerable is loss of every active session.
+    suggested_fix: |
+      Use a constant-time comparator (e.g., subtle.ConstantTimeCompare in Go).
+    confidence: high
+    status: open
+    steelman_verdict: pending
+    steelman_reason: ""
+    superseded_by: ""
+    fix_commit: ""

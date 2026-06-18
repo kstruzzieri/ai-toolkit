@@ -1,0 +1,41 @@
+# macOS
+.DS_Store
+
+# Editor
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Sensitive
+*.env
+*credentials*
+*secret*
+*token*
+
+# Claude Code per-user settings (any committed sibling lives in settings.json)
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# uv cache when running ci-local inside the Docker container
+# (Dockerfile.ci routes UV_CACHE_DIR into the bind-mounted workspace).
+.uv-cache/
+
+# Local scratch / working notes
+.scratch/
+
+# Working artifacts / drafts (never commit to the toolkit)
+drafts/
+
+# Session memory tooling
+.remember/

@@ -1,0 +1,97 @@
+# AI Safety Guidelines
+
+This file is for the humans on the team. It is deliberately short and plain. Read it before you use AI assistance on any work project.
+
+---
+
+## 1. The One Rule
+
+**Review every AI suggestion before you commit or run it.**
+
+AI tools are genuinely useful, and also confidently wrong sometimes. They produce code that compiles but does the wrong thing, commands that look reasonable but delete data, and package names that don't exist. You are the last line of defense. "The AI wrote it" is not an excuse and is not a defense in a post-incident review.
+
+---
+
+## 2. Secrets and Credentials
+
+Never paste secrets, API keys, passwords, tokens, or credentials into AI chat — not in the prompt, not as example data, not as "just a test." You do not control where those inputs go after you hit send.
+
+Keep secrets in:
+- A gitignored `.env` file (see `starter/gitignore-additions.txt`)
+- A dedicated secret manager (Vault, AWS Secrets Manager, 1Password Secrets Automation, etc.)
+
+If a secret ends up in a committed file, treat it as compromised and rotate it immediately.
+
+---
+
+## 3. Regulated, Client, and Sensitive Data
+
+This section applies to any data that is regulated (HIPAA, PII, CUI, export-controlled), owned by a client, or marked confidential by your organization or engagement scope.
+
+**Classify before you share.** If you are not sure whether data is sensitive, assume it is.
+
+**Never paste regulated or client data into AI tools** — not into chat, not into an AI-powered code editor, not into a cloud IDE that phones home. This applies even if the tool claims not to store data.
+
+**Use approved tools only.** Check your organization's current AI policy (linked in `AI-POLICY.md`) for the current approved-tools list. When in doubt, do not use the tool until you have confirmed approval.
+
+Violating this rule can trigger regulatory penalties, contract breaches, and client trust failures. It is not a judgment call you make alone in the moment.
+
+---
+
+## 4. Destructive Commands
+
+Never run an AI-suggested command if you do not understand what it does, especially:
+
+- `rm -rf` (or any recursive delete)
+- `git push --force` on a shared branch
+- `DROP TABLE`, `TRUNCATE`, or any irreversible database mutation
+- Migrations you have not read line by line
+
+If you are not sure, ask a teammate or check the docs. "The AI told me to" is not recoverable if a production database is gone.
+
+---
+
+## 5. Hallucinated Packages (Slopsquatting)
+
+AI models sometimes invent package names that do not exist. Attackers register packages with those invented names and put malware in them. This attack is called "slopsquatting."
+
+Before you install any package an AI suggests:
+1. Search for it on the real registry (PyPI, npm, crates.io, etc.)
+2. Confirm the maintainer and download count look legitimate
+3. Check that the name matches exactly — one character off can be a typo-squatting package
+
+Do not skip this step because you are in a hurry.
+
+---
+
+## 6. Layered Defenses (Honest Framing)
+
+The protections in this kit stack. No single layer is sufficient on its own.
+
+| Layer | What it does | Honest limitation |
+|---|---|---|
+| No stored secrets | Best: nothing to leak | Only works if everyone follows the rule |
+| `.gitignore` entries | Prevents accidental `git add` of secret files | Does not protect data that is already inside a tracked file |
+| Staged-secret hook | Catches common patterns before local commit | Local only; bypassable with `--no-verify`; pattern-based, not airtight |
+| PR review | Human eyes on the diff before merge | Only as good as reviewer attention and time |
+| Server-side push protection | Scans pushes for known secret patterns; blocks the push | The real backstop when enabled — works even if local hooks are skipped |
+
+The honest takeaway: **push protection** (GitHub's or your platform's equivalent) is the most reliable automated control because it runs on the server, outside the developer's machine. But you only have it if your organization has turned it on and configured it — many self-hosted GitHub Enterprise and GitLab instances ship with it off or allow a justification-based bypass, so confirm it is actually enforced for your repo. It also only catches known patterns, and human review remains necessary.
+
+---
+
+## 7. Copilot Content Exclusion
+
+If your organization uses GitHub Copilot content exclusion (the `paths` setting in the Copilot policy), be aware of its limits:
+
+- Content exclusion applies to the IDE extension in supported editors.
+- It is **not** supported in Copilot CLI, Copilot cloud, or agent/MCP mode. Files excluded in the IDE may still be visible to those surfaces.
+- Do not rely on content exclusion as your primary control for sensitive files. It is **DEFENSE-IN-DEPTH ONLY, not a guarantee** — never treat it as a substitute for the rule in Section 3.
+
+For regulated or client data, the rule in Section 3 applies regardless of what your Copilot settings say.
+
+---
+
+## 8. Policy Link
+
+This document is guidance, not policy. See [AI-POLICY.md](AI-POLICY.md) for the mandatory policy reference and the link to your organization's current AI policy.
