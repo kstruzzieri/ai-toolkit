@@ -66,7 +66,7 @@ If every question is Low or Medium, testability is not Low, and no review_escala
 
 - **Core review (default):** [`core-review.md`](core-review.md) — lean 2-pass review for most changes.
 - **Deep review (high-risk):** [`deep-review.md`](deep-review.md) — 4-pass review with risk scoping and a dedicated security sub-pass.
-- **CI option (provider-bound):** `archive/anthropic-review-system/` in the AI starter kit repo — the pre-reboot 4-pass system for teams already operating on Anthropic with a CI runner. It is not part of this overlay; find it in the kit repo and read its ARCHIVE-NOTE.md before using it.
+- **CI option (provider-bound):** `archive/anthropic-review-system/` in the AI toolkit repo — the pre-reboot 4-pass system for teams already operating on Anthropic with a CI runner. It is not part of this overlay; find it in the kit repo and read its ARCHIVE-NOTE.md before using it.
 
 For severity definitions, finding shape, and merge gates, see [`review-rubric.md`](review-rubric.md).
 For a quick manual alternative to an AI session, see [`checklist.md`](checklist.md).

@@ -12,7 +12,7 @@ This kit is NOT policy. Consult your organization's current AI policy before usi
 
 If the section above is blank, **stop and check** before proceeding with AI-assisted work on company or client projects.
 
-This file exists so that adopting teams have a single place to drop the current policy link or excerpt. The starter kit cannot ship with a pre-filled policy because:
+This file exists so that adopting teams have a single place to drop the current policy link or excerpt. The toolkit cannot ship with a pre-filled policy because:
 
 1. Organizational AI policies change frequently.
 2. The policy that applies to your engagement may differ from the corporate default.

@@ -1,6 +1,6 @@
 # Overlay Setup Guide
 
-Three steps to install the AI starter kit overlay into an existing project.
+Three steps to install the AI toolkit overlay into an existing project.
 
 ## Step 1: Copy the overlay into your project root
 

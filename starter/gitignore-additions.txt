@@ -1,7 +1,7 @@
 # Append these entries to your project's .gitignore to harden it for AI-assisted workflows.
 # They block accidental commits of secrets and regenerated AI local state.
 
-# --- AI starter kit: secret/safety hardening ---
+# --- AI toolkit: secret/safety hardening ---
 .env
 .env.*
 !.env.example

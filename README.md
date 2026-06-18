@@ -1,6 +1,6 @@
-# AI Starter Kit
+# AI Toolkit
 
-A lean, LLM-agnostic, security-first starter kit for teams using AI coding assistants.
+A lean, LLM-agnostic, security-first toolkit of workflows, tools, and resources for teams using AI coding assistants.
 
 No tool is named here on purpose — adapters are generated from the contract.
 
