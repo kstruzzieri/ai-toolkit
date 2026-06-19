@@ -32,7 +32,7 @@ def validate(reg: dict, source_root: Path) -> None:
     reserved = reg.get("reserved_names", {})
     seen: set[str] = set()
     for wf in reg["workflows"]:
-        for required in ("slug", "source", "harnesses"):
+        for required in ("slug", "source", "harnesses", "description", "argument_hint"):
             if required not in wf:
                 raise ValueError(f"workflow entry missing required key {required!r}: {wf!r}")
         slug = wf["slug"]

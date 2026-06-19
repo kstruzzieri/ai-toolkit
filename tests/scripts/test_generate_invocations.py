@@ -224,3 +224,12 @@ def test_inject_index_raises_on_corrupt_markers(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="markers"):
         gi.inject_index(reg, tmp_path)
+
+
+def test_validate_rejects_missing_description(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    del reg["workflows"][0]["description"]
+    import pytest
+    with pytest.raises(ValueError, match="description"):
+        gi.validate(reg, tmp_path)
