@@ -78,3 +78,19 @@ def test_validate_rejects_missing_source(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="source"):
         gi.validate(reg, tmp_path)
+
+
+def test_validate_rejects_duplicate_slug(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path, slug="ai-debug", harness="claude")
+    reg["workflows"].append({
+        "slug": "ai-debug",
+        "source": "docs/ai/task-packs/core/debug.md",
+        "description": "Duplicate.",
+        "argument_hint": "<error>",
+        "aliases": [],
+        "harnesses": ["claude"],
+    })
+    import pytest
+    with pytest.raises(ValueError, match="duplicate"):
+        gi.validate(reg, tmp_path)
