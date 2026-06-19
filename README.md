@@ -24,6 +24,11 @@ That is the entire install. AI tools on the project will pick up `docs/ai/PROJEC
 immediately via their adapter files. The commit guard starts blocking staged secrets on the
 next `git commit`.
 
+Workflow commands (`/ai-debug`, `/ai-write-tests`, `/ai-refactor`, `/ai-explain`,
+`/ai-commit-msg`, `/ai-review`) are prebuilt in `starter/` and work immediately on copy —
+Claude Code invokes them as `/ai-*`, Codex as `$ai-*`, and Copilot Chat as `/ai-*`.
+No additional generation step is needed to use them.
+
 For multi-tool teams (more than one AI assistant in use), also run:
 
 ```bash
@@ -71,13 +76,17 @@ ai/
 |   +-- CONTEXT-IS-KING.md     # why context drives output quality
 |
 |-- starter/                   # the overlay adopters copy into their project
+|   |-- .claude/skills/        # prebuilt Claude Code skills (/ai-* commands)
+|   |-- .agents/skills/        # prebuilt Codex skills ($ai-* commands)
 |   |-- .github/
-|   |   +-- copilot-instructions.md   # pre-built Copilot adapter (copy as-is)
+|   |   |-- copilot-instructions.md   # pre-built Copilot adapter (copy as-is)
+|   |   +-- prompts/                  # prebuilt Copilot prompt files (/ai-* in Chat)
 |   |-- .githooks/
 |   |   +-- pre-commit                # staged-secret guard
 |   |-- docs/ai/
 |   |   |-- PROJECT-CONTEXT.md        # fill this in (the contract)
 |   |   |-- ai-kit.yaml               # machine-readable safety manifest
+|   |   |-- invocations.yaml          # workflow registry (maintainer-side)
 |   |   |-- safety-rules.md           # portable safety rules
 |   |   |-- task-packs/               # tiered task prompts (core/ and advanced/)
 |   |   +-- review/                   # review rubric, prompts, selector
@@ -85,7 +94,8 @@ ai/
 |   +-- SETUP.md                      # step-by-step install guide
 |
 |-- tools/                     # optional bash power-tools
-|   |-- generate-context.sh    # regenerate adapters from the contract
+|   |-- generate-context.sh    # regenerate context adapters from the contract
+|   |-- generate_invocations.py  # (maintainer) regenerate prebuilt skill artifacts
 |   |-- build-cheatsheet.sh    # build a project cheatsheet
 |   +-- install-overlay.sh     # scripted overlay install
 |

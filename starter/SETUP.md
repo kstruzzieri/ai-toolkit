@@ -44,3 +44,34 @@ You should see the pre-commit hook fire and refuse the commit.
 ### Important limitation
 
 The hook is **local-only** and **bypassable** (`git commit --no-verify`). To enforce secret scanning across all contributors and pushes, turn on server-side push protection in your repository host settings (GitHub: Settings > Code security > Push protection).
+
+## Step 4: Use the workflow commands
+
+The overlay ships callable workflows:
+
+- Claude Code: type `/ai-debug` (or `/ai-write-tests`, `/ai-refactor`, `/ai-explain`, `/ai-commit-msg`, `/ai-review`).
+- OpenAI Codex: mention `$ai-debug` or select the skill from `/skills`.
+- GitHub Copilot Chat: type `/ai-debug`; the names are available as prompt files.
+
+Each runs the matching workflow in `docs/ai/`.
+
+### Adding your own workflow
+
+Create `.claude/skills/<your-slug>/SKILL.md`:
+
+````markdown
+---
+name: ai-your-slug
+description: One line describing when to use it.
+argument-hint: "<inputs>"
+---
+Read `docs/ai/task-packs/core/your-pack.md` from the project root and follow it.
+First load docs/ai/PROJECT-CONTEXT.md, docs/ai/ai-kit.yaml, and docs/ai/safety-rules.md.
+Inputs: $ARGUMENTS
+````
+
+Use the `ai-` prefix to avoid collisions with built-in commands.
+
+For Codex, put the same `SKILL.md` content under `.agents/skills/<your-slug>/`.
+For Copilot, create `.github/prompts/<your-slug>.prompt.md` with the same pointer
+body and Copilot frontmatter (`name`, `agent`, `description`, `argument-hint`).

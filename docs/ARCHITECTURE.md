@@ -73,3 +73,20 @@ adapter; no contract content needs to change.
 Editing an adapter directly is a losing pattern — the next `generate-context.sh`
 run overwrites it. All meaningful changes belong in the contract. This keeps
 the kit maintainable as both the project and the AI tooling landscape evolve.
+
+## Invocation Layer
+
+Context adapters make each harness *aware* of the project. The invocation layer makes the
+workflows *callable*. `tools/generate_invocations.py` reads `docs/ai/invocations.yaml` and
+emits, per harness, a thin artifact that points back to the source pack/review:
+
+| Harness | Artifact | Invoked as |
+|---|---|---|
+| Claude Code | `.claude/skills/<slug>/SKILL.md` | `/ai-debug` |
+| OpenAI Codex | `.agents/skills/<slug>/SKILL.md` | `$ai-debug` or `/skills` selector |
+| GitHub Copilot | `.github/prompts/<slug>.prompt.md` | `/ai-debug` in Chat |
+
+The pack/review markdown stays the single source of behavior. The generator is maintainer-side;
+adopters receive the artifacts prebuilt in `starter/`. To add a workflow: add a registry entry and
+re-run the generator. Adopters adding a project-specific workflow can hand-write a 3-line skill that
+reads their pack (see `starter/SETUP.md`).

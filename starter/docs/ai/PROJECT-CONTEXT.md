@@ -4,10 +4,13 @@
      Fill in every section. Omitting a section degrades AI output quality and
      may expose regulated data. Sections are ordered to prevent common omissions.
      After filling this in, multi-tool users can run the kit's
-     tools/generate-context.sh to regenerate tool adapters (CLAUDE.md,
+     tools/generate-context.sh to regenerate context adapters (CLAUDE.md,
      AGENTS.md, GEMINI.md, .github/copilot-instructions.md) from this file.
      Single-tool Copilot users can instead edit .github/copilot-instructions.md
-     directly. -->
+     directly.
+     Note: tools/generate_invocations.py (which builds the /ai-* skill artifacts)
+     is maintainer-side only. Adopters do not need to run it — the prebuilt
+     artifacts are already present in starter/ and work on copy. -->
 
 
 ---
