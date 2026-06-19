@@ -36,7 +36,8 @@ def test_each_adapter_points_at_contract(tmp_path):
         assert "docs/ai/safety-rules.md" in text                 # safety contract pointer
         assert "docs/ai/ai-kit.yaml" in text                     # manifest pointer
         assert "PACKS.md" in text                                # cheatsheet pointer
-        assert text.count(BEGIN) == 1 and text.count(END) == 1   # exactly one block
+        assert text.count(BEGIN) == 1   # exactly one begin block
+        assert text.count(END) == 1     # exactly one end block
 
 
 def test_errors_without_contract(tmp_path):
