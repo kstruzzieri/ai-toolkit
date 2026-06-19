@@ -99,3 +99,15 @@ provided, or if any path touched by the change matches a review_escalators entry
 Apply the severity gates from `docs/ai/review/review-rubric.md` to the final consolidated findings list. Critical and High findings block merge. Medium findings require tracking. Low findings are informational.
 
 A verdict of APPROVE means the AI found no blocking issues after both passes. It does not certify the change is correct — human judgment is still required before merging. You are responsible for what you commit.
+
+## Escalation Triggers
+
+Stop and escalate to a deep review (`docs/ai/review/deep-review.md`,
+`docs/ai/task-packs/advanced/architecture-review.md`, or
+`docs/ai/task-packs/advanced/security-check.md`, as appropriate) if:
+
+- The diff touches paths listed in `docs/ai/ai-kit.yaml` `sensitive_paths`.
+- The final verdict is NEEDS_HUMAN_REVIEW.
+- The diff spans more than a few files or crosses multiple modules.
+- The change modifies authentication, authorization, session handling, encryption, or data export logic.
+- A blocking issue cannot be evaluated from the diff and provided context alone.
