@@ -1,4 +1,5 @@
 import importlib.util
+import shutil
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -113,7 +114,9 @@ def test_emit_writes_all_three_surfaces(tmp_path):
     claude = tmp_path / ".claude" / "skills" / "ai-debug" / "SKILL.md"
     codex = tmp_path / ".agents" / "skills" / "ai-debug" / "SKILL.md"
     copilot = tmp_path / ".github" / "prompts" / "ai-debug.prompt.md"
-    assert claude.is_file() and codex.is_file() and copilot.is_file()
+    assert claude.is_file()
+    assert codex.is_file()
+    assert copilot.is_file()
     assert set(manifest) == {claude, codex, copilot}
 
 
@@ -164,3 +167,48 @@ def test_cleanup_removes_orphan_marker_files_and_empty_dirs(tmp_path):
     assert not orphan.parent.exists()       # empty dir pruned
     assert keep.exists()                     # marker-less file preserved
     assert orphan in removed
+
+
+def test_inject_index_is_idempotent(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    target = tmp_path / ".github" / "copilot-instructions.md"
+    target.parent.mkdir(parents=True)
+    target.write_text("# Copilot Instructions\n\nExisting content.\n")
+    gi.inject_index(reg, tmp_path)
+    gi.inject_index(reg, tmp_path)  # second run must not duplicate
+    text = target.read_text()
+    assert text.count(gi.INDEX_BEGIN) == 1
+    assert text.count(gi.INDEX_END) == 1
+    assert "/ai-debug" in text
+    assert "Existing content." in text
+
+
+def _copy_starter(tmp_path):
+    dst = tmp_path / "starter"
+    shutil.copytree(STARTER, dst)
+    return dst
+
+
+def test_full_pipeline_and_idempotent_in_tmp(tmp_path):
+    gi = _load_module()
+    root = _copy_starter(tmp_path)            # real registry + real source packs, isolated copy
+    reg = gi.load_registry(root / "docs" / "ai" / "invocations.yaml")
+    gi.validate(reg, root)
+    manifest = gi.emit(reg, root)
+    gi.cleanup_stale(root, manifest)
+    gi.inject_index(reg, root)
+
+    assert len(manifest) == 18                # 6 workflows x 3 harnesses
+    assert (root / ".claude" / "skills" / "ai-review" / "SKILL.md").is_file()
+    assert (root / ".agents" / "skills" / "ai-debug" / "SKILL.md").is_file()
+    assert (root / ".github" / "prompts" / "ai-commit-msg.prompt.md").is_file()
+
+    snap = {p: p.read_bytes() for p in manifest}
+    manifest2 = gi.emit(reg, root)            # second run: byte-identical
+    gi.inject_index(reg, root)
+    assert set(manifest) == set(manifest2)
+    for p, b in snap.items():
+        assert p.read_bytes() == b, f"{p} not idempotent"
+    idx = (root / ".github" / "copilot-instructions.md").read_text()
+    assert idx.count(gi.INDEX_BEGIN) == 1     # index not duplicated across runs

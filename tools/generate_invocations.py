@@ -8,6 +8,7 @@ Adopters never run this — they receive prebuilt artifacts.
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import yaml
@@ -141,3 +142,39 @@ def cleanup_stale(out_root: Path, manifest: list[Path]) -> list[Path]:
             if d.is_dir() and not any(d.iterdir()):
                 d.rmdir()
     return removed
+
+
+def inject_index(reg: dict, out_root: Path) -> None:
+    target = out_root / ".github" / "copilot-instructions.md"
+    if not target.exists():
+        return
+    lines = [
+        INDEX_BEGIN,
+        "## Task workflows",
+        "Copilot Chat prompt files:",
+    ]
+    lines += [f"- `/{wf['slug']}` — {wf['description']}" for wf in reg["workflows"]]
+    lines.append(INDEX_END)
+    block = "\n".join(lines)
+    text = target.read_text()
+    if INDEX_BEGIN in text and INDEX_END in text:
+        pre = text.split(INDEX_BEGIN)[0]
+        post = text.split(INDEX_END)[1]
+        text = pre + block + post
+    else:
+        text = text.rstrip() + "\n\n" + block + "\n"
+    target.write_text(text)
+
+
+def main() -> int:
+    reg = load_registry(REGISTRY)
+    validate(reg, STARTER)
+    manifest = emit(reg, STARTER)
+    cleanup_stale(STARTER, manifest)
+    inject_index(reg, STARTER)
+    print(f"Generated {len(manifest)} invocation artifacts.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
