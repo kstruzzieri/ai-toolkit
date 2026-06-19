@@ -157,12 +157,19 @@ def inject_index(reg: dict, out_root: Path) -> None:
     lines.append(INDEX_END)
     block = "\n".join(lines)
     text = target.read_text()
-    if INDEX_BEGIN in text and INDEX_END in text:
+    begin_count = text.count(INDEX_BEGIN)
+    end_count = text.count(INDEX_END)
+    if begin_count == 1 and end_count == 1:
         pre = text.split(INDEX_BEGIN)[0]
         post = text.split(INDEX_END)[1]
         text = pre + block + post
-    else:
+    elif begin_count == 0 and end_count == 0:
         text = text.rstrip() + "\n\n" + block + "\n"
+    else:
+        raise ValueError(
+            f"{target}: mismatched or duplicate index markers "
+            f"(BEGIN={begin_count}, END={end_count}); fix the file manually."
+        )
     target.write_text(text)
 
 

@@ -212,3 +212,15 @@ def test_full_pipeline_and_idempotent_in_tmp(tmp_path):
         assert p.read_bytes() == b, f"{p} not idempotent"
     idx = (root / ".github" / "copilot-instructions.md").read_text()
     assert idx.count(gi.INDEX_BEGIN) == 1     # index not duplicated across runs
+
+
+def test_inject_index_raises_on_corrupt_markers(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    target = tmp_path / ".github" / "copilot-instructions.md"
+    target.parent.mkdir(parents=True)
+    # A dangling BEGIN with no END is a corrupt state.
+    target.write_text(f"# Copilot Instructions\n\n{gi.INDEX_BEGIN}\norphan\n")
+    import pytest
+    with pytest.raises(ValueError, match="markers"):
+        gi.inject_index(reg, tmp_path)
