@@ -1,0 +1,47 @@
+# invocations.yaml — single input for tools/generate_invocations.py.
+# The compiler emits per-harness invocation artifacts (Claude/Codex skills,
+# Copilot prompt files) that point back to the source markdown below.
+# Source markdown is referenced, never parsed; packs need no frontmatter.
+workflows:
+  - slug: ai-debug
+    source: docs/ai/task-packs/core/debug.md
+    description: Diagnose a failure and apply a minimal fix plus a regression test.
+    argument_hint: "<error or failing test>"
+    aliases: ["debug pack"]
+    harnesses: [claude, codex, copilot]
+  - slug: ai-write-tests
+    source: docs/ai/task-packs/core/write-tests.md
+    description: Write unit tests for an existing function or module.
+    argument_hint: "<function or file>"
+    aliases: ["write tests"]
+    harnesses: [claude, codex, copilot]
+  - slug: ai-refactor
+    source: docs/ai/task-packs/core/refactor.md
+    description: Refactor code without changing behavior.
+    argument_hint: "<file or symbol>"
+    aliases: ["refactor pack"]
+    harnesses: [claude, codex, copilot]
+  - slug: ai-explain
+    source: docs/ai/task-packs/core/explain-code.md
+    description: Explain what unfamiliar code does.
+    argument_hint: "<file or symbol>"
+    aliases: ["explain code"]
+    harnesses: [claude, codex, copilot]
+  - slug: ai-commit-msg
+    source: docs/ai/task-packs/core/commit-message.md
+    description: Draft a commit message from staged changes.
+    argument_hint: "<optional context>"
+    aliases: ["commit message"]
+    harnesses: [claude, codex, copilot]
+  - slug: ai-review
+    source: docs/ai/review/core-review.md
+    description: Lean 2-pass gated code review (broad pass plus adversarial self-check, same session).
+    argument_hint: "<diff or changed files>"
+    aliases: ["run review", "core review"]
+    harnesses: [claude, codex, copilot]
+# code-review.md is intentionally absent: it is a thin wrapper over core-review.md,
+# folded into ai-review. Kept as reference docs, not a generated invocable.
+reserved_names:  # collision guard — generation fails if any slug appears here.
+  claude: [debug, code-review, run, loop, verify, simplify, deep-research, autofix-pr]
+  codex: [review, fork, side]
+  copilot: []
