@@ -79,6 +79,8 @@ def render_codex_skill(wf: dict) -> str:
 
 def render_copilot_prompt(wf: dict) -> str:
     # From .github/prompts/<slug>.prompt.md the project root is two levels up.
+    # No $ARGUMENTS line: Copilot passes args after the /command invocation and
+    # surfaces argument-hint in the chat input, rather than substituting $ARGUMENTS.
     return _frontmatter({
         "name": wf["slug"],
         "agent": "agent",

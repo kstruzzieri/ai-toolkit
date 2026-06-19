@@ -98,9 +98,11 @@ def test_validate_rejects_duplicate_slug(tmp_path):
 
 def _frontmatter(text):
     import yaml
-    parts = text.split("---", 2)
-    assert parts[0] == ""
-    return yaml.safe_load(parts[1])
+    # Parse only the leading frontmatter block, bounded by its newline-delimited
+    # '---' fences, so a body or value containing '---' cannot corrupt the parse.
+    assert text.startswith("---\n")
+    fm, _, _body = text[len("---\n"):].partition("\n---\n")
+    return yaml.safe_load(fm)
 
 
 def test_emit_writes_all_three_surfaces(tmp_path):
