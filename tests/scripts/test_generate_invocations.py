@@ -141,3 +141,26 @@ def test_emitted_artifacts_point_at_source_and_carry_marker(tmp_path):
     assert "../../docs/ai/PROJECT-CONTEXT.md" in copilot
     assert "../../docs/ai/ai-kit.yaml" in copilot
     assert "../../docs/ai/safety-rules.md" in copilot
+
+
+def test_cleanup_removes_orphan_marker_files_and_empty_dirs(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    reg["workflows"][0]["harnesses"] = ["claude"]
+    gi.emit(reg, tmp_path)
+    # Simulate a removed workflow: an orphan skill carrying the marker.
+    orphan = tmp_path / ".claude" / "skills" / "ai-old" / "SKILL.md"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text(f"<!-- {gi.MARKER} -->\nstale\n")
+    # A hand-written file WITHOUT the marker must be preserved.
+    keep = tmp_path / ".claude" / "skills" / "ai-mine" / "SKILL.md"
+    keep.parent.mkdir(parents=True)
+    keep.write_text("hand written, no marker\n")
+
+    manifest = gi.emit(reg, tmp_path)
+    removed = gi.cleanup_stale(tmp_path, manifest)
+
+    assert not orphan.exists()
+    assert not orphan.parent.exists()       # empty dir pruned
+    assert keep.exists()                     # marker-less file preserved
+    assert orphan in removed

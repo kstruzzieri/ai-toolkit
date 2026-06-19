@@ -116,3 +116,28 @@ def emit(reg: dict, out_root: Path) -> list[Path]:
             _write(out_root / ".github" / "prompts" / f"{slug}.prompt.md",
                    render_copilot_prompt(wf))
     return manifest
+
+
+def cleanup_stale(out_root: Path, manifest: list[Path]) -> list[Path]:
+    keep = {p.resolve() for p in manifest}
+    roots = [
+        out_root / ".claude" / "skills",
+        out_root / ".agents" / "skills",
+        out_root / ".github" / "prompts",
+    ]
+    removed: list[Path] = []
+    for root in roots:
+        if not root.exists():
+            continue
+        for f in root.rglob("*"):
+            if f.is_file() and MARKER in f.read_text() and f.resolve() not in keep:
+                f.unlink()
+                removed.append(f)
+    # Prune now-empty skill directories.
+    for root in roots:
+        if not root.exists():
+            continue
+        for d in sorted(root.glob("*"), reverse=True):
+            if d.is_dir() and not any(d.iterdir()):
+                d.rmdir()
+    return removed
