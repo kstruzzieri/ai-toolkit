@@ -87,3 +87,14 @@
 Before committing any AI-assisted change, review the safety checklist in
 `docs/ai/safety-rules.md`. In particular: no secrets in AI chat, no regulated
 or client data in AI tools, and verify every AI-suggested package name.
+
+<!-- BEGIN GENERATED INVOCATION INDEX -->
+## Task workflows
+Copilot Chat prompt files:
+- `/ai-debug` — Diagnose a failure and apply a minimal fix plus a regression test.
+- `/ai-write-tests` — Write unit tests for an existing function or module.
+- `/ai-refactor` — Refactor code without changing behavior.
+- `/ai-explain` — Explain what unfamiliar code does.
+- `/ai-commit-msg` — Draft a commit message from staged changes.
+- `/ai-review` — Lean 2-pass gated code review (broad pass plus adversarial self-check, same session).
+<!-- END GENERATED INVOCATION INDEX -->
