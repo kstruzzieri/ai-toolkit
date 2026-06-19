@@ -66,3 +66,12 @@ def test_idempotent_byte_identical(tmp_path):
     subprocess.run(["bash", str(SCRIPT)], cwd=root, check=True)
     for a in ADAPTERS:
         assert (root / a).read_bytes() == first[a], f"{a} not idempotent"
+
+
+def test_review_block_is_same_session_not_cold(tmp_path):
+    root = _seed_and_run(tmp_path)
+    for a in ADAPTERS:
+        text = (root / a).read_text()
+        assert "fresh context" not in text, f"cold-context leaked into {a}"
+        assert "no carryover" not in text, f"cold-context leaked into {a}"
+        assert "same session" in text, f"{a} missing same-session review language"
