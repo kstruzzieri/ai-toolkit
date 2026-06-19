@@ -27,3 +27,54 @@ def test_registry_has_six_ai_prefixed_workflows_with_real_sources():
     for w in workflows:
         assert w["slug"].startswith("ai-")
         assert (STARTER / w["source"]).is_file(), w["source"]
+
+
+def _write_registry(tmp_path, slug="ai-debug", harness="claude", reserved=None):
+    src = tmp_path / "docs" / "ai" / "task-packs" / "core"
+    src.mkdir(parents=True)
+    (src / "debug.md").write_text("# debug pack\n")
+    reg = {
+        "workflows": [{
+            "slug": slug,
+            "source": "docs/ai/task-packs/core/debug.md",
+            "description": "Diagnose a failure.",
+            "argument_hint": "<error>",
+            "aliases": [],
+            "harnesses": [harness],
+        }],
+        "reserved_names": reserved or {"claude": [], "codex": [], "copilot": []},
+    }
+    return reg
+
+
+def test_validate_passes_on_real_registry():
+    import yaml
+    gi = _load_module()
+    reg = yaml.safe_load(REGISTRY.read_text())
+    gi.validate(reg, STARTER)  # must not raise
+
+
+def test_validate_rejects_reserved_name_collision(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path, slug="ai-debug", harness="claude",
+                          reserved={"claude": ["ai-debug"], "codex": [], "copilot": []})
+    import pytest
+    with pytest.raises(ValueError, match="reserved"):
+        gi.validate(reg, tmp_path)
+
+
+def test_validate_rejects_missing_ai_prefix(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path, slug="debug")
+    import pytest
+    with pytest.raises(ValueError, match="ai-"):
+        gi.validate(reg, tmp_path)
+
+
+def test_validate_rejects_missing_source(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    reg["workflows"][0]["source"] = "docs/ai/nope.md"
+    import pytest
+    with pytest.raises(ValueError, match="source"):
+        gi.validate(reg, tmp_path)
