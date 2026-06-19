@@ -94,3 +94,48 @@ def test_validate_rejects_duplicate_slug(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="duplicate"):
         gi.validate(reg, tmp_path)
+
+
+def _frontmatter(text):
+    import yaml
+    parts = text.split("---", 2)
+    assert parts[0] == ""
+    return yaml.safe_load(parts[1])
+
+
+def test_emit_writes_all_three_surfaces(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path, harness="claude")
+    reg["workflows"][0]["harnesses"] = ["claude", "codex", "copilot"]
+    manifest = gi.emit(reg, tmp_path)
+    claude = tmp_path / ".claude" / "skills" / "ai-debug" / "SKILL.md"
+    codex = tmp_path / ".agents" / "skills" / "ai-debug" / "SKILL.md"
+    copilot = tmp_path / ".github" / "prompts" / "ai-debug.prompt.md"
+    assert claude.is_file() and codex.is_file() and copilot.is_file()
+    assert set(manifest) == {claude, codex, copilot}
+
+
+def test_emitted_artifacts_point_at_source_and_carry_marker(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    reg["workflows"][0]["harnesses"] = ["claude", "codex", "copilot"]
+    gi.emit(reg, tmp_path)
+    claude = (tmp_path / ".claude" / "skills" / "ai-debug" / "SKILL.md").read_text()
+    claude_fm = _frontmatter(claude)
+    assert claude_fm["name"] == "ai-debug"
+    assert claude_fm["description"] == "Diagnose a failure."
+    assert claude_fm["argument-hint"] == "<error>"
+    assert "docs/ai/task-packs/core/debug.md" in claude
+    assert gi.MARKER in claude
+    codex = (tmp_path / ".agents" / "skills" / "ai-debug" / "SKILL.md").read_text()
+    codex_fm = _frontmatter(codex)
+    assert codex_fm == {"name": "ai-debug", "description": "Diagnose a failure."}
+    copilot = (tmp_path / ".github" / "prompts" / "ai-debug.prompt.md").read_text()
+    copilot_fm = _frontmatter(copilot)
+    assert copilot_fm["name"] == "ai-debug"
+    assert copilot_fm["agent"] == "agent"  # Copilot uses 'agent', not 'mode'
+    assert copilot_fm["argument-hint"] == "<error>"
+    assert "../../docs/ai/task-packs/core/debug.md" in copilot  # two levels up
+    assert "../../docs/ai/PROJECT-CONTEXT.md" in copilot
+    assert "../../docs/ai/ai-kit.yaml" in copilot
+    assert "../../docs/ai/safety-rules.md" in copilot

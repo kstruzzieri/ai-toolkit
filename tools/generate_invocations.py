@@ -45,3 +45,72 @@ def validate(reg: dict, source_root: Path) -> None:
         for harness in wf["harnesses"]:
             if slug in reserved.get(harness, []):
                 raise ValueError(f"{slug!r} collides with a reserved {harness} name")
+
+
+def _frontmatter(fields: dict[str, object]) -> str:
+    return "---\n" + yaml.safe_dump(fields, sort_keys=False).strip() + "\n---\n"
+
+
+def _skill_body(wf: dict) -> str:
+    return (
+        f"<!-- {MARKER} — do not edit; run tools/generate_invocations.py -->\n"
+        f"Read `{wf['source']}` from the project root and follow it exactly.\n"
+        "First load `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, "
+        "and `docs/ai/safety-rules.md`.\n"
+        "Inputs: $ARGUMENTS\n"
+    )
+
+
+def render_claude_skill(wf: dict) -> str:
+    return _frontmatter({
+        "name": wf["slug"],
+        "description": wf["description"],
+        "argument-hint": wf["argument_hint"],
+    }) + _skill_body(wf)
+
+
+def render_codex_skill(wf: dict) -> str:
+    # Codex documents only name + description as required skill metadata.
+    return _frontmatter({
+        "name": wf["slug"],
+        "description": wf["description"],
+    }) + _skill_body(wf)
+
+
+def render_copilot_prompt(wf: dict) -> str:
+    # From .github/prompts/<slug>.prompt.md the project root is two levels up.
+    return _frontmatter({
+        "name": wf["slug"],
+        "agent": "agent",
+        "description": wf["description"],
+        "argument-hint": wf["argument_hint"],
+    }) + (
+        f"<!-- {MARKER} — do not edit; run tools/generate_invocations.py -->\n"
+        f"Read [{wf['slug']} source](../../{wf['source']}) and follow it exactly.\n"
+        "First load [PROJECT-CONTEXT.md](../../docs/ai/PROJECT-CONTEXT.md), "
+        "[ai-kit.yaml](../../docs/ai/ai-kit.yaml), and "
+        "[safety-rules.md](../../docs/ai/safety-rules.md).\n"
+    )
+
+
+def emit(reg: dict, out_root: Path) -> list[Path]:
+    manifest: list[Path] = []
+
+    def _write(path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        manifest.append(path)
+
+    for wf in reg["workflows"]:
+        slug = wf["slug"]
+        harnesses = wf["harnesses"]
+        if "claude" in harnesses:
+            _write(out_root / ".claude" / "skills" / slug / "SKILL.md",
+                   render_claude_skill(wf))
+        if "codex" in harnesses:
+            _write(out_root / ".agents" / "skills" / slug / "SKILL.md",
+                   render_codex_skill(wf))
+        if "copilot" in harnesses:
+            _write(out_root / ".github" / "prompts" / f"{slug}.prompt.md",
+                   render_copilot_prompt(wf))
+    return manifest
