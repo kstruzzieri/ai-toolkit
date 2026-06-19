@@ -130,7 +130,7 @@ def cleanup_stale(out_root: Path, manifest: list[Path]) -> list[Path]:
         if not root.exists():
             continue
         for f in root.rglob("*"):
-            if f.is_file() and MARKER in f.read_text() and f.resolve() not in keep:
+            if f.is_file() and MARKER in f.read_text(encoding="utf-8", errors="replace") and f.resolve() not in keep:
                 f.unlink()
                 removed.append(f)
     # Prune now-empty skill directories.
