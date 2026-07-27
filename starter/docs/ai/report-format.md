@@ -1,0 +1,93 @@
+# Report Record Format
+
+A **report record** is the durable output of one workflow run. It is a plain-text file
+with a strict line grammar — not markdown. Use the extension `.txt`.
+
+Print the record in chat. Save it to `docs/ai/state/reports/` **only when the human asks
+you to** — workflows are read-only by default and writing a file is a mutation.
+
+`tools/render_report.py` renders a record as HTML. The renderer decides the verdict; your
+stated verdict is recorded and compared, never accepted.
+
+## Grammar
+
+- Header is `key: value` lines before the first `## `. All values must be non-empty.
+- Sections are `## Name` and must each appear exactly once:
+  `Context`, `Findings`, `Verification`, `Escalation`, `Next`. Unknown headings are an error.
+- Findings are `### <id>` blocks inside `## Findings`. Ids must be unique.
+- A continuation line is indented two spaces and joins to the key above it.
+- No section may be omitted. If there are no findings, `## Findings` must contain exactly
+  the line `findings: none`. An empty Findings section is an error, not an approval.
+
+## Required shape
+
+```
+# Report: <one-line title>
+
+workflow: ai-review
+pack: docs/ai/review/core-review.md
+target: branch feat/invocation-layer (base main)
+assistant: Claude Code / claude-opus-5
+generated: 2026-07-26T14:32:00Z
+ai_stated_verdict: REQUEST_CHANGES
+
+## Context
+
+loaded: docs/ai/PROJECT-CONTEXT.md
+loaded: docs/ai/ai-kit.yaml
+
+## Findings
+
+### F1
+severity: High
+location: tools/generate_invocations.py:88
+why_it_matters: A pack file with malformed front matter crashes the generator with a bare
+  KeyError, so an adopter sees a traceback instead of the file name that is broken.
+suggested_fix: Raise a named PackError that includes the path.
+evidence: source-cited
+excerpt: meta = yaml.safe_load(raw.split("---")[1])
+
+### F2
+severity: Medium
+location: starter/.github/prompts/ai-frontend.prompt.md:1
+why_it_matters: The generated file ships without the AUTO-GENERATED banner, so a hand
+  edit is silently destroyed on the next generate run.
+suggested_fix: Emit the shared banner constant from all three writers.
+evidence: unresolved
+
+## Verification
+
+- human: Read every finding against the actual code; confirm the location exists.
+- command: uv run --frozen pytest -q
+
+## Escalation
+
+- asserted: Authorization analysis returned CONCERN; it cannot be checked from a diff alone.
+
+## Next
+
+- /ai-debug tools/generate_invocations.py:88 for the bare KeyError on malformed front matter.
+```
+
+## Field rules
+
+- `severity` is one of `Critical High Medium Low`.
+- `location` is `path` or `path:line`, repo-relative. Absolute paths and `..` are errors.
+- `evidence` is one of:
+  - `source-cited` — you read the file and quoted one line. Requires `excerpt`.
+  - `command-observed` — you ran something and are reporting its output.
+  - `human-reference-cited` — a human approved this; requires `reference`.
+  - `unresolved` — you could not check it. **This is the default and the honest answer.**
+- You may **not** write `source-matched` or `human-confirmed`. Those name states only the
+  renderer may assign, and a record claiming one is rejected.
+- Omit `excerpt` for any path matching a `sensitive_paths` glob. The renderer withholds it
+  regardless and will not open the file, but do not write it down in the first place.
+- `## Escalation` entries are prefixed `asserted:`. **The renderer derives no triggers** —
+  it cannot see the changed-file set, so it makes no claim about what did not fire.
+
+## Declaring missing context
+
+Anything you could not evaluate goes in `## Context` as a `missing:` line. A record with
+any `missing:` line derives `NEEDS_HUMAN_REVIEW` regardless of findings, per the block
+rule in `docs/ai/review/review-rubric.md`. Under-reporting missing context is the most
+consequential error you can make in a record.

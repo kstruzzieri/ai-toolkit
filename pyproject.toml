@@ -63,6 +63,10 @@ ignore = [
 "tests/**" = ["B011"]
 # __init__.py re-exports look like unused imports to ruff.
 "**/__init__.py" = ["F401"]
+# This file ships standalone to adopters (starter/) and may run under an older
+# Python than this repo's own floor; UP036 assumes the version guard is dead
+# code relative to requires-python, which does not hold for a copied-out file.
+"starter/tools/render_report.py" = ["UP036"]
 
 [tool.ruff.format]
 quote-style = "double"

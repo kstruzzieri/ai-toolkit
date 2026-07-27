@@ -88,12 +88,15 @@ ai/
 |   |   |-- ai-kit.yaml               # machine-readable safety manifest
 |   |   |-- invocations.yaml          # workflow registry (maintainer-side)
 |   |   |-- safety-rules.md           # portable safety rules
+|   |   |-- report-format.md          # report record grammar
 |   |   |-- task-packs/               # tiered task prompts (core/ and advanced/)
 |   |   +-- review/                   # review rubric, prompts, selector
+|   |-- tools/
+|   |   +-- render_report.py          # renders a report record to HTML; stdlib only; optional
 |   |-- gitignore-additions.txt       # lines to append to your .gitignore
 |   +-- SETUP.md                      # step-by-step install guide
 |
-|-- tools/                     # optional bash power-tools
+|-- tools/                     # maintainer-side scripts (not shipped to adopters)
 |   |-- generate-context.sh    # regenerate context adapters from the contract
 |   |-- generate_invocations.py  # (maintainer) regenerate prebuilt skill artifacts
 |   |-- build-cheatsheet.sh    # build a project cheatsheet

@@ -49,9 +49,9 @@ The hook is **local-only** and **bypassable** (`git commit --no-verify`). To enf
 
 The overlay ships callable workflows:
 
-- Claude Code: type `/ai-debug` (or `/ai-write-tests`, `/ai-refactor`, `/ai-explain`, `/ai-commit-msg`, `/ai-review`).
-- OpenAI Codex: mention `$ai-debug` or select the skill from `/skills`.
-- GitHub Copilot Chat: type `/ai-debug`; the names are available as prompt files.
+- Claude Code: type `/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`, `/ai-audit-platform`, or `/ai-close-merged-work` (test/refactor/explain helpers remain available).
+- OpenAI Codex: mention the matching `$ai-*` skill or select it from `/skills`.
+- GitHub Copilot Chat: type the matching `/ai-*` name; each workflow is available as a prompt file.
 
 Each runs the matching workflow in `docs/ai/`.
 
@@ -75,3 +75,36 @@ Use the `ai-` prefix to avoid collisions with built-in commands.
 For Codex, put the same `SKILL.md` content under `.agents/skills/<your-slug>/`.
 For Copilot, create `.github/prompts/<your-slug>.prompt.md` with the same pointer
 body and Copilot frontmatter (`name`, `agent`, `description`, `argument-hint`).
+
+## Optional: report records
+
+`/ai-review` can end by producing a **report record** — a durable plain-text summary of
+that run, in the grammar at `docs/ai/report-format.md`. Records are printed in chat by
+default; ask explicitly to save one.
+
+Saved records live in `docs/ai/state/reports/`, already covered by the `docs/ai/state/`
+line in `gitignore-additions.txt`. Records may quote source, so they stay out of git by
+default. If your team needs audit evidence, publish a reviewed, excerpt-free summary to
+your approved records system instead.
+
+Records use a `.txt` extension deliberately: a `.md` file is a second rendering surface,
+and a generic markdown viewer will render embedded HTML that the trusted renderer escapes.
+
+To render a record as an HTML view (optional, stdlib Python 3.11+, no install):
+
+```bash
+python3 tools/render_report.py docs/ai/state/reports/2026-07-26-ai-review.txt --root .
+```
+
+The renderer derives the verdict from the findings and from any declared missing context,
+and shows a banner whenever that differs from the assistant's stated verdict. It derives
+**no** escalation triggers — it cannot see which files the run touched, so it makes no
+claim about what did or did not fire. Apply the pack's escalation triggers yourself.
+
+Use `--validate` to check a record without writing anything.
+
+Exit codes, whether run as `--validate` or a normal render, so either can gate CI:
+`0` the derived verdict is `APPROVE`, `1` the derived verdict blocks
+(`NEEDS_HUMAN_REVIEW`, `REQUEST_CHANGES`, or `CRITICAL_FINDINGS_PRESENT`; a normal render
+still writes the HTML), `2` the record or tool failed (malformed record, unreadable
+manifest, unsafe output path, or write error).

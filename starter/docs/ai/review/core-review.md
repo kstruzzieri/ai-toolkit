@@ -8,6 +8,14 @@ This review runs in two passes in the same session. Do not skip Pass 2 — it is
 
 Also provide `docs/ai/safety-rules.md` and `docs/ai/ai-kit.yaml` as context. The AI needs to know your project's sensitive paths, destructive command patterns, and any configured review escalators.
 
+## Operating Contract
+
+- Review is read-only by default. Do not edit files or update external systems while reviewing.
+- Declare the review target and fixed point. For a branch or pull request, compare against its merge base. For a working tree, inspect staged, unstaged, and untracked changes.
+- Read the stated specification and the repository's documented standards before judging the implementation. If either is unavailable, say so instead of inventing requirements.
+- Report only actionable findings backed by the code. Give the exact file path and line number or tight symbol location.
+- Keep automated-tool findings out of the report when a configured linter, formatter, type checker, or test already reports them more precisely.
+
 ---
 
 ## Pass 1 — Broad Structured Review
@@ -17,35 +25,41 @@ Also provide `docs/ai/safety-rules.md` and `docs/ai/ai-kit.yaml` as context. The
 ```
 You are performing a structured code review. I am providing you with a diff (and optionally the full files it touches), the project safety rules, and the ai-kit.yaml manifest.
 
-Review the change across the following six dimensions. For each dimension, state whether the change PASSES, FAILS, or is NOT_APPLICABLE. For every FAIL, quote the relevant lines from the diff and explain the problem in plain language in one or two sentences.
+Review the change across the following eight dimensions. For each dimension, state whether the change PASSES, FAILS, or is NOT_APPLICABLE. For every FAIL, quote the relevant lines from the diff and explain the problem in plain language in one or two sentences.
 
 Dimensions:
 
-1. Correctness
+1. Stated specification
+   Does the change implement the requested behavior and acceptance criteria without omissions or unrequested scope? Mark NOT_APPLICABLE when no specification is available.
+
+2. Documented standards
+   Does the change follow applicable AGENTS.md, project context, architecture decisions, and repository conventions? Cite the rule when reporting a failure.
+
+3. Correctness
    Does the change do what the change summary says it does? Look for logic errors, off-by-one conditions,
    incorrect conditionals, missing null/boundary checks, and outcomes that differ from the stated intent.
 
-2. Security
+4. Security
    Does the change introduce or worsen any of the following: injection risk (SQL, command, template),
    missing authorization check, secrets in code or logs, unsafe deserialization, open redirect,
    or data exposure beyond what is necessary? Check whether any path touched by the change appears
    in the sensitive_paths list in ai-kit.yaml.
 
-3. Error handling and edge cases
+5. Error handling and edge cases
    Does the change handle errors explicitly, or does it swallow exceptions silently? Are error messages
    safe to surface to external callers? Does the change behave correctly at boundaries (empty input,
    zero, maximum value, missing optional fields)?
 
-4. Tests
+6. Tests
    Does the change include tests for its new behavior? Do the tests cover the failure paths and edge
    cases that matter, not just the happy path? If tests are absent, is there a stated reason?
 
-5. Readability
+7. Readability and maintainability
    Can a reader unfamiliar with this code understand what the change does within a few minutes? Flag
    names, functions, or sections that require significant effort to parse — not style preferences,
    but genuine comprehension barriers.
 
-6. Obvious performance
+8. Obvious performance
    Does the change introduce an obvious performance problem visible from the diff: an N+1 query,
    an unbounded loop over user-supplied input, loading a large resource inside a hot path? Do not
    speculate about performance that requires profiling.
@@ -77,9 +91,8 @@ Now challenge your own Pass 1 findings. For each finding you produced:
 2. Is the described problem present in the actual code, or is it a false positive caused by missing
    context (a function defined elsewhere, a caller that validates input upstream, a framework
    behavior you may have misread)?
-3. Did you miss anything? Specifically revisit: authorization checks (are they present but not
-   obvious?), error handling on external calls (are failures silently ignored?), and any path in
-   ai-kit.yaml sensitive_paths that is touched by the diff.
+3. Did you miss anything? Revisit the stated specification, documented standards, authorization
+   checks, external-call failures, and any path in ai-kit.yaml sensitive_paths touched by the diff.
 
 For each finding, state: CONFIRMED, RETRACTED (with reason), or REVISED (with updated description).
 For any new finding you identify in this pass, add it to the list with the full finding shape.
@@ -100,6 +113,10 @@ Apply the severity gates from `docs/ai/review/review-rubric.md` to the final con
 
 A verdict of APPROVE means the AI found no blocking issues after both passes. It does not certify the change is correct — human judgment is still required before merging. You are responsible for what you commit.
 
+## Optional Remediation
+
+Only when explicitly requested, fix confirmed findings after the review is reported. Fix the root cause in the narrowest shared location, run the relevant repository checks, and re-review only the affected diff. Stop when the checks pass and no actionable finding remains; track lower-priority debt instead of expanding into unrelated cleanup.
+
 ## Escalation Triggers
 
 Stop and escalate to a deep review (`docs/ai/review/deep-review.md`,
@@ -111,3 +128,26 @@ Stop and escalate to a deep review (`docs/ai/review/deep-review.md`,
 - The diff spans more than a few files or crosses multiple modules.
 - The change modifies authentication, authorization, session handling, encryption, or data export logic.
 - A blocking issue cannot be evaluated from the diff and provided context alone.
+
+## Report record
+
+After the review is reported, you may produce a **report record** — the durable form of
+this run. Follow the grammar in `docs/ai/report-format.md` exactly; it is plain text with
+a strict line format, saved with a `.txt` extension.
+
+Print it in chat. Save it to `docs/ai/state/reports/` **only when asked** — this review is
+read-only by default and writing a file is a mutation.
+
+Your verdict goes in `ai_stated_verdict`. It is **recorded and compared**, never accepted:
+`tools/render_report.py` derives the verdict from the findings and from any context you
+declare missing, and renders a disagreement banner when the two differ.
+
+Declare everything you could not evaluate as a `missing:` line under `## Context`. Any
+missing context derives `NEEDS_HUMAN_REVIEW`, per the block rule in
+`docs/ai/review/review-rubric.md`.
+
+Optional view:
+
+```bash
+python3 tools/render_report.py docs/ai/state/reports/<file>.txt --root .
+```
