@@ -90,3 +90,59 @@ The pack/review markdown stays the single source of behavior. The generator is m
 adopters receive the artifacts prebuilt in `starter/`. To add a workflow: add a registry entry and
 re-run the generator. Adopters adding a project-specific workflow can hand-write a 3-line skill that
 reads their pack (see `starter/SETUP.md`).
+
+---
+
+## Report Layer
+
+The invocation layer makes workflows callable. The report layer makes a run's outcome
+*durable* — and makes the gate that follows from it *derived rather than asserted*.
+
+After `/ai-review` runs, the assistant may write a **report record**: a plain-text file in
+the strict line grammar at `starter/docs/ai/report-format.md`, saved to
+`docs/ai/state/reports/` only when a human asks for it (the review is read-only by
+default, and writing a file is a mutation). The record is complete on its own — greppable,
+diffable, readable in a terminal.
+
+`starter/tools/render_report.py` turns a record into an HTML view. It is stdlib-only
+Python that ships inside the overlay, and running it is optional: the workflow is finished
+whether or not anyone renders anything.
+
+```
+  assistant                    trusted local tool                viewer
+  ─────────                    ──────────────────                ──────
+  writes the record     →      render_report.py            →     report.html
+  (durable, plain text)        parse · derive · redact           (optional)
+                               observe · escape · assemble
+```
+
+**The renderer owns the gate derived from the record.** This is the layer's reason to
+exist, not an implementation detail:
+
+| The model supplies | The renderer decides |
+|---|---|
+| findings, severities, locations, descriptions | severity counts and the verdict, from the supplied severities |
+| `ai_stated_verdict` | whether that verdict matches what the record's own contents require |
+| an `evidence:` claim per finding | whether the quoted line is actually present in the checkout |
+| a `location:` string | whether that path resolves into a `sensitive_paths` glob |
+
+The renderer cannot decide whether the findings are complete or assigned the correct
+severity; those remain review judgments.
+
+A stated verdict is **recorded and compared, never accepted**. When it differs from the
+derived one — in either direction — the report renders a disagreement banner. A model that
+was correctly *more* cautious is surfaced too, not silently overruled.
+
+**What the renderer deliberately does not claim.** It cannot see which files a run
+touched, only the locations of reported findings, so it derives **no escalation triggers**
+and says so in its own output. Apply the pack's triggers yourself. Likewise the
+`current-checkout-excerpt-matched` state means only that a quoted line was present in the
+checkout the page was rendered from; it is not bound to a commit and may differ on another
+branch. It is named that way so it cannot be mistaken for a receipt.
+
+Records use a `.txt` extension on purpose: a `.md` file is a second rendering surface, and
+a generic markdown viewer would render embedded HTML that the trusted renderer escapes.
+
+Exit codes: `0` when the derived verdict is `APPROVE`, `1` for any blocking derived
+verdict (`NEEDS_HUMAN_REVIEW`, `REQUEST_CHANGES`, or `CRITICAL_FINDINGS_PRESENT`), and
+`2` when the record or tool fails.

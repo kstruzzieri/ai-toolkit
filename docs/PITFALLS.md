@@ -1,6 +1,6 @@
 # Common AI Pitfalls
 
-Five failure modes that catch teams off guard, each with a one-line dodge.
+Six failure modes that catch teams off guard, each with a one-line dodge.
 
 ---
 
@@ -57,3 +57,27 @@ requirements that do not exist yet.
 **Dodge:** constrain the prompt to the actual requirement ("solve exactly this, nothing more"),
 then trim aggressively in review — anything not required by a current test or use case is a
 liability until it is needed.
+
+---
+
+## 6. Self-graded output
+
+The assistant produces both the findings *and* the verdict on those findings, and whatever
+consumes the output takes the verdict at face value. This is over-trust (§2) moved into
+the tooling: the human is no longer the one being fooled, the pipeline is.
+
+It fails quietly, which is what makes it dangerous. A review can list three problems and
+still report `APPROVE`; a report can declare a mandatory escalation trigger "not fired"
+while its own contents say it must fire. Nothing errors. The output looks complete, and
+the more polished the presentation, the less likely anyone re-derives the conclusion by
+hand.
+
+The same shape appears in evidence claims. "I read the file and this line is there" is a
+statement about what the model did, not proof that it did it — a fabricated quote and a
+real one are indistinguishable in the output unless something checks.
+
+**Dodge:** never let the model's own summary be the thing that gates. Derive the gate from
+the findings with a program, keep the model's stated verdict as a labelled comparison, and
+surface any disagreement loudly. Where a claim cannot be checked, label it as
+unverified rather than letting it read as confirmed. `starter/tools/render_report.py` is
+this kit's worked example — see the Report Layer section in `ARCHITECTURE.md`.

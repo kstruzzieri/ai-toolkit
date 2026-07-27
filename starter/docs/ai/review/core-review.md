@@ -143,8 +143,8 @@ Your verdict goes in `ai_stated_verdict`. It is **recorded and compared**, never
 declare missing, and renders a disagreement banner when the two differ.
 
 Declare everything you could not evaluate as a `missing:` line under `## Context`. Any
-missing context derives `NEEDS_HUMAN_REVIEW`, per the block rule in
-`docs/ai/review/review-rubric.md`.
+missing context floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Critical
+findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
 
 Optional view:
 

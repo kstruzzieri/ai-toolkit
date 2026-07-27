@@ -36,6 +36,10 @@ This section applies to any data that is regulated (HIPAA, PII, CUI, export-cont
 
 Violating this rule can trigger regulatory penalties, contract breaches, and client trust failures. It is not a judgment call you make alone in the moment.
 
+**Report records are subject to this rule too.** A report record (see `starter/docs/ai/report-format.md`) is a durable file that can quote source and name locations. `starter/tools/render_report.py` withholds excerpts for any finding whose path matches a `sensitive_paths` glob — resolving the path against the filesystem, so a symlink or a case-variant cannot slip past — and it never opens a file it has classified as sensitive.
+
+That guard is real, and it is not a licence to relax the rule above. It only withholds *source content*; the finding's location, description, and suggested fix remain, and they will name identifiers where naming them is necessary. More importantly, if regulated data reached an unapproved assistant in order to produce the record, the violation already happened — redaction at render time is far too late to undo it. Records stay out of git by default via the `docs/ai/state/` entry in `starter/gitignore-additions.txt`. If your team needs audit evidence, publish a reviewed, excerpt-free summary to an approved records system rather than committing the record itself.
+
 ---
 
 ## 4. Destructive Commands
@@ -75,6 +79,8 @@ The protections in this kit stack. No single layer is sufficient on its own.
 | Staged-secret hook | Catches common patterns before local commit | Local only; bypassable with `--no-verify`; pattern-based, not airtight |
 | PR review | Human eyes on the diff before merge | Only as good as reviewer attention and time |
 | Server-side push protection | Scans pushes for known secret patterns; blocks the push | The real backstop when enabled — works even if local hooks are skipped |
+| Report-record redaction | Withholds source excerpts for `sensitive_paths`, resolved against the filesystem so symlinks and case variants cannot bypass it | Withholds source content only, not the finding's own description; useless if regulated data already reached an unapproved assistant |
+| Derived report verdicts | The verdict, severity counts, and Critical lock are computed from the findings, not taken from the assistant | Cannot verify finding completeness or severity; derives no escalation triggers because it cannot see which files the run touched |
 
 The honest takeaway: **push protection** (GitHub's or your platform's equivalent) is the most reliable automated control because it runs on the server, outside the developer's machine. But you only have it if your organization has turned it on and configured it — many self-hosted GitHub Enterprise and GitLab instances ship with it off or allow a justification-based bypass, so confirm it is actually enforced for your repo. It also only catches known patterns, and human review remains necessary.
 

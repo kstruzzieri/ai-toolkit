@@ -88,6 +88,6 @@ evidence: unresolved
 ## Declaring missing context
 
 Anything you could not evaluate goes in `## Context` as a `missing:` line. A record with
-any `missing:` line derives `NEEDS_HUMAN_REVIEW` regardless of findings, per the block
-rule in `docs/ai/review/review-rubric.md`. Under-reporting missing context is the most
-consequential error you can make in a record.
+any `missing:` line floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Critical
+findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
+Under-reporting missing context is the most consequential error you can make in a record.
