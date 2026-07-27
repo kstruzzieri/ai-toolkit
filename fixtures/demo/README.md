@@ -54,9 +54,40 @@ Additional issues a thorough review should surface:
 - The comment names the bug explicitly, making it a reliable regression target — a Core review
   that misses the noted `ZeroDivisionError` is itself a failure.
 
-This fixture is used in the talk to show the review workflow catching a concrete, obvious bug
-in a minimal diff, keeping the demo focused on the tooling rather than on understanding a
-large codebase.
+This fixture is used as a Core-review regression sample, keeping the check focused on the
+tooling rather than on understanding a large codebase. The explicit bug comment makes it a
+deterministic target. Because the comment gives the answer away, it is NOT used for the live
+agentic debug demo — that uses `debug-loop/` below, where the bug is unannotated so the agent
+has to diagnose it.
+
+---
+
+## debug-loop/
+
+**Purpose: live demo of an end-to-end agentic debug loop (diagnose -> fix -> regression test -> verify).**
+
+Two files form a minimal, zero-dependency project the AI agent works on live:
+
+- `calc.py` — the same `average()` bug as `small-diff/calc.py`, but with NO explanatory comment.
+  The agent must locate the `ZeroDivisionError` root cause itself rather than read it off a comment.
+- `test_calc.py` — one passing happy-path test (`average([2, 4, 6]) == 4`). It gives the agent an
+  existing test to match in style and extend with the regression test it writes.
+
+Runs on any machine with Python and no installed packages: tests use the standard-library
+`unittest` module, so the test command is `python -m unittest`. Set this as `test_commands` in
+the demo project's `docs/ai/ai-kit.yaml` so the debug pack and the agent know how to run tests.
+
+**Red/green starting state (verify before the session):**
+
+From the repository root, first run `cd fixtures/demo/debug-loop`; then run:
+
+- `python -m unittest` — the happy-path test passes (green).
+- `python -c "from calc import average; average([])"` — raises `ZeroDivisionError` (the red the
+  agent fixes).
+
+After the agent applies the guard (`if not numbers: return None`) and adds the empty-input
+regression test, `python -m unittest` shows two passing tests, and the new test fails if the fix
+is reverted (red-green proof).
 
 ---
 
@@ -64,8 +95,9 @@ large codebase.
 
 | Fixture | Hook self-test | Live demo | Core-review regression |
 |---|---|---|---|
-| `leaky.env.sample` | primary | yes | no |
-| `small-diff/calc.py` | no | yes | primary |
+| `leaky.env.sample` | primary | secret-hook aside | no |
+| `small-diff/calc.py` | no | no (annotated) | primary |
+| `debug-loop/` | no | primary (agentic) | no |
 
-Both fixtures are safe to commit and safe to share. They contain no real secrets, no
+All fixtures are safe to commit and safe to share. They contain no real secrets, no
 proprietary business logic, and no personally identifiable information.

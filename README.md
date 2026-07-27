@@ -24,8 +24,9 @@ That is the entire install. AI tools on the project will pick up `docs/ai/PROJEC
 immediately via their adapter files. The commit guard starts blocking staged secrets on the
 next `git commit`.
 
-Workflow commands (`/ai-debug`, `/ai-write-tests`, `/ai-refactor`, `/ai-explain`,
-`/ai-commit-msg`, `/ai-review`) are prebuilt in `starter/` and work immediately on copy —
+Workflow commands (`/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`,
+`/ai-audit-platform`, `/ai-close-merged-work`, and the existing test/refactor/explain helpers)
+are prebuilt in `starter/` and work immediately on copy —
 Claude Code invokes them as `/ai-*`, Codex as `$ai-*`, and Copilot Chat as `/ai-*`.
 No additional generation step is needed to use them.
 
@@ -122,4 +123,4 @@ this kit.
 
 The pre-commit hook in `starter/.githooks/pre-commit` is a local, pattern-based
 guard. It is not a substitute for server-side push protection or human review.
-See `docs/SAFETY.md` Section 6 for the full layered-defense picture.
+See `docs/SAFETY.md` Section 7 for the full layered-defense picture.

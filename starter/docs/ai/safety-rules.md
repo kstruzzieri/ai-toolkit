@@ -16,6 +16,8 @@ This is the short-form safety contract referenced by task packs and review promp
 
 - [ ] **Verify every AI-suggested package.** Confirm the package exists on the official registry, has a legitimate maintainer, and that the name matches exactly. Hallucinated package names are an attack surface.
 
+- [ ] **Do not invent production data.** Never fabricate service responses, metrics, records, or silent fallbacks when required data is unavailable. Intentional constants and defaults are allowed when they are part of the domain or documented configuration. Surface missing required data with an explicit error, empty state, or user-facing message.
+
 ---
 
 ## Escalate when

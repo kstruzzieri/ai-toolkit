@@ -1,7 +1,26 @@
+import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CORE_REVIEW = REPO_ROOT / "starter" / "docs" / "ai" / "review" / "core-review.md"
+ADVANCED = REPO_ROOT / "starter" / "docs" / "ai" / "task-packs" / "advanced"
+FULL_SAFETY = REPO_ROOT / "docs" / "SAFETY.md"
+
+
+def _section(text, heading):
+    _before, marker, rest = text.partition(f"## {heading}")
+    assert marker, heading
+    return rest.partition("\n## ")[0]
+
+
+def _prompt_input_labels(path):
+    prompt = _section(path.read_text(), "Prompt")
+    labels = re.findall(
+        r"(?m)^(?:-\s+)?([^:\n{}]+):\s*\{\{[^{}\n]+\}\}\s*$",
+        prompt,
+    )
+    assert len(labels) == prompt.count("{{"), f"unlabeled placeholder in {path.name}"
+    return {label.strip().lower() for label in labels}
 
 
 def test_core_review_includes_code_review_escalation_triggers():
@@ -10,3 +29,153 @@ def test_core_review_includes_code_review_escalation_triggers():
     assert "NEEDS_HUMAN_REVIEW" in text
     assert "spans more than a few files" in text or "crosses multiple modules" in text
     assert "authentication, authorization, session handling, encryption, or data export" in text
+
+
+def test_core_review_is_evidence_first_and_keeps_fixing_explicit():
+    text = CORE_REVIEW.read_text().lower()
+    for phrase in [
+        "read-only",
+        "fixed point",
+        "working tree",
+        "documented standards",
+        "stated specification",
+        "exact file path and line",
+        "only when explicitly requested",
+        "root cause",
+        "re-review only",
+    ]:
+        assert phrase in text
+    assert "fix all issues regardless" not in text
+    assert "100% production ready" not in text
+
+
+def test_frontend_pack_is_context_first_without_arbitrary_bans():
+    text = (ADVANCED / "frontend-design.md").read_text().lower()
+    for phrase in [
+        "existing design system",
+        "existing component library",
+        "product context",
+        "semantic html",
+        "accessibility",
+        "responsive",
+        "visual verification",
+        "do not invent production data",
+    ]:
+        assert phrase in text
+    for phrase in ["ultrathink", "no headlines", "colors going towards blue"]:
+        assert phrase not in text
+
+
+def test_platform_audit_pack_is_read_only_and_evidence_backed():
+    text = (ADVANCED / "platform-audit.md").read_text().lower()
+    for phrase in [
+        "read-only",
+        "file path and line",
+        "purpose and users",
+        "service inventory",
+        "data flow",
+        "security controls",
+        "data stores",
+        "tests and ci",
+        "unknowns",
+        "confidence",
+        "do not implement fixes",
+    ]:
+        assert phrase in text
+
+
+def test_advanced_pack_prompts_represent_every_declared_input():
+    expected = {
+        "plan-feature.md": {
+            "feature description",
+            "entry point",
+            "deadline or sequencing constraint",
+        },
+        "frontend-design.md": {
+            "task",
+            "success criteria",
+            "references",
+            "target environments",
+        },
+        "platform-audit.md": {"scope", "audience", "depth"},
+        "close-merged-work.md": {"pull request", "tracker item", "worktree"},
+    }
+    for filename, labels in expected.items():
+        assert labels <= _prompt_input_labels(ADVANCED / filename)
+
+
+def test_platform_audit_preflights_portable_safety_contract_before_inputs():
+    text = (ADVANCED / "platform-audit.md").read_text()
+    required_context = _section(text, "Required context").lower()
+    prompt = _section(text, "Prompt").lower()
+    escalation = _section(text, "Escalation triggers").lower()
+    safety_files = [
+        "docs/ai/project-context.md",
+        "docs/ai/ai-kit.yaml",
+        "docs/ai/safety-rules.md",
+    ]
+    for path in safety_files:
+        assert path in required_context
+        assert path in prompt
+
+    assert "only after this preflight" in prompt
+    preflight, inputs = prompt.split("only after this preflight", 1)
+    assert "sensitive_paths" in preflight
+    assert "classify" in preflight
+    for input_type in ["deployment", "source", "configuration"]:
+        assert input_type in inputs
+    for protected_data in ["secrets", "regulated", "client-owned"]:
+        assert protected_data in preflight
+    assert "stop and escalate" in preflight
+    for forbidden_action in ["opening", "reading", "transmitting"]:
+        assert forbidden_action in preflight
+    assert "before opening" in escalation
+    for protected_data in ["secrets", "regulated", "client-owned"]:
+        assert protected_data in escalation
+
+
+def test_close_merged_work_pack_uses_agentflow_as_an_optional_proof_gate():
+    text = (ADVANCED / "close-merged-work.md").read_text().lower()
+    for phrase in [
+        "verify the pull request is merged",
+        ".agent/plan.lock.json",
+        "finish-run --strict --json",
+        "do not mark the tracker item done",
+        "merge commit",
+        "next-step --json",
+        "export-handoff",
+        "one-sentence handoff",
+        "do not invent",
+    ]:
+        assert phrase in text
+
+
+def test_close_merged_work_output_allows_blocked_paths():
+    text = (ADVANCED / "close-merged-work.md").read_text()
+    expected_output = _section(text, "Expected output").lower()
+    verification = _section(text, "Verification steps").lower()
+    assert re.search(r"not merged.{0,30}reason", expected_output)
+    assert re.search(r"not updated.{0,30}reason", expected_output)
+    agentflow = next(line for line in expected_output.splitlines() if "**agentflow**" in line)
+    assert "not evaluated" in agentflow
+    handoff = next(line for line in expected_output.splitlines() if "**handoff**" in line)
+    assert "not evaluated" in handoff
+    assert "re-read the tracker only when it was updated" in verification
+
+
+def test_full_safety_guidance_rejects_fabricated_production_data():
+    text = FULL_SAFETY.read_text().lower()
+    assert "## 4. production data integrity" in text
+    for phrase in [
+        "do not invent production data",
+        "service responses",
+        "metrics",
+        "records",
+        "silent fallbacks",
+        "intentional constants",
+        "documented configuration",
+        "explicit error",
+        "empty state",
+        "user-facing message",
+    ]:
+        assert phrase in text

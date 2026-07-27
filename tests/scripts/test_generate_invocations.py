@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import shutil
 from pathlib import Path
 
@@ -15,19 +16,48 @@ def _load_module():
     return mod
 
 
-def test_registry_has_six_ai_prefixed_workflows_with_real_sources():
+def test_registry_has_ten_ai_prefixed_workflows_with_real_sources():
     import yaml
     reg = yaml.safe_load(REGISTRY.read_text())
     workflows = reg["workflows"]
-    assert len(workflows) == 6
+    assert len(workflows) == 10
     slugs = {w["slug"] for w in workflows}
     assert slugs == {
         "ai-debug", "ai-write-tests", "ai-refactor",
         "ai-explain", "ai-commit-msg", "ai-review",
+        "ai-plan-feature", "ai-frontend", "ai-audit-platform",
+        "ai-close-merged-work",
     }
     for w in workflows:
         assert w["slug"].startswith("ai-")
         assert (STARTER / w["source"]).is_file(), w["source"]
+
+
+def test_advanced_argument_hints_represent_every_workflow_input():
+    import yaml
+    workflows = {
+        workflow["slug"]: workflow
+        for workflow in yaml.safe_load(REGISTRY.read_text())["workflows"]
+    }
+    expected = {
+        "ai-plan-feature": (
+            {"feature description", "entry point", "deadline or sequencing constraint"},
+            set(),
+        ),
+        "ai-frontend": (
+            {"task", "success criteria", "references", "target environments"},
+            set(),
+        ),
+        "ai-audit-platform": ({"scope", "audience", "depth"}, set()),
+        "ai-close-merged-work": (
+            {"pull request", "worktree"},
+            {"tracker item"},
+        ),
+    }
+    for slug, (required, optional) in expected.items():
+        tokens = re.findall(r"<([^>]+)>|\[([^\]]+)\]", workflows[slug]["argument_hint"])
+        assert {value.strip().lower() for pair in tokens for value in pair if value} == required | optional
+        assert {value.strip().lower() for _required, value in tokens if value} == optional
 
 
 def _write_registry(tmp_path, slug="ai-debug", harness="claude", reserved=None):
@@ -135,6 +165,9 @@ def test_emitted_artifacts_point_at_source_and_carry_marker(tmp_path):
     codex = (tmp_path / ".agents" / "skills" / "ai-debug" / "SKILL.md").read_text()
     codex_fm = _frontmatter(codex)
     assert codex_fm == {"name": "ai-debug", "description": "Diagnose a failure."}
+    assert "../../../docs/ai/task-packs/core/debug.md" in codex
+    assert "From the current project root" in codex
+    assert "docs/ai/PROJECT-CONTEXT.md" in codex
     copilot = (tmp_path / ".github" / "prompts" / "ai-debug.prompt.md").read_text()
     copilot_fm = _frontmatter(copilot)
     assert copilot_fm["name"] == "ai-debug"
@@ -199,9 +232,10 @@ def test_full_pipeline_and_idempotent_in_tmp(tmp_path):
     gi.cleanup_stale(root, manifest)
     gi.inject_index(reg, root)
 
-    assert len(manifest) == 18                # 6 workflows x 3 harnesses
+    assert len(manifest) == 30                # 10 workflows x 3 harnesses
     assert (root / ".claude" / "skills" / "ai-review" / "SKILL.md").is_file()
     assert (root / ".agents" / "skills" / "ai-debug" / "SKILL.md").is_file()
+    assert (root / ".agents" / "skills" / "ai-close-merged-work" / "SKILL.md").is_file()
     assert (root / ".github" / "prompts" / "ai-commit-msg.prompt.md").is_file()
 
     snap = {p: p.read_bytes() for p in manifest}

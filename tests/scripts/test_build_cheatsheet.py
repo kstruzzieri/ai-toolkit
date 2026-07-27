@@ -11,5 +11,13 @@ def test_cheatsheet_has_both_tiers_and_all_packs():
     text = OUT.read_text()
     assert "## Core" in text
     assert "## Advanced" in text
-    for pack in ["explain-code", "debug", "security-check", "architecture-review"]:
+    for pack in [
+        "explain-code",
+        "debug",
+        "security-check",
+        "architecture-review",
+        "frontend-design",
+        "platform-audit",
+        "close-merged-work",
+    ]:
         assert pack in text, f"{pack} missing from cheatsheet"

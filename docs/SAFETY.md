@@ -42,7 +42,13 @@ That guard is real, and it is not a licence to relax the rule above. It only wit
 
 ---
 
-## 4. Destructive Commands
+## 4. Production Data Integrity
+
+**Do not invent production data.** Never fabricate service responses, metrics, records, or silent fallbacks when required data is unavailable. Intentional constants and defaults are allowed when they are part of the domain or documented configuration. Surface missing required data with an explicit error, empty state, or user-facing message.
+
+---
+
+## 5. Destructive Commands
 
 Never run an AI-suggested command if you do not understand what it does, especially:
 
@@ -55,7 +61,7 @@ If you are not sure, ask a teammate or check the docs. "The AI told me to" is no
 
 ---
 
-## 5. Hallucinated Packages (Slopsquatting)
+## 6. Hallucinated Packages (Slopsquatting)
 
 AI models sometimes invent package names that do not exist. Attackers register packages with those invented names and put malware in them. This attack is called "slopsquatting."
 
@@ -68,7 +74,7 @@ Do not skip this step because you are in a hurry.
 
 ---
 
-## 6. Layered Defenses (Honest Framing)
+## 7. Layered Defenses (Honest Framing)
 
 The protections in this kit stack. No single layer is sufficient on its own.
 
@@ -86,7 +92,7 @@ The honest takeaway: **push protection** (GitHub's or your platform's equivalent
 
 ---
 
-## 7. Copilot Content Exclusion
+## 8. Copilot Content Exclusion
 
 If your organization uses GitHub Copilot content exclusion (the `paths` setting in the Copilot policy), be aware of its limits:
 
@@ -98,6 +104,6 @@ For regulated or client data, the rule in Section 3 applies regardless of what y
 
 ---
 
-## 8. Policy Link
+## 9. Policy Link
 
 This document is guidance, not policy. See [AI-POLICY.md](AI-POLICY.md) for the mandatory policy reference and the link to your organization's current AI policy.

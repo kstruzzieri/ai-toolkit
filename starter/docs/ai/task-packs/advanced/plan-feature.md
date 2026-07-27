@@ -30,11 +30,11 @@ Paste the following into your AI chat before or alongside the prompt:
 ```
 You are creating an implementation plan for a feature. Do not write any code. Produce only the plan.
 
-Feature description:
-{{ one paragraph — what the feature does and what it must not do }}
+Feature description: {{ one paragraph — what the feature does and what it must not do }}
 
-Entry point:
-{{ module, service, or file where the change begins }}
+Entry point: {{ module, service, or file where the change begins }}
+
+Deadline or sequencing constraint: {{ hard date, ordering dependency, or `none` }}
 
 Using the project context, architecture, and file contents provided, produce an ordered implementation plan with the following structure:
 

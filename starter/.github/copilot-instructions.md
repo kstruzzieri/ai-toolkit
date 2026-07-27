@@ -96,5 +96,9 @@ Copilot Chat prompt files:
 - `/ai-refactor` — Refactor code without changing behavior.
 - `/ai-explain` — Explain what unfamiliar code does.
 - `/ai-commit-msg` — Draft a commit message from staged changes.
-- `/ai-review` — Lean 2-pass gated code review (broad pass plus adversarial self-check, same session).
+- `/ai-review` — Use when reviewing a diff, working tree, branch, or pull request for actionable defects.
+- `/ai-plan-feature` — Use when a feature needs a scoped implementation plan before code changes.
+- `/ai-frontend` — Use when designing or implementing frontend UI that must fit an existing product and avoid generic generated patterns.
+- `/ai-audit-platform` — Use when auditing a platform's architecture, services, data flows, security controls, or test coverage.
+- `/ai-close-merged-work` — Use when a merged pull request needs tracker closure, Agentflow proof verification, or a remaining-work handoff.
 <!-- END GENERATED INVOCATION INDEX -->

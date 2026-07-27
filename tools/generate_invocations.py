@@ -55,9 +55,10 @@ def _frontmatter(fields: dict[str, object]) -> str:
 def _skill_body(wf: dict) -> str:
     return (
         f"<!-- {MARKER} — do not edit; run tools/generate_invocations.py -->\n"
-        f"Read `{wf['source']}` from the project root and follow it exactly.\n"
-        "First load `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, "
-        "and `docs/ai/safety-rules.md`.\n"
+        f"Read [the workflow source](../../../{wf['source']}) and follow it exactly.\n"
+        "From the current project root, first load `docs/ai/PROJECT-CONTEXT.md`, "
+        "`docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` when present; "
+        "otherwise use the nearest repository guidance and state what context is missing.\n"
         "Inputs: $ARGUMENTS\n"
     )
 

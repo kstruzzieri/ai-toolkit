@@ -35,9 +35,33 @@ workflows:
     harnesses: [claude, codex, copilot]
   - slug: ai-review
     source: docs/ai/review/core-review.md
-    description: Lean 2-pass gated code review (broad pass plus adversarial self-check, same session).
+    description: Use when reviewing a diff, working tree, branch, or pull request for actionable defects.
     argument_hint: "<diff or changed files>"
     aliases: ["run review", "core review"]
+    harnesses: [claude, codex, copilot]
+  - slug: ai-plan-feature
+    source: docs/ai/task-packs/advanced/plan-feature.md
+    description: Use when a feature needs a scoped implementation plan before code changes.
+    argument_hint: "<feature description> <entry point> <deadline or sequencing constraint>"
+    aliases: ["create plan", "plan feature"]
+    harnesses: [claude, codex, copilot]
+  - slug: ai-frontend
+    source: docs/ai/task-packs/advanced/frontend-design.md
+    description: Use when designing or implementing frontend UI that must fit an existing product and avoid generic generated patterns.
+    argument_hint: "<task> <success criteria> <references> <target environments>"
+    aliases: ["frontend design", "uncodixfy"]
+    harnesses: [claude, codex, copilot]
+  - slug: ai-audit-platform
+    source: docs/ai/task-packs/advanced/platform-audit.md
+    description: Use when auditing a platform's architecture, services, data flows, security controls, or test coverage.
+    argument_hint: "<scope> <audience> <depth>"
+    aliases: ["system review", "platform review"]
+    harnesses: [claude, codex, copilot]
+  - slug: ai-close-merged-work
+    source: docs/ai/task-packs/advanced/close-merged-work.md
+    description: Use when a merged pull request needs tracker closure, Agentflow proof verification, or a remaining-work handoff.
+    argument_hint: "<pull request> [tracker item] <worktree>"
+    aliases: ["close merged work", "merged handoff"]
     harnesses: [claude, codex, copilot]
 # code-review.md is intentionally absent: it is a thin wrapper over core-review.md,
 # folded into ai-review. Kept as reference docs, not a generated invocable.

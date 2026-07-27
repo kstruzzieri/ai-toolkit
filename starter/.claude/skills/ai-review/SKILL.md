@@ -1,10 +1,10 @@
 ---
 name: ai-review
-description: Lean 2-pass gated code review (broad pass plus adversarial self-check,
-  same session).
+description: Use when reviewing a diff, working tree, branch, or pull request for
+  actionable defects.
 argument-hint: <diff or changed files>
 ---
 <!-- AUTO-GENERATED from docs/ai/invocations.yaml — do not edit; run tools/generate_invocations.py -->
-Read `docs/ai/review/core-review.md` from the project root and follow it exactly.
-First load `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md`.
+Read [the workflow source](../../../docs/ai/review/core-review.md) and follow it exactly.
+From the current project root, first load `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` when present; otherwise use the nearest repository guidance and state what context is missing.
 Inputs: $ARGUMENTS

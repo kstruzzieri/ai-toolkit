@@ -6,6 +6,18 @@ Work through each item against the diff. Mark it PASS, FAIL, or N/A. A single FA
 
 ---
 
+## Stated Specification
+
+- [ ] The change implements every supplied requirement and acceptance criterion.
+- [ ] The change does not add unrelated behavior or omit required behavior.
+- [ ] Missing specification context is reported instead of guessed.
+
+## Documented Standards
+
+- [ ] Applicable repository guidance and architecture decisions were read.
+- [ ] Any reported standards violation cites the exact documented rule.
+- [ ] Automated formatting, lint, and type-check output is left to those tools.
+
 ## Correctness
 
 - [ ] The change does what the change summary says it does.

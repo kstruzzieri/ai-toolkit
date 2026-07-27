@@ -39,3 +39,23 @@ drafts/
 
 # Session memory tooling
 .remember/
+
+# --- Overlay protection ------------------------------------------------------
+# The three dot-directories below are not local editor state: they are the parts
+# of the shipped overlay that make workflows callable in each harness, and
+# adopters receive all of them. This kit is deliberately harness-agnostic -- no
+# harness is primary, and Copilot may well have the most users.
+#
+# A personal global excludesFile commonly ignores paths like `.claude/`, which
+# also matches `starter/.claude/` here. The result is silent and asymmetric:
+# whichever harness the committer happens to ignore locally ships with no /ai-*
+# commands while the others work, and `git status` looks clean. Which harness
+# breaks depends on whose machine ran the commit, so pin all three.
+#
+# Repo .gitignore takes precedence over the global file. Negating the directory
+# is enough -- git only refuses to re-include a file when a *parent directory*
+# is excluded, so un-excluding the directory lets normal rules apply inside it.
+!starter/.claude/
+!starter/.agents/
+!starter/.github/
+starter/.claude/settings.local.json

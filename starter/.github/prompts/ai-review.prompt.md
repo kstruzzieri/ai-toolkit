@@ -1,8 +1,8 @@
 ---
 name: ai-review
 agent: agent
-description: Lean 2-pass gated code review (broad pass plus adversarial self-check,
-  same session).
+description: Use when reviewing a diff, working tree, branch, or pull request for
+  actionable defects.
 argument-hint: <diff or changed files>
 ---
 <!-- AUTO-GENERATED from docs/ai/invocations.yaml — do not edit; run tools/generate_invocations.py -->

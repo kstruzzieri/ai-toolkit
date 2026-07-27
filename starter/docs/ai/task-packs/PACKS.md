@@ -587,6 +587,74 @@ Stop and require senior human review before the design proceeds if:
 
 ---
 
+<!-- pack: close-merged-work -->
+
+# Pack: Close Merged Work
+
+Use this pack after a pull request merges to verify the merge, close its tracker loop, reuse Agentflow proof when available, and hand off only concrete remaining work.
+
+---
+
+## Inputs
+
+- **Pull request**: URL or repository and number.
+- **Tracker item**: optional issue or ticket key; omit when the PR has an authoritative link.
+- **Worktree**: local repository path containing any Agentflow run artifacts.
+
+## Required context
+
+1. Authoritative pull-request metadata, including state, base branch, head SHA, merge commit, and linked issues.
+2. The tracker item and its acceptance criteria, comments, and current status.
+3. Current branch, HEAD, working-tree status, and repository guidance.
+4. `.agent/plan.lock.json`, execution ledgers, and proof artifacts when this work used Agentflow.
+
+## Prompt
+
+```text
+Close the merged work in this order:
+
+Pull request: {{ URL or repository and number }}
+Tracker item: {{ optional issue or ticket key, or `omit` }}
+Worktree: {{ local repository path }}
+
+1. Verify the pull request is merged using authoritative repository-host metadata. Record the PR URL, base branch, merged time, and merge commit. If it is not merged, stop without changing the tracker.
+
+2. Resolve the tracker item from explicit input, linked issues, branch or commit references, and repository guidance. Do not invent or guess a ticket. If no unique item can be established, ask before making an external change.
+
+3. Use Agentflow as an optional proof gate, not as the tracker:
+   - If a locked `.agent/plan.lock.json` exists and the current worktree corresponds to this PR and plan, run `agentflow finish-run --strict --json`. If the console command is unavailable, use the repository's documented no-install invocation.
+   - If the gate fails, record the diagnostics. Add a tracker note that the PR merged but proof is incomplete; do not mark the tracker item done.
+   - If no locked plan applies, report Agentflow as not applicable. Never manufacture proof from unrelated worktree state.
+
+4. Update the tracker only after merge and proof state are known. Add the PR URL, merge commit, concise delivered scope, verification evidence, and any residual risk. Transition to Done only when the tracker acceptance criteria are satisfied; otherwise use the appropriate active or follow-up state.
+
+5. Determine whether concrete work remains. When Agentflow applies, run `agentflow next-step --json`. If it returns an incomplete step, run `agentflow export-handoff --step <id> --format markdown` and report the created path. Produce a one-sentence handoff prompt naming the next objective and authoritative artifact. If no work remains, output `None — work closed.` Do not invent follow-up tasks.
+```
+
+## Expected output
+
+- **Merge**: verified PR, base branch, merged time, and merge commit; or `Not merged — <reason>`.
+- **Agentflow**: passed, failed with diagnostics, unavailable, not applicable, or `Not evaluated — <reason>`.
+- **Tracker**: item updated, resulting status, and the exact note added; or `Not updated — <reason>`.
+- **Handoff**: Agentflow packet path plus one sentence, `None — work closed.`, or `Not evaluated — <reason>`.
+
+## Verification steps
+
+1. Re-read pull-request metadata. When merged, confirm the merge commit; when not merged, confirm the recorded reason and that the tracker was unchanged.
+2. When applicable, preserve and inspect the JSON result from `finish-run --strict --json`.
+3. Re-read the tracker only when it was updated, then confirm the intended status and comment.
+4. Confirm any exported handoff names a real incomplete plan step.
+5. Confirm no unrelated files, tickets, or project state changed.
+
+## Escalation triggers
+
+- Pull-request state, merge commit, or local worktree identity does not agree.
+- Multiple tracker items are plausible or the acceptance criteria are incomplete.
+- Agentflow proof fails, is stale, or belongs to another plan.
+- Updating the tracker requires credentials, permissions, or a transition not already authorized.
+
+---
+
 <!-- pack: design-api -->
 
 # Pack: Design API
@@ -684,6 +752,75 @@ Stop and involve a senior developer or architect before proceeding if:
 - The AI's contract constraints section states that the operation is not idempotent and the operation mutates shared state — non-idempotent mutations are a class of correctness risk that the design should actively address rather than document away.
 - The design requires a new dependency (an external service, a third-party SDK, or a new infrastructure component) that is not already in the project — dependencies of this kind require a separate evaluation before the contract commits to them.
 - Consumer teams raise contradictory requirements during the review step — contradictory requirements cannot be resolved by the AI; a human facilitated decision is required before design continues.
+
+---
+
+<!-- pack: frontend-design -->
+
+# Pack: Frontend Design
+
+Use this pack to design or implement frontend UI that fits the product instead of repeating generic generated patterns. Preserve accessibility, existing conventions, and real data behavior.
+
+---
+
+## Inputs
+
+- **Task**: the route, component, or flow to create or change.
+- **Success criteria**: required behavior and content.
+- **References**: current screenshots, design files, brand guidance, or comparable product surfaces.
+- **Target environments**: supported viewport sizes, browsers, and input methods.
+
+## Required context
+
+1. `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` when present.
+2. The existing design system: tokens, typography, colors, spacing, icons, and reusable components.
+3. The existing component library and installed dependencies. Reuse them before creating replacements.
+4. The current implementation, neighboring screens, data contracts, and loading/error/empty states.
+5. Product context: audience, task frequency, information priority, and desired tone.
+
+## Prompt
+
+```text
+Design and implement the requested frontend change.
+
+Task: {{ route, component, or flow to create or change }}
+Success criteria: {{ required behavior and content }}
+References: {{ screenshots, design files, brand guidance, comparable surfaces, or `none` }}
+Target environments: {{ supported viewport sizes, browsers, and input methods }}
+
+1. Inspect the existing design system, existing component library, neighboring UI, and product context before choosing a direction.
+2. State the visual direction in one or two sentences, tied to the product and user task. Do not invent a brand or redesign unrelated surfaces.
+3. Reuse existing components, tokens, assets, and dependencies. Add a dependency only when the current stack cannot meet a required behavior.
+4. Build clear hierarchy through content, spacing, typography, color, and composition. Avoid default generated patterns such as decorative dashboard copy, gratuitous glass panels, arbitrary gradients, fake charts, and repeated card grids unless the product requires them.
+5. Use semantic HTML and preserve accessibility: keyboard operation, visible focus, labels, contrast, reduced motion, and appropriate announcements. Meet WCAG AA unless the project requires a stronger standard.
+6. Do not invent production data, metrics, testimonials, or service responses. Represent missing data with honest loading, empty, or error states.
+7. Make the result responsive at the declared target sizes. Keep the implementation proportional to the requested change.
+8. Perform visual verification by rendering the changed UI, checking representative viewport sizes, and exercising key interactions. Run the repository's frontend checks.
+
+Return the implemented change plus a concise summary of the direction, reused primitives, and verification evidence.
+```
+
+## Expected output
+
+- A focused implementation using the project's real component and data paths.
+- A coherent visual direction specific to the product, with no filler content.
+- Accessible loading, error, empty, focus, keyboard, and responsive behavior.
+- A short verification summary naming the checks and viewport sizes exercised.
+
+## Verification steps
+
+1. Run the configured formatter, linter, type checker, tests, and production build.
+2. Compare the rendered result with its neighboring surfaces and supplied references.
+3. Test keyboard navigation, focus visibility, reduced motion, and text contrast.
+4. Check narrow, typical, and wide viewports for overflow and broken hierarchy.
+5. Confirm every displayed value comes from a real input, service, calculation, or explicit domain constant.
+
+## Escalation triggers
+
+- Brand or product context is missing and the choice would materially change the design.
+- The request requires replacing the design system or adding a production dependency.
+- Required data contracts are unavailable or would need fabricated content.
+- The change touches a sensitive path, authentication flow, payment flow, or regulated data.
 
 ---
 
@@ -819,11 +956,11 @@ Paste the following into your AI chat before or alongside the prompt:
 ```
 You are creating an implementation plan for a feature. Do not write any code. Produce only the plan.
 
-Feature description:
-{{ one paragraph — what the feature does and what it must not do }}
+Feature description: {{ one paragraph — what the feature does and what it must not do }}
 
-Entry point:
-{{ module, service, or file where the change begins }}
+Entry point: {{ module, service, or file where the change begins }}
+
+Deadline or sequencing constraint: {{ hard date, ordering dependency, or `none` }}
 
 Using the project context, architecture, and file contents provided, produce an ordered implementation plan with the following structure:
 
@@ -878,6 +1015,91 @@ Stop and require human sign-off before any execution begins if:
 - The AI's plan changes a public API contract, a database schema, or a configuration format without an explicit migration path — stop, write the migration strategy, and get it reviewed before proceeding.
 - The AI flags more than two Unknowns in the Risks section — this means the feature is not well enough understood to plan safely; resolve the unknowns first.
 - The plan's step count exceeds a size where a single developer can hold the full change in their head for the review — this is a signal the feature should be broken into smaller deliverables.
+
+---
+
+<!-- pack: platform-audit -->
+
+# Pack: Platform Audit
+
+Use this pack to explain how an implemented platform works and identify evidence-backed architectural, security, data, and testing gaps. The audit is read-only.
+
+---
+
+## Inputs
+
+- **Scope**: repository, platform area, service group, or question to audit.
+- **Audience**: maintainers, operators, security reviewers, or leadership.
+- **Depth**: inventory, focused subsystem audit, or full platform review.
+
+## Required context
+
+Complete this preflight before opening any deployment, source, configuration, or runtime input:
+
+1. Read `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md`.
+2. Inspect `sensitive_paths` in `docs/ai/ai-kit.yaml` and classify the data in every prospective input.
+3. If an input contains or may expose secrets, regulated data, or client-owned data, stop and escalate without opening, reading, or transmitting it.
+
+Only after the preflight, open the minimum necessary inputs:
+
+4. Repository guidance, architecture decisions, and service READMEs.
+5. Build manifests, dependency locks, deployment configuration, and runtime entry points.
+6. API contracts, message schemas, database definitions, migrations, and infrastructure configuration.
+7. Tests, CI workflows, coverage reports, security configuration, and operational checks.
+8. Current source code for every claim that cannot be established from configuration alone.
+
+## Prompt
+
+```text
+Perform a read-only audit of the requested platform scope. Do not implement fixes or modify external systems.
+
+Scope: {{ repository, platform area, service group, or question to audit }}
+Audience: {{ maintainers, operators, security reviewers, or leadership }}
+Depth: {{ inventory, focused subsystem audit, or full platform review }}
+
+Before opening any deployment, source, configuration, or runtime input, complete this safety preflight:
+1. Read `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md`.
+2. Inspect `sensitive_paths` in `docs/ai/ai-kit.yaml` and classify the data in every prospective input.
+3. If an input contains or may expose secrets, regulated data, or client-owned data, stop and escalate without opening, reading, or transmitting it.
+Only after this preflight may you open the minimum necessary deployment, source, configuration, or runtime inputs.
+
+Trace behavior from runtime entry points through callers, services, data stores, and external integrations. Treat documentation as a claim until implementation or configuration confirms it. Cite every material claim with an exact file path and line number or tight symbol location.
+
+Produce these sections:
+1. Purpose and users: what the platform does, who uses it, and its supported operating modes.
+2. Service inventory: service/module, responsibility, language, framework, important libraries, entry point, interfaces, and dependencies.
+3. Architecture and data flow: request, event, batch, and background-job paths; include a compact diagram only when it clarifies three or more relationships.
+4. Data stores: databases, queues, caches, object stores, schemas, migrations, ownership, and retention controls that are actually present.
+5. Security controls: authentication, authorization, secrets, encryption, validation, isolation, audit logging, and dependency controls. Separate implemented controls from documented intentions.
+6. Tests and CI: unit, integration, end-to-end, migration, security, and deployment checks, including observable coverage gaps.
+7. Risks and gaps: evidence-backed failure modes or missing controls, ranked by impact and likelihood.
+8. Unknowns and confidence: facts that cannot be established from the available repository evidence and what would resolve them.
+
+Do not infer deployed topology, production configuration, coverage percentages, or security guarantees without evidence. Say unknown when the repository cannot prove a claim.
+```
+
+## Expected output
+
+- An evidence-cited platform map and service inventory.
+- Clear separation between implementation, documentation claims, and unknowns.
+- Ranked risks tied to specific files, flows, and consequences.
+- Confidence notes that explain the limits of repository-only inspection.
+
+## Verification steps
+
+1. Confirm every inventory item has a source citation.
+2. Cross-check documented services against manifests, entry points, and deployment files.
+3. Trace at least one real path through each in-scope service before describing its role.
+4. Verify that security and test claims point to executable code or configuration.
+5. Confirm `git status` is unchanged by the audit.
+
+## Escalation triggers
+
+- The requested scope contains or may expose secrets, regulated data, or client-owned data — stop before opening it.
+- The audit identifies an active exploitable vulnerability.
+- Production-only facts are required but no authorized runtime or observability source is available.
+- The requested scope crosses repositories or teams whose contracts are unavailable.
+- A material claim remains ambiguous enough to change the audit conclusion.
 
 ---
 

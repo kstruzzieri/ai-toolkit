@@ -20,3 +20,41 @@ def test_rejects_non_git_dir(tmp_path):
         ["bash", str(SCRIPT), str(tmp_path)], capture_output=True, text=True
     )
     assert res.returncode == 3, "must refuse a non-git target"
+
+
+def test_overlay_exceptions_preserve_private_file_ignores(tmp_path):
+    global_ignore = tmp_path / "global-ignore"
+    global_ignore.write_text(".claude/\n.agents/\n.github/\n")
+
+    def ignored(path):
+        result = subprocess.run(
+            [
+                "git",
+                "-c",
+                f"core.excludesFile={global_ignore}",
+                "check-ignore",
+                "--no-index",
+                path,
+            ],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode in (0, 1), result.stderr
+        return result.returncode == 0
+
+    for path in (
+        "starter/.claude/skills/example/SKILL.md",
+        "starter/.agents/skills/example/SKILL.md",
+        "starter/.github/prompts/example.prompt.md",
+    ):
+        assert not ignored(path), f"{path} must remain trackable"
+
+    for path in (
+        "starter/.claude/local.env",
+        "starter/.claude/credentials.json",
+        "starter/.claude/client-secret.txt",
+        "starter/.claude/access-token.txt",
+        "starter/.claude/settings.local.json",
+    ):
+        assert ignored(path), f"{path} must remain ignored"
