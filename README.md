@@ -71,10 +71,12 @@ ai/
 |
 |-- docs/                      # kit guides (read these before adopting)
 |   |-- ARCHITECTURE.md        # contract + adapters design
+|   |-- DECISIONS.md           # choices that look like oversights, and what they prevent
 |   |-- SAFETY.md              # safety rules for humans on the team
 |   |-- AI-POLICY.md           # mandatory policy reference
 |   |-- PITFALLS.md            # common AI failure modes and how to dodge them
-|   +-- CONTEXT-IS-KING.md     # why context drives output quality
+|   |-- CONTEXT-IS-KING.md     # why context drives output quality
+|   +-- ai/PROJECT-CONTEXT.md  # this repo's own contract (maintainers, not adopters)
 |
 |-- starter/                   # the overlay adopters copy into their project
 |   |-- .claude/skills/        # prebuilt Claude Code skills (/ai-* commands)

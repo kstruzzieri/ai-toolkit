@@ -5,10 +5,15 @@ Maintainer-side compiler. Emits Claude skills, Codex skills, and Copilot prompt
 files into starter/, each a thin pointer to the source markdown, plus a pointer
 index in copilot-instructions.md. Idempotent with manifest-based stale cleanup.
 Adopters never run this — they receive prebuilt artifacts.
+
+Run with --check to verify the committed artifacts still match the registry,
+without writing anything. Exits non-zero on drift.
 """
 from __future__ import annotations
 
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -19,6 +24,15 @@ REGISTRY = STARTER / "docs" / "ai" / "invocations.yaml"
 MARKER = "AUTO-GENERATED from docs/ai/invocations.yaml"
 INDEX_BEGIN = "<!-- BEGIN GENERATED INVOCATION INDEX -->"
 INDEX_END = "<!-- END GENERATED INVOCATION INDEX -->"
+
+# Every surface this compiler owns. --check compares these, and only these,
+# between the committed tree and a fresh regeneration.
+GENERATED_ROOTS = (
+    Path(".claude") / "skills",
+    Path(".agents") / "skills",
+    Path(".github") / "prompts",
+)
+INDEX_TARGET = Path(".github") / "copilot-instructions.md"
 
 
 def load_registry(path: Path) -> dict:
@@ -174,9 +188,65 @@ def inject_index(reg: dict, out_root: Path) -> None:
     target.write_text(text)
 
 
-def main() -> int:
+def _generated_files(root: Path) -> dict[Path, bytes]:
+    """Relative path -> bytes for every file on a generated surface under root.
+
+    Hand-written, marker-less files under these roots are included, but they are
+    copied verbatim into the comparison tree, so they always compare equal.
+    """
+    out: dict[Path, bytes] = {}
+    for sub in GENERATED_ROOTS:
+        base = root / sub
+        if not base.exists():
+            continue
+        for f in base.rglob("*"):
+            if f.is_file():
+                out[f.relative_to(root)] = f.read_bytes()
+    target = root / INDEX_TARGET
+    if target.is_file():
+        out[INDEX_TARGET] = target.read_bytes()
+    return out
+
+
+def check(reg: dict) -> int:
+    """Fail if the committed artifacts do not match what the registry produces.
+
+    Idempotency tests prove emit(emit(x)) == emit(x); they say nothing about
+    whether what is committed equals emit(registry). This is that assertion:
+    regenerate into a throwaway copy of starter/ and diff back against the tree.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "starter"
+        shutil.copytree(STARTER, root)
+        manifest = emit(reg, root)
+        cleanup_stale(root, manifest)
+        inject_index(reg, root)
+        committed = _generated_files(STARTER)
+        fresh = _generated_files(root)
+
+    groups = (
+        ("stale, delete it", sorted(committed.keys() - fresh.keys())),
+        ("missing, add it", sorted((fresh.keys() | {INDEX_TARGET}) - committed.keys())),
+        ("out of date", sorted(p for p in fresh.keys() & committed.keys()
+                               if fresh[p] != committed[p])),
+    )
+    if not any(paths for _label, paths in groups):
+        print("No drift: committed invocation artifacts match the registry.")
+        return 0
+    for label, paths in groups:
+        for p in paths:
+            print(f"drift ({label}): starter/{p}", file=sys.stderr)
+    print("Run tools/generate_invocations.py to regenerate.", file=sys.stderr)
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    # ponytail: one flag does not need argparse; add it if a second one lands.
+    args = sys.argv[1:] if argv is None else argv
     reg = load_registry(REGISTRY)
     validate(reg, STARTER)
+    if "--check" in args:
+        return check(reg)
     manifest = emit(reg, STARTER)
     cleanup_stale(STARTER, manifest)
     inject_index(reg, STARTER)

@@ -91,6 +91,11 @@ adopters receive the artifacts prebuilt in `starter/`. To add a workflow: add a 
 re-run the generator. Adopters adding a project-specific workflow can hand-write a 3-line skill that
 reads their pack (see `starter/SETUP.md`).
 
+Because those artifacts are committed, a registry edit without a regeneration would ship a stale
+skill silently. `tools/generate_invocations.py --check` regenerates into a throwaway tree and diffs
+back against what is committed, exiting non-zero on drift; the test suite runs it, so forgetting the
+regeneration step fails the build rather than reaching an adopter.
+
 ---
 
 ## Report Layer
@@ -142,6 +147,9 @@ branch. It is named that way so it cannot be mistaken for a receipt.
 
 Records use a `.txt` extension on purpose: a `.md` file is a second rendering surface, and
 a generic markdown viewer would render embedded HTML that the trusted renderer escapes.
+
+These constraints, the alternatives rejected on the way to them, and the deferred work with
+its upgrade path are recorded in `DECISIONS.md`. Read it before removing one of them.
 
 Exit codes: `0` when the derived verdict is `APPROVE`, `1` for any blocking derived
 verdict (`NEEDS_HUMAN_REVIEW`, `REQUEST_CHANGES`, or `CRITICAL_FINDINGS_PRESENT`), and

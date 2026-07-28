@@ -260,6 +260,47 @@ def test_inject_index_raises_on_corrupt_markers(tmp_path):
         gi.inject_index(reg, tmp_path)
 
 
+def test_committed_artifacts_match_the_registry():
+    # The drift guard. Every other test here runs in tmp_path, so a registry
+    # edit committed without rerunning the generator leaves them all green.
+    gi = _load_module()
+    reg = gi.load_registry(REGISTRY)
+    assert gi.check(reg) == 0, "run tools/generate_invocations.py and commit the result"
+
+
+def test_check_catches_a_missing_copilot_index_target(tmp_path, monkeypatch, capsys):
+    gi = _load_module()
+    starter = _copy_starter(tmp_path)
+    (starter / gi.INDEX_TARGET).unlink()
+    monkeypatch.setattr(gi, "STARTER", starter)
+    reg = gi.load_registry(starter / "docs" / "ai" / "invocations.yaml")
+
+    assert gi.check(reg) == 1
+    err = capsys.readouterr().err
+    assert "missing, add it" in err
+    assert str(gi.INDEX_TARGET) in err
+
+
+def test_check_catches_a_registry_edit_that_was_never_regenerated(capsys):
+    gi = _load_module()
+    reg = gi.load_registry(REGISTRY)
+    reg["workflows"][0]["description"] = "Edited in the registry, never regenerated."
+    assert gi.check(reg) == 1
+    err = capsys.readouterr().err
+    assert "out of date" in err
+    assert "generate_invocations.py" in err
+
+
+def test_check_catches_an_artifact_with_no_registry_entry(capsys):
+    gi = _load_module()
+    reg = gi.load_registry(REGISTRY)
+    dropped = reg["workflows"].pop()          # workflow removed from the registry...
+    assert gi.check(reg) == 1                 # ...but its artifacts are still committed.
+    err = capsys.readouterr().err
+    assert "stale, delete it" in err
+    assert dropped["slug"] in err
+
+
 def test_validate_rejects_missing_description(tmp_path):
     gi = _load_module()
     reg = _write_registry(tmp_path)
