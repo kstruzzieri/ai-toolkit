@@ -10,12 +10,13 @@ No tool is named here on purpose — adapters are generated from the contract.
 
 ```bash
 # 1. Copy the overlay into your project root
-cp -Rn path/to/ai-kit/starter/. your-project/
+path/to/ai-toolkit/tools/install-overlay.sh your-project
 
 # 2. Fill in one file — this drives every AI tool on the project
-$EDITOR docs/ai/PROJECT-CONTEXT.md
+$EDITOR your-project/docs/ai/PROJECT-CONTEXT.md
 
-# 3. Enable the commit guard
+# 3. Enable the commit guard (see the warning below first)
+cd your-project
 git config core.hooksPath .githooks
 cat gitignore-additions.txt >> .gitignore
 ```
@@ -23,6 +24,25 @@ cat gitignore-additions.txt >> .gitignore
 That is the entire install. AI tools on the project will pick up `docs/ai/PROJECT-CONTEXT.md`
 immediately via their adapter files. The commit guard starts blocking staged secrets on the
 next `git commit`.
+
+The installer copies only git-tracked files and never overwrites anything you already have —
+it lists what it skipped so you can merge those by hand. Copying by hand works too, but
+`cp -Rn path/to/ai-toolkit/starter/. your-project/` will also copy untracked build artifacts
+sitting in `starter/` and tells you nothing about collisions.
+
+The installer therefore requires a Git checkout of this repository. From a release archive,
+copy `starter/.` directly instead; archives have no untracked build artifacts, and
+`starter/SETUP.md` documents that path.
+
+**Before step 3, check whether your project already manages hooks:**
+
+```bash
+git config --get core.hooksPath
+```
+
+If that prints anything, husky or pre-commit already owns it, and setting it to `.githooks`
+disables that toolchain silently. Call `.githooks/pre-commit` from your existing hook instead.
+`starter/SETUP.md` shows how.
 
 Workflow commands (`/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`,
 `/ai-audit-platform`, `/ai-close-merged-work`, and the existing test/refactor/explain helpers)

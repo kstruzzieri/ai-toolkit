@@ -4,13 +4,16 @@ Three steps to install the AI toolkit overlay into an existing project.
 
 ## Step 1: Copy the overlay into your project root
 
-Copy the **contents** of `starter/` into your project root (not the `starter/` directory itself):
+From a Git checkout of this toolkit, run the installer:
 
 ```bash
-cp -Rn path/to/ai-kit/starter/. your-project/
+path/to/ai-toolkit/tools/install-overlay.sh your-project
 ```
 
-The `-n` flag prevents clobbering any files you already have. Alternatively, download a release zip and extract it at your project root — that is the recommended path for new projects that do not have this repo checked out.
+It copies only tracked files, preserves executable bits, and reports existing files instead of
+overwriting them. Alternatively, download a release zip and extract the **contents** of `starter/`
+at your project root — that is the recommended path for new projects that do not have this repo
+checked out.
 
 ## Step 2: Fill in your project context
 
@@ -26,6 +29,21 @@ Register the bundled hook directory and extend your `.gitignore`:
 git config core.hooksPath .githooks
 cat gitignore-additions.txt >> .gitignore
 ```
+
+**If your project already uses husky, pre-commit, or any other hook manager, stop.** Those tools work by owning `core.hooksPath` too, so setting it here disables them silently — `git status` looks fine and their checks simply stop running. Check first:
+
+```bash
+git config --get core.hooksPath
+```
+
+If that prints anything, either call the kit's guard from your existing hook instead of taking over the path:
+
+```bash
+# inside your existing pre-commit hook
+.githooks/pre-commit || exit 1
+```
+
+or skip the commit guard and rely on server-side push protection (see the limitation note below).
 
 ### Verify it works
 
