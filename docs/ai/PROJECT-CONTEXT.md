@@ -22,9 +22,10 @@ project context, bounded by safety rules, and reviewable.
 
 Two audiences, and confusing them is the most common mistake:
 
-- **Adopters** copy `starter/` into their project root. They never run a
-  generator, never install Python dependencies, and receive every artifact
-  prebuilt.
+- **Adopters** copy `starter/` into their project root. They receive every
+  workflow artifact prebuilt and never run the Python invocation generator or
+  install Python dependencies. Multi-tool teams may run the Bash context
+  adapter generator from their project root.
 - **Maintainers** work in this repository, where the generators, tests, and kit
   guides live.
 
@@ -44,10 +45,10 @@ happens to use.
   (`.claude/skills/`, `.agents/skills/`, `.github/prompts/`).
 - `docs/` — kit guides: ARCHITECTURE, DECISIONS, SAFETY, AI-POLICY, PITFALLS,
   CONTEXT-IS-KING.
-- `tools/` — maintainer-side only. `generate-context.sh` builds context adapters
-  from a contract; `generate_invocations.py` compiles the invocation artifacts
-  from `starter/docs/ai/invocations.yaml`; plus `build-cheatsheet.sh` and
-  `install-overlay.sh`.
+- `tools/` — checkout-side utilities. `install-overlay.sh` installs the overlay
+  and `generate-context.sh` builds adapters in an adopter project;
+  `generate_invocations.py` is the maintainer-only compiler for
+  `starter/docs/ai/invocations.yaml`. `build-cheatsheet.sh` is also here.
 - `tests/scripts/` — the self-test suite.
 - `fixtures/demo/` — golden fixtures shaped like real adopter code, not like kit
   code, so demos are representative.
@@ -162,8 +163,15 @@ is a template that ships to adopters in `starter/docs/ai/`.
   session-start hook clears it immediately after injecting it, on *every* session
   start including abandoned ones. It is fine for "what the next session needs"
   and wrong for anything durable. Consumption is not configurable.
-- **`.scratch/STATUS.md` is stale** (dated 2026-06-18, predates the report and
-  invocation layers) and wrong about the remote — the repo does have one.
+- **`.scratch/STATUS.md` carries its own "updated" date — trust that, not memory.**
+  It went stale once by nine days and was wrong about the repo having no remote,
+  which is the failure mode to watch for: it is gitignored, so no review pass and
+  no CI check ever sees it drift.
+- **`tools/generate-context.sh` must not be run at this repo's root.** The script
+  refuses outright: the root pointers are hand-written and the complete adopter
+  contract (`safety-rules.md`, `ai-kit.yaml`, `task-packs/`, and `review/`) exists
+  only under `starter/`. Run it only with an adopter project as the current
+  directory.
 - **This repo does not install its own overlay at root.** Root `CLAUDE.md`,
   `AGENTS.md`, and `.github/copilot-instructions.md` are hand-written pointers,
   not generated adapters; there is no root `GEMINI.md`, and

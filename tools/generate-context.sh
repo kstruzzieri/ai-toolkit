@@ -4,11 +4,50 @@
 # Adapters: CLAUDE.md, AGENTS.md, GEMINI.md, .github/copilot-instructions.md.
 set -euo pipefail
 
+# Refuse to run at the toolkit's own root. This is never a valid generation target:
+# its root pointers are hand-written and its complete adopter contract exists only
+# under starter/. Adopters run this from their own project root.
+if [ -f "tools/generate_invocations.py" ] && [ -d "starter/docs/ai" ]; then
+  echo "Error: this is the ai-toolkit checkout itself, not an adopter project." >&2
+  echo "       starter/ is the overlay; the root adapter files here are hand-written." >&2
+  echo "       Run this from your own project root instead." >&2
+  exit 1
+fi
+
 STANDARDS="docs/ai/PROJECT-CONTEXT.md"
 if [ ! -f "$STANDARDS" ]; then
   echo "Error: $STANDARDS not found. Create your project context first." >&2
   exit 1
 fi
+
+GENERATED_MARKER="<!-- AUTO-GENERATED from $STANDARDS — do not edit; run tools/generate-context.sh -->"
+ADAPTERS=("CLAUDE.md" "AGENTS.md" "GEMINI.md" ".github/copilot-instructions.md")
+TOOLKIT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+STARTER_COPILOT="$TOOLKIT_ROOT/starter/.github/copilot-instructions.md"
+
+# Preflight every output before writing any of them. Generated adapters are disposable;
+# hand-written files and symlinks are not.
+for adapter in "${ADAPTERS[@]}"; do
+  parent=$(dirname "$adapter")
+  if [ ! -L "$parent" ] &&
+     { [ ! -e "$parent" ] || [ -d "$parent" ]; } &&
+     [ ! -L "$adapter" ]; then
+    if [ ! -e "$adapter" ]; then
+      continue
+    fi
+    if [ "$adapter" = ".github/copilot-instructions.md" ] &&
+       [ -f "$STARTER_COPILOT" ] &&
+       cmp -s "$STARTER_COPILOT" "$adapter"; then
+      continue
+    fi
+    if [ -f "$adapter" ] && grep -Fqx "$GENERATED_MARKER" "$adapter"; then
+      continue
+    fi
+  fi
+  echo "Error: refusing to overwrite non-generated adapter: $adapter" >&2
+  echo "       Merge or remove it deliberately, then rerun." >&2
+  exit 1
+done
 
 emit_review_cycle_block() {
   # shellcheck disable=SC2016  # backticks are literal markdown code spans
@@ -32,7 +71,7 @@ emit_adapter() {
   {
     echo "# $title"
     echo ""
-    echo "<!-- AUTO-GENERATED from $STANDARDS — do not edit; run tools/generate-context.sh -->"
+    echo "$GENERATED_MARKER"
     echo ""
     cat "$STANDARDS"
     # shellcheck disable=SC2016  # backticks are literal markdown code spans

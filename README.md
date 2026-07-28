@@ -2,7 +2,12 @@
 
 A lean, LLM-agnostic, security-first toolkit of workflows, tools, and resources for teams using AI coding assistants.
 
-No tool is named here on purpose — adapters are generated from the contract.
+Project-specific context lives in one reusable contract. Thin adapters expose it to
+Claude Code, Codex, Copilot, and whatever comes next.
+
+```bash
+git clone git@github.com:kstruzzieri/ai-toolkit.git
+```
 
 ---
 
@@ -21,9 +26,10 @@ git config core.hooksPath .githooks
 cat gitignore-additions.txt >> .gitignore
 ```
 
-That is the entire install. AI tools on the project will pick up `docs/ai/PROJECT-CONTEXT.md`
-immediately via their adapter files. The commit guard starts blocking staged secrets on the
-next `git commit`.
+That installs the overlay and its prebuilt workflow commands. Those workflows read
+`docs/ai/PROJECT-CONTEXT.md` when invoked. For always-on context outside the workflows,
+complete the multi-tool adapter step below, or follow the Copilot-only path in
+`starter/SETUP.md`. The commit guard starts blocking staged secrets on the next `git commit`.
 
 The installer copies only git-tracked files and never overwrites anything you already have —
 it lists what it skipped so you can merge those by hand. Copying by hand works too, but
@@ -50,13 +56,24 @@ are prebuilt in `starter/` and work immediately on copy —
 Claude Code invokes them as `/ai-*`, Codex as `$ai-*`, and Copilot Chat as `/ai-*`.
 No additional generation step is needed to use them.
 
-For multi-tool teams (more than one AI assistant in use), also run:
+For multi-tool teams (more than one AI assistant in use), also run this **in your project**,
+not in this repository:
 
 ```bash
-tools/generate-context.sh   # regenerates CLAUDE.md / AGENTS.md / GEMINI.md from the contract
+cd your-project
+path/to/ai-toolkit/tools/generate-context.sh
 ```
 
-See `starter/SETUP.md` for full instructions including the guard smoke-test.
+It updates `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and
+`.github/copilot-instructions.md`. Previously generated adapters are disposable and may be
+replaced even if edited directly; the unchanged starter Copilot template may also be replaced.
+Any other existing destination or symlink makes the script refuse before changing anything.
+
+The script also refuses to run at this repository's root: its pointer files are hand-written,
+and its complete adopter contract exists only under `starter/` — see
+`docs/ai/PROJECT-CONTEXT.md`.
+
+See `starter/SETUP.md` for full instructions including the commit-guard smoke-test.
 
 ---
 
@@ -83,11 +100,32 @@ Full selector text and escalation rules: `starter/docs/ai/review/README.md`
 
 ---
 
+## Report Records
+
+`/ai-review` can end by writing a **report record** — a durable plain-text summary of that
+run, in the grammar at `starter/docs/ai/report-format.md`. Records print in chat by default;
+ask explicitly to save one.
+
+`starter/tools/render_report.py` turns a record into an HTML view, and it is the reason the
+layer exists: **the verdict is derived from the findings, never accepted from the assistant.**
+A stated verdict is recorded and compared, and any disagreement — in either direction — renders
+a banner rather than being silently overruled. Stdlib-only, optional, no install.
+
+What it deliberately does not claim, and why, is in `docs/ARCHITECTURE.md` and
+`docs/DECISIONS.md`.
+
+---
+
 ## Repo Map
 
 ```
-ai/
+ai-toolkit/
 |-- README.md                  # this file
+|-- CLAUDE.md                  # hand-written pointer to docs/ai/ (this repo, not generated)
+|-- AGENTS.md                  # same, for Codex
+|-- .github/
+|   +-- copilot-instructions.md   # same, for Copilot
+|-- pyproject.toml             # deps, ruff and pytest config
 |
 |-- docs/                      # kit guides (read these before adopting)
 |   |-- ARCHITECTURE.md        # contract + adapters design
@@ -124,6 +162,9 @@ ai/
 |   |-- generate_invocations.py  # (maintainer) regenerate prebuilt skill artifacts
 |   |-- build-cheatsheet.sh    # build a project cheatsheet
 |   +-- install-overlay.sh     # scripted overlay install
+|
+|-- tests/
+|   +-- scripts/               # the self-test suite; `uv run --frozen pytest tests/`
 |
 |-- fixtures/
 |   +-- demo/                  # golden demo fixture (leaky.env.sample, etc.)

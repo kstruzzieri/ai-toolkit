@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "tools" / "generate-context.sh"
 ADAPTERS = ["CLAUDE.md", "AGENTS.md", "GEMINI.md", ".github/copilot-instructions.md"]
@@ -38,6 +40,123 @@ def test_each_adapter_points_at_contract(tmp_path):
         assert "PACKS.md" in text                                # cheatsheet pointer
         assert text.count(BEGIN) == 1   # exactly one begin block
         assert text.count(END) == 1     # exactly one end block
+
+
+def test_refuses_to_run_at_the_toolkit_root(tmp_path):
+    # The toolkit now has a docs/ai/PROJECT-CONTEXT.md of its own, so the contract
+    # check alone passes and the script would overwrite the hand-written root
+    # CLAUDE.md / AGENTS.md pointers with adapters full of broken references.
+    # Simulated in tmp_path rather than run in REPO_ROOT: a test that only detects
+    # the regression *after* clobbering real tracked files is itself the hazard.
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "generate_invocations.py").write_text("# marker\n")
+    (tmp_path / "starter" / "docs" / "ai").mkdir(parents=True)
+    (tmp_path / "docs" / "ai").mkdir(parents=True)
+    (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text("# context\n")
+    before = {}
+    for index, adapter in enumerate(ADAPTERS):
+        path = tmp_path / adapter
+        path.parent.mkdir(parents=True, exist_ok=True)
+        before[adapter] = f"hand-written adapter {index}\n".encode()
+        path.write_bytes(before[adapter])
+
+    res = subprocess.run(
+        ["bash", str(SCRIPT)], cwd=tmp_path, capture_output=True, text=True
+    )
+
+    assert res.returncode == 1
+    assert "ai-toolkit checkout itself" in res.stderr
+    for adapter in ADAPTERS:
+        assert (tmp_path / adapter).read_bytes() == before[adapter]
+
+
+@pytest.mark.parametrize("protected_adapter", ADAPTERS)
+def test_refuses_to_overwrite_hand_written_adapter(tmp_path, protected_adapter):
+    root = _seed_and_run(tmp_path)
+    protected = root / protected_adapter
+    protected.write_text("hand-written project instructions\n")
+    before = {adapter: (root / adapter).read_bytes() for adapter in ADAPTERS}
+
+    res = subprocess.run(
+        ["bash", str(SCRIPT)], cwd=root, capture_output=True, text=True
+    )
+
+    assert res.returncode == 1
+    assert protected_adapter in res.stderr
+    for adapter in ADAPTERS:
+        assert (root / adapter).read_bytes() == before[adapter]
+
+
+def test_refuses_to_follow_adapter_symlink(tmp_path):
+    root = _seed_and_run(tmp_path)
+    adapter = root / ".github" / "copilot-instructions.md"
+    starter = (
+        REPO_ROOT / "starter" / ".github" / "copilot-instructions.md"
+    ).read_bytes()
+    outside = root / "outside.md"
+    outside.write_bytes(starter)
+    adapter.unlink()
+    adapter.symlink_to(outside)
+
+    res = subprocess.run(
+        ["bash", str(SCRIPT)], cwd=root, capture_output=True, text=True
+    )
+
+    assert res.returncode == 1
+    assert ".github/copilot-instructions.md" in res.stderr
+    assert outside.read_bytes() == starter
+
+
+def test_refuses_to_follow_symlinked_adapter_parent(tmp_path):
+    root = _seed_and_run(tmp_path)
+    github = root / ".github"
+    (github / "copilot-instructions.md").unlink()
+    github.rmdir()
+    outside = root / "outside"
+    outside.mkdir()
+    starter = (
+        REPO_ROOT / "starter" / ".github" / "copilot-instructions.md"
+    ).read_bytes()
+    target = outside / "copilot-instructions.md"
+    target.write_bytes(starter)
+    github.symlink_to(outside, target_is_directory=True)
+
+    res = subprocess.run(
+        ["bash", str(SCRIPT)], cwd=root, capture_output=True, text=True
+    )
+
+    assert res.returncode == 1
+    assert ".github/copilot-instructions.md" in res.stderr
+    assert target.read_bytes() == starter
+
+
+def test_refuses_non_directory_adapter_parent_before_writing(tmp_path):
+    (tmp_path / "docs" / "ai").mkdir(parents=True)
+    (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text("# context\n")
+    github = tmp_path / ".github"
+    github.write_text("not a directory\n")
+
+    res = subprocess.run(
+        ["bash", str(SCRIPT)], cwd=tmp_path, capture_output=True, text=True
+    )
+
+    assert res.returncode == 1
+    assert ".github/copilot-instructions.md" in res.stderr
+    assert github.read_text() == "not a directory\n"
+    for adapter in ADAPTERS[:3]:
+        assert not (tmp_path / adapter).exists()
+
+
+def test_replaces_unmodified_starter_copilot_template(tmp_path):
+    target = tmp_path / ".github" / "copilot-instructions.md"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(
+        (REPO_ROOT / "starter" / ".github" / "copilot-instructions.md").read_bytes()
+    )
+
+    _seed_and_run(tmp_path)
+
+    assert "AUTO-GENERATED" in target.read_text()
 
 
 def test_errors_without_contract(tmp_path):

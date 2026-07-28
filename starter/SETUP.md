@@ -1,6 +1,6 @@
 # Overlay Setup Guide
 
-Three steps to install the AI toolkit overlay into an existing project.
+Four steps to install the AI toolkit overlay into an existing project.
 
 ## Step 1: Copy the overlay into your project root
 
@@ -20,6 +20,19 @@ checked out.
 Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (name, stack, architecture, off-limits paths, etc.). Every AI tool that reads this file will use it as grounding context.
 
 If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`.
+
+For a multi-tool project, run the context adapter generator from the project root:
+
+```bash
+cd your-project
+path/to/ai-toolkit/tools/generate-context.sh
+```
+
+It updates `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and
+`.github/copilot-instructions.md`. Previously generated adapters are disposable and may be
+replaced even if edited directly; the unchanged starter Copilot template may also be replaced.
+Any other existing destination or symlink makes the script exit before changing anything;
+merge or remove that file deliberately, then rerun.
 
 ## Step 3: Enable the commit guard
 
