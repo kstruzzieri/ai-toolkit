@@ -85,6 +85,90 @@ establish `emit(emit(x)) == emit(x)`, not `committed == emit(registry)`.
 
 ---
 
+## Install and Upgrade
+
+**The overlay installs by copying, and never overwrites.** `tools/install-overlay.sh`
+copies tracked files from `starter/` and skips any path that already exists,
+reporting what it skipped. That is deliberate: an adopter's own
+`.github/copilot-instructions.md` or edited task pack must survive an install.
+
+**The consequence is that there is currently no automatic in-place update for
+existing files, and that is a known gap rather than an oversight.** Re-running
+the installer copies every tracked overlay path whose destination is absent,
+including one the adopter deliberately deleted, and leaves every present path
+untouched. It can therefore restore deletions but cannot automatically deliver
+a fix to an edited task pack.
+
+### Why it cannot simply overwrite
+
+An automatic upgrade must distinguish at least these states:
+
+| State | Correct action | Requires |
+|---|---|---|
+| untouched since install | overwrite with the new version | knowing the old version's content |
+| edited by the adopter | never clobber; surface a merge | knowing the old version's content |
+| previously installed, now absent | preserve the adopter's deletion unless they request a restore | knowing the old file list |
+| new in this kit version, destination absent | install it | the new file list and an absence check |
+| new in this kit version, destination present | preserve it as adopter-owned and report the collision | a collision check |
+| removed from this kit version | delete only when unchanged; otherwise preserve and report | knowing the old version's content and the new file list |
+
+The current `[ -e "$dest" ] || [ -L "$dest" ]` check safely skips every present
+destination, but it cannot distinguish untouched content from an edit or
+collision, nor an adopter deletion from a genuinely new kit path. Overwriting
+or restoring either kind of adopter change is the same class of loss the
+adapter-generation preflight in `tools/generate-context.sh` exists to prevent.
+
+### What does not solve it
+
+**An ignored install-event receipt is not an upgrade baseline.** A toolkit commit
+and `starter` tree OID identify at most the nominal committed source; they do not
+capture dirty source bytes or provide a per-path baseline, and an ignored receipt
+does not survive a clone.
+
+### The shape of the fix, and why the halves are sequenced
+
+**A trusted baseline must exist before an automatic in-place upgrade.** The
+installer cannot infer one from the target contents alone. Without one it must
+retain skip-and-report behavior unless the adopter supplies a trusted baseline;
+manual comparison and merge remain available.
+
+1. **Record.** The installer writes a manifest into the adopter's project: the
+   toolkit commit, the `starter` tree OID, and each installed path's Git blob OID,
+   mode, and type.
+2. **Apply.** An `--upgrade` mode compares each path's blob, mode, and type with
+   the manifest. Unchanged files are overwritten. Modified files and new-path
+   collisions preserve adopter content and surface the kit version without
+   overwriting another path. Adopter deletions stay deleted unless explicitly
+   restored. New paths are installed only when absent; removed paths are deleted
+   only when unchanged. This is the behaviour `dpkg` uses for conffiles.
+3. **Optional refinement.** When the manifest's tree object is available in a
+   toolkit checkout and the per-path baseline is known to match that tree,
+   `git merge-file` can perform a real three-way merge. Otherwise the process
+   stays at step 2.
+
+Direct release-archive extraction runs no installer. Until release artifacts
+carry an authoritative baseline, those installs remain manual and are not
+eligible for automatic in-place upgrades.
+
+### Two constraints that are easy to get wrong
+
+**The manifest must live at a trackable path.** The recommended
+`docs/ai/state/` ignore rule in `starter/gitignore-additions.txt` would hide a
+newly written manifest from `git status` and ordinary `git add`. Put it elsewhere
+or change the ignore rules so its path is not ignored. Once tracked, an ignore
+rule does not remove it from a clone. Keeping it tracked also makes an upgrade
+reviewable as an ordinary diff; the cost is one file in the adopter's repository
+that they did not author.
+
+**A missing manifest must degrade, never guess.** Without a trusted external
+baseline, adopter edits are indistinguishable from untouched kit content. That
+case must fall back to the current skip-and-report behaviour and say plainly
+that it cannot upgrade in place. Inferring a baseline from mtimes, from the
+adopter's git history, or from "it looks unmodified" reintroduces exactly the
+silent-clobber failure the copy-only install was written to avoid.
+
+---
+
 ## Provenance
 
 The reasoning above was reconstructed from `.scratch/`, which is gitignored and

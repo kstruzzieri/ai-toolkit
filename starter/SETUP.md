@@ -15,6 +15,11 @@ overwriting them. Alternatively, download a release zip and extract the **conten
 at your project root — that is the recommended path for new projects that do not have this repo
 checked out.
 
+**Re-running the installer later does not update existing paths.** It copies every tracked overlay
+path whose destination is absent — including one you deliberately deleted — and leaves every present
+path untouched. To pick up changes safely, compare the newer `starter/` tree with your installed copy
+and merge by hand.
+
 ## Step 2: Fill in your project context
 
 Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (name, stack, architecture, off-limits paths, etc.). Every AI tool that reads this file will use it as grounding context.
