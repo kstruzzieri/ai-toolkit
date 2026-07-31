@@ -13,4 +13,6 @@ secrets/
 **/credentials.json
 **/service-account*.json
 # AI workflow local state (regenerated)
+# Keep this narrow. Broadening it to docs/ai/ would also ignore
+# docs/ai/install-manifest.txt, the upgrade baseline that has to stay tracked.
 docs/ai/state/

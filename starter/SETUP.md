@@ -20,6 +20,14 @@ path whose destination is absent — including one you deliberately deleted — 
 path untouched. To pick up changes safely, compare the newer `starter/` tree with your installed copy
 and merge by hand.
 
+The installer also writes `docs/ai/install-manifest.txt`, recording the toolkit commit, the `starter`
+tree, and the Git blob OID and mode of each file it installed. **Commit it.** It is the baseline that
+lets a future upgrade tell untouched kit content from a file you edited; nothing can reconstruct it
+from the installed files afterwards. Paths the installer skipped are deliberately absent from it —
+those are yours. Do not edit it by hand, and do not move it under `docs/ai/state/`, which
+`gitignore-additions.txt` ignores. If you installed from a release archive instead, there is no
+manifest and no installer run to write one.
+
 ## Step 2: Fill in your project context
 
 Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (name, stack, architecture, off-limits paths, etc.). Every AI tool that reads this file will use it as grounding context.

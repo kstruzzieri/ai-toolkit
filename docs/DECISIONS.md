@@ -132,9 +132,11 @@ installer cannot infer one from the target contents alone. Without one it must
 retain skip-and-report behavior unless the adopter supplies a trusted baseline;
 manual comparison and merge remain available.
 
-1. **Record.** The installer writes a manifest into the adopter's project: the
-   toolkit commit, the `starter` tree OID, and each installed path's Git blob OID,
-   mode, and type.
+1. **Record.** *(Implemented.)* The installer writes a manifest into the adopter's
+   project: the toolkit commit, the `starter` tree OID, and each installed path's
+   Git blob OID, mode, and type. It lives at `docs/ai/install-manifest.txt`, is
+   tab-separated with the path last, and records only paths the installer actually
+   installed. See "How the recording half behaves" below.
 2. **Apply.** An `--upgrade` mode compares each path's blob, mode, and type with
    the manifest. Unchanged files are overwritten. Modified files and new-path
    collisions preserve adopter content and surface the kit version without
@@ -150,12 +152,84 @@ Direct release-archive extraction runs no installer. Until release artifacts
 carry an authoritative baseline, those installs remain manual and are not
 eligible for automatic in-place upgrades.
 
+### How the recording half behaves
+
+These choices in the manifest writer read as oversights and are not.
+
+**Blob OIDs are hashed from the installed file, never read from the source index.**
+A dirty `starter/` checkout installs bytes that neither the recorded commit nor
+the recorded tree describes. The commit and tree name the nominal source; only a
+hash of what landed describes the baseline an upgrade compares against. That is
+also why they are recorded per entry rather than in a header — a re-run from a
+newer toolkit commit would otherwise leave one header describing entries from two
+different sources. Hashing uses `--no-filters`: source or global Git clean filters
+may canonicalize distinct byte sequences to the same blob, which cannot prove that
+an adopter file is unchanged.
+
+**A re-run merges into the existing manifest instead of replacing it.** The
+installer copies only the paths whose destination is absent, so a manifest built
+from that run alone would describe those paths and drop every entry from the
+first install. The baseline for the untouched majority would disappear silently,
+making exactly the paths an upgrade exists to update permanently ineligible for
+it.
+
+**Skipped paths are absent from the manifest, deliberately.** A skipped
+destination holds adopter content. Recording a kit baseline for it would tell a
+later upgrade that the adopter's own file was untouched kit content, which is a
+licence to clobber it.
+
+**A pre-existing file at the manifest path aborts the install (exit 6) rather
+than being overwritten or merged into.** Anything there that this installer did
+not write is adopter content, and the never-overwrite rule does not stop applying
+because the path happens to be the one the kit wants. The check is the marker on
+the first line, so a symlink or a directory at that path aborts too. The
+temporary file is created with `mktemp` for the same reason: a fixed
+`install-manifest.txt.tmp` is an adopter path like any other, and redirecting
+into it truncates their file or follows their symlink out of the repo entirely.
+An absent manifest is published with an atomic no-clobber hard link, and re-runs
+hold a lock. Before replacing an existing manifest, the installer atomically
+moves it to a unique claim, rechecks its content, and publishes the replacement
+with another no-clobber link. Interference restores that claim when the manifest
+path remains free or preserves it at the reported recovery path, so neither
+version is destroyed.
+
+**A failed transaction removes only unchanged files it created.** Manifest
+workspace and publication checks happen before copying where possible. Each
+destination is copied to a same-directory temporary file and claimed with an
+atomic no-clobber hard link, so a partial copy is never published and a path that
+appears during copying is preserved. If a later step still fails, the exit
+handler atomically moves each new destination to a unique claim, then compares
+its inode, mode, and raw-byte hash with the staged file retained by the
+transaction. Only that exact unchanged copy is removed; a concurrent replacement
+is restored or preserved at the reported recovery path. A retry can therefore
+record every path it installs instead of silently treating files left by a
+failed run as adopter-owned collisions.
+
+**Manifest parsing fails closed, and before the first file is copied.** An entry
+that does not match the expected shape aborts with exit 6 rather than being
+carried forward or dropped. Dropping it loses a baseline silently; carrying it
+forward hands a corrupted entry to the half that decides whether to overwrite,
+where misreading one as unchanged destroys adopter work. Modes are limited to
+regular non-executable and executable files; each entry's object IDs must all be
+exactly 40 hex or all exactly 64 hex for a `sha256` repository. CRLF checkouts
+are normalized while parsing, and an unterminated final entry is still
+processed. This mirrors the report layer's fail-closed rule above.
+
+**`blob` is a literal, so regular-file-ness is a checked invariant.** `cp -p`
+follows a symlink, so a symlinked path in `starter/` would copy content from
+wherever it points and be recorded with a mode and type the kit never shipped.
+The installer preflights every tracked leaf and parent before copying and aborts
+(exit 7) instead. It also rejects carriage returns, tabs, and newlines that the
+line-oriented manifest cannot encode. The overlay contains none today; the checks
+keep the recorded type and path honest if one is ever added.
+
 ### Two constraints that are easy to get wrong
 
 **The manifest must live at a trackable path.** The recommended
 `docs/ai/state/` ignore rule in `starter/gitignore-additions.txt` would hide a
-newly written manifest from `git status` and ordinary `git add`. Put it elsewhere
-or change the ignore rules so its path is not ignored. Once tracked, an ignore
+newly written manifest from `git status` and ordinary `git add`. It is therefore
+written to `docs/ai/install-manifest.txt`, one level above that rule, and the rule
+carries a comment against broadening it to `docs/ai/`. Once tracked, an ignore
 rule does not remove it from a clone. Keeping it tracked also makes an upgrade
 reviewable as an ordinary diff; the cost is one file in the adopter's repository
 that they did not author.

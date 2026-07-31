@@ -32,7 +32,8 @@ complete the multi-tool adapter step below, or follow the Copilot-only path in
 `starter/SETUP.md`. The commit guard starts blocking staged secrets on the next `git commit`.
 
 The installer copies only git-tracked files and never overwrites anything you already have —
-it lists what it skipped so you can merge those by hand. Copying by hand works too, but
+it lists what it skipped so you can merge those by hand. It also records what it installed in
+`docs/ai/install-manifest.txt`; commit that file, since it is the baseline a future upgrade needs. Copying by hand works too, but
 `cp -Rn path/to/ai-toolkit/starter/. your-project/` will also copy untracked build artifacts
 sitting in `starter/` and tells you nothing about collisions.
 
