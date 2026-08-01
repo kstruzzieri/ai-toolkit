@@ -1,0 +1,40 @@
+# The green bar, enforced. The same three commands docs/ai/PROJECT-CONTEXT.md
+# section 4 defines for maintainer machines, run on every push and PR to main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# The job only reads the checkout; never grant the default token more.
+permissions:
+  contents: read
+
+jobs:
+  green-bar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        # Pinned from actions/checkout@v4.
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Install uv
+        # Pinned from astral-sh/setup-uv@v3. The uv version below is one of
+        # the pin sites listed in the comment at pyproject.toml's
+        # [tool.uv] required-version -- bump all of them together.
+        uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf
+        with:
+          version: "0.10.4"
+          enable-cache: true
+
+      - name: Tests
+        run: uv run --frozen pytest tests/ -q
+
+      - name: Lint
+        run: uv run --frozen ruff check .
+
+      - name: Generated-artifact drift
+        run: uv run --frozen python tools/generate_invocations.py --check

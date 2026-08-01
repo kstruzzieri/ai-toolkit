@@ -74,8 +74,8 @@ test, or run anything in this repo.
 
 `uv` itself is pinned in `pyproject.toml` (`required-version = ">=0.10.4,<0.11"`)
 so the toolkit cannot emit a lockfile schema newer than the version baked into
-the CI image. Bumping it means updating four places together — see the comment
-at that pin.
+the CI image. Bumping it means updating every pin site together; the comment at
+that pin is the authoritative list, so the count is not repeated here.
 
 ---
 
