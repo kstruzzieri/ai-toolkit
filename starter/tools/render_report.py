@@ -14,11 +14,13 @@ state that only this program may assign.
 from __future__ import annotations
 
 import argparse
+import base64
 import contextlib
 import html as _html
 import os
 import posixpath
 import re
+import stat
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -47,6 +49,10 @@ RENDERER_ONLY_EVIDENCE = ("source-matched", "human-confirmed", CHECKOUT_MATCHED,
 
 REQUIRED_META = ("workflow", "pack", "target", "assistant", "generated", "ai_stated_verdict")
 REQUIRED_FINDING = ("severity", "location", "why_it_matters", "suggested_fix")
+# The only directory a screenshot may be embedded from: the gitignored output tree
+# the review session itself writes. Enforced at parse so a record cannot name an
+# arbitrary in-repo image for the renderer to copy into a shareable page.
+SCREENSHOT_PREFIX = "docs/ai/state/reports/assets/"
 SECTIONS = ("context", "findings", "verification", "escalation", "next")
 
 KEY_RE = re.compile(r"^([a-z_]+):(.*)$")
@@ -69,6 +75,12 @@ class Finding:
     evidence: str = "unresolved"
     excerpt: str | None = None
     reference: str | None = None
+    # Repo-relative path to a screenshot for a UI/UX finding. The record names it;
+    # only embed_screenshots() opens it. screenshot_data and screenshot_note are
+    # renderer-assigned, never parsed from a record.
+    screenshot: str | None = None
+    screenshot_data: str | None = None
+    screenshot_note: str | None = None
     # None means "classify() has not run yet". observe() and render() both refuse to
     # proceed while any finding is still None, rather than silently treating unknown
     # as not-sensitive -- see the phase-order comment above classify().
@@ -153,6 +165,17 @@ def _finish(fid: str, buf: dict[str, str], lines: dict[str, int], num: int) -> F
     match = LOC_RE.match(buf["location"])
     if not match:
         raise RecordError(f"line {lines['location']}: finding {fid} has unparseable location")
+    shot = buf.get("screenshot")
+    if shot:
+        shot = normalise_path(shot, fid, lines.get("screenshot", num))
+        # Only captures the review itself produced are embeddable. Without this
+        # bound, a record could name any image in the repository and the renderer
+        # would copy its bytes into a shareable page - an exfiltration channel the
+        # excerpt path does not have, since observe() confirms text but never emits it.
+        if not shot.startswith(SCREENSHOT_PREFIX):
+            raise RecordError(
+                f"line {lines.get('screenshot', num)}: finding {fid} screenshot must "
+                f"live under {SCREENSHOT_PREFIX}, got {shot!r}")
     return Finding(
         fid=fid,
         severity=buf["severity"],
@@ -163,6 +186,7 @@ def _finish(fid: str, buf: dict[str, str], lines: dict[str, int], num: int) -> F
         evidence=evidence,
         excerpt=buf.get("excerpt"),
         reference=buf.get("reference"),
+        screenshot=shot or None,
     )
 
 
@@ -551,6 +575,15 @@ def classify(findings: list[Finding], sensitive_globs: list[str], root: Path) ->
         if f.sensitive:
             f.excerpt = None
             f.evidence = WITHHELD
+        # The screenshot is redacted on its own path too: a non-sensitive finding may
+        # still reference a capture that lives in, or resolves into, a sensitive
+        # location. Decided here, before embed_screenshots() opens anything.
+        if f.screenshot and (f.sensitive
+                             or _is_sensitive(f.screenshot, sensitive_globs, root)):
+            f.screenshot = None
+            f.screenshot_note = ("Screenshot withheld and the file was not opened - "
+                                 "this finding or the screenshot path matches a "
+                                 "sensitive_paths glob.")
 
 
 def observe(findings: list[Finding], root: Path) -> None:
@@ -576,6 +609,75 @@ def observe(findings: list[Finding], root: Path) -> None:
             continue
         if 1 <= f.line <= len(lines) and lines[f.line - 1].strip() == f.excerpt.strip():
             f.evidence = CHECKOUT_MATCHED
+
+
+# Report-wide raw-byte budget. Base64 adds roughly one third, so bounding the input
+# also bounds the self-contained HTML even when many findings repeat one screenshot.
+MAX_SCREENSHOT_BYTES = 4_000_000
+
+# Only formats every browser renders from a data URI, identified by content, not
+# extension. SVG is deliberately absent: it is a scriptable document format, and
+# embedding one would reopen the executable-content surface this tool exists to close.
+_IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"))
+
+
+def _open_no_follow(root: Path, relative: str) -> int:
+    """Open a root-relative file without traversing a symlink in any component."""
+    no_follow = getattr(os, "O_NOFOLLOW", 0)
+    directory = getattr(os, "O_DIRECTORY", 0)
+    if not no_follow or not directory or os.open not in getattr(os, "supports_dir_fd", ()):
+        raise OSError("secure no-follow file opens are unavailable on this platform")
+
+    directory_flags = os.O_RDONLY | directory | no_follow
+    file_flags = os.O_RDONLY | no_follow | getattr(os, "O_NONBLOCK", 0)
+    parts = relative.split("/")
+    with contextlib.ExitStack() as stack:
+        directory_fd = os.open(root, directory_flags)
+        stack.callback(os.close, directory_fd)
+        for part in parts[:-1]:
+            directory_fd = os.open(part, directory_flags, dir_fd=directory_fd)
+            stack.callback(os.close, directory_fd)
+        return os.open(parts[-1], file_flags, dir_fd=directory_fd)
+
+
+def embed_screenshots(findings: list[Finding], root: Path) -> None:
+    """Inline each finding's screenshot as a data URI. Never for sensitive.
+
+    The record supplies only a path; this function supplies the bytes, so the data
+    URI is renderer-built from file content and base64 output - inert in an
+    attribute by construction. Anything that cannot be embedded is recorded as a
+    visible note rather than dropped, mirroring the fail-visible render rule.
+    """
+    if any(f.sensitive is None for f in findings):
+        raise RuntimeError("classify() must run before embed_screenshots()")
+    root_resolved = root.resolve()
+    remaining = MAX_SCREENSHOT_BYTES
+    for f in findings:
+        if not f.screenshot:
+            continue
+        try:
+            fd = _open_no_follow(root_resolved, f.screenshot)
+            with os.fdopen(fd, "rb") as handle:
+                opened = os.fstat(handle.fileno())
+                if not stat.S_ISREG(opened.st_mode):
+                    raise OSError("not a regular file")
+                if opened.st_size > remaining:
+                    raise OSError("larger than the remaining screenshot budget")
+                data = handle.read(remaining + 1)
+            if len(data) > remaining:
+                remaining = 0
+                raise OSError("grew beyond the remaining screenshot budget")
+            remaining -= len(data)
+        except (OSError, ValueError):
+            f.screenshot_note = (f"Screenshot not embedded - {f.screenshot} is missing, "
+                                 "unreadable, unsafe, or over the report byte budget.")
+            continue
+        mime = next((m for magic, m in _IMAGE_MAGIC if data.startswith(magic)), None)
+        if mime is None:
+            f.screenshot_note = (f"Screenshot not embedded - {f.screenshot} is not a "
+                                 "PNG or JPEG file.")
+            continue
+        f.screenshot_data = f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
 
 # --- rendering --------------------------------------------------------------
@@ -627,6 +729,10 @@ color:var(--tx2);margin-right:6px}
 .tag.asserted{border-style:dashed}
 pre.ex{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:10px 12px;
 overflow-x:auto;margin:9px 0}
+figure.shot{margin:9px 0}
+figure.shot img{max-width:100%;border:1px solid var(--line);border-radius:7px;display:block}
+figure.shot figcaption{color:var(--tx2);font-family:ui-monospace,Menlo,monospace;
+font-size:11.5px;margin-top:4px}
 .withheld{border:1px dashed var(--crit);border-radius:7px;padding:10px 12px;margin:9px 0;
 color:var(--tx2);font-size:12.5px}
 ul.plain{list-style:none;padding:0}
@@ -662,13 +768,25 @@ def _finding_html(f: Finding) -> str:
         body = ""
     observed = " observed" if f.evidence == CHECKOUT_MATCHED else " asserted"
     ref = f"<p>Reference: {e(f.reference)}</p>" if f.reference else ""
+    if f.screenshot_data:
+        shot = (f'<figure class="shot"><img alt="Screenshot for finding {e(f.fid)}" '
+                f'src="{e(f.screenshot_data)}">'
+                f"<figcaption>{e(f.screenshot)}</figcaption></figure>")
+    elif f.screenshot_note:
+        shot = f'<div class="withheld">{e(f.screenshot_note)}</div>'
+    elif f.screenshot:
+        # embed_screenshots() did not run; say so rather than dropping the reference.
+        shot = (f'<div class="withheld">Screenshot referenced but not embedded: '
+                f"<code>{e(f.screenshot)}</code></div>")
+    else:
+        shot = ""
     return f"""<details class="f f-{e(f.severity)}">
 <summary><span class="tag sev-{e(f.severity)}">{e(f.severity)}</span>
 <span class="tag">{e(f.fid)}</span>{e(f.why)}</summary>
 <div class="body">
 <p><code>{e(loc)}</code>
 <span class="tag{observed}">{e(EVIDENCE_LABEL.get(f.evidence, f.evidence))}</span></p>
-{body}{ref}
+{body}{shot}{ref}
 <p><b>Fix:</b> {e(f.fix)}</p>
 </div></details>"""
 
@@ -861,6 +979,8 @@ def main(argv: list[str] | None = None) -> int:
         globs = read_sensitive_globs(manifest.read_text(encoding="utf-8"))
         classify(rec.findings, globs, root=args.root)   # redact BEFORE anything is opened
         observe(rec.findings, root=args.root)
+        if not args.validate:   # --validate derives only; it never opens image files
+            embed_screenshots(rec.findings, root=args.root)
         out = None if args.validate else _resolve_output(args.record, args.output)
     # Only this tool's own declared error types are treated as user-facing input
     # errors. RecordError and ManifestError are ValueError subclasses, so listing

@@ -182,3 +182,53 @@ def test_absolute_and_escaping_locations_are_rejected():
     with pytest.raises(rr.RecordError, match="escapes the repository"):
         rr.parse_record(RECORD.replace("location: tools/generate_invocations.py:88",
                                        "location: ../../../etc/passwd:1"))
+
+
+def _with_screenshot(path):
+    return RECORD.replace("excerpt: meta = yaml.safe_load(raw)",
+                          f"excerpt: meta = yaml.safe_load(raw)\nscreenshot: {path}")
+
+
+SHOT = "docs/ai/state/reports/assets/f1.png"
+
+
+def test_screenshot_path_is_parsed_and_normalised():
+    rr = _load_module()
+    rec = rr.parse_record(_with_screenshot(f"./{SHOT}"))
+    assert rec.findings[0].screenshot == SHOT
+
+
+def test_screenshot_is_optional():
+    rr = _load_module()
+    assert rr.parse_record(RECORD).findings[0].screenshot is None
+
+
+def test_absolute_and_escaping_screenshot_paths_are_rejected():
+    """The screenshot path is opened by the renderer, so it enters through the same
+    normalisation gate as location - an absolute path would discard --root."""
+    rr = _load_module()
+    with pytest.raises(rr.RecordError, match="repo-relative"):
+        rr.parse_record(_with_screenshot("/etc/passwd"))
+    with pytest.raises(rr.RecordError, match="escapes the repository"):
+        rr.parse_record(_with_screenshot("../../secrets/x.png"))
+
+
+@pytest.mark.parametrize("path", ["docs/design/mockup.png", "assets/f1.png",
+                                  "docs/ai/state/reports/f1.png"])
+def test_a_screenshot_outside_the_assets_directory_is_rejected(path):
+    """A record naming an arbitrary in-repo image would have the renderer copy those
+    bytes into a shareable page; only the review session's own capture directory
+    is embeddable."""
+    rr = _load_module()
+    with pytest.raises(rr.RecordError, match="must live under"):
+        rr.parse_record(_with_screenshot(path))
+
+
+def test_renderer_screenshot_state_keys_in_a_record_are_not_honoured():
+    """screenshot_data and screenshot_note are renderer-assigned; a record writing
+    them is carrying unknown keys, which must not populate those fields."""
+    rr = _load_module()
+    rec = rr.parse_record(_with_screenshot(SHOT).replace(
+        f"screenshot: {SHOT}", f"screenshot: {SHOT}\nscreenshot_data: data:text/html,x"))
+    assert rec.findings[0].screenshot_data is None
+    assert rec.findings[0].screenshot_note is None

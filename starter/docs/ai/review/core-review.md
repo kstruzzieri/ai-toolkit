@@ -146,8 +146,35 @@ Declare everything you could not evaluate as a `missing:` line under `## Context
 missing context floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Critical
 findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
 
-Optional view:
+### Screenshots for UI/UX findings
+
+When a confirmed finding concerns rendered UI — broken layout, overlapping or truncated
+elements, contrast problems, a wrong visual state — capture a screenshot that shows the
+problem, using whatever browser or screenshot tooling your environment provides. Save it
+under `docs/ai/state/reports/assets/` (gitignored) — the renderer refuses to embed from
+anywhere else — and reference it from the finding with
+a `screenshot:` line, per the field rules in `docs/ai/report-format.md`. Writing a
+screenshot file is a mutation like saving the record: do it only when the record is being
+saved, which is only when asked.
+
+Never capture a screen that displays regulated or client-owned data, or content from a
+`sensitive_paths` file — record the finding without a screenshot instead. If you cannot
+capture one, omit the field and add a `human:` verification step to view the affected UI.
+
+### The HTML artifact
+
+Rendering the saved record produces a single self-contained HTML page — the derived
+verdict, severity-tagged findings, evidence labels, and any screenshots embedded — with
+no external references, suitable for attaching to the pull request or sharing with the
+team:
 
 ```bash
 python3 tools/render_report.py docs/ai/state/reports/<file>.txt --root .
 ```
+
+The page is built entirely by `tools/render_report.py`. Do not hand-author a review HTML
+page or ask the assistant to produce one directly — an assistant-assembled page is the
+design this kit explicitly rejected (see the Report Layer entries in the kit's
+`docs/DECISIONS.md`); the record is the interface, the renderer owns the HTML. Reports
+whose findings touch `sensitive_paths` are non-shareable and need human review before
+leaving the machine.

@@ -35,6 +35,10 @@ which was reviewed and rejected.
 | Manifest parsing fails closed | Flow-style `sensitive_paths: [...]` or a missing manifest silently produced zero globs, disabling redaction entirely |
 | Records use a `.txt` extension | A `.md` file is a second rendering surface; markdown viewers render embedded HTML that the trusted renderer escapes |
 | Atomic, explicit output | `with_suffix` could target the record itself; `write_text` truncates before writing and follows symlinks |
+| Screenshot paths are confined to `docs/ai/state/reports/assets/` | A record cannot make a shareable page copy an arbitrary in-repo image; the record stays text-only |
+| Screenshot redaction precedes a root-anchored, no-symlink descriptor read; unsupported platforms refuse visibly | A pathname swap cannot redirect the post-classification read into a sensitive file |
+| PNG/JPEG magic only, with one 4 MB report-wide byte budget | SVG cannot reopen executable content, and repeated findings cannot balloon the HTML without bound |
+| `--validate` never opens screenshots | A verdict-only CI check does not read or encode bytes that cannot affect the gate |
 | Pilot `ai-review` only | `ai-debug` emits root cause / fix / regression test, not severity findings. v2 told it to "state your verdict" with no verdict defined |
 | `--root` is required, never defaulted | A cwd default verifies evidence against whatever repository happens to be current |
 

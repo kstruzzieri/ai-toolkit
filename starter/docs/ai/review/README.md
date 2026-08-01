@@ -89,3 +89,9 @@ disagreement when the two differ. Anything the reviewer could not evaluate belon
 
 The renderer derives **no escalation triggers** — it cannot see which files the run
 touched, so the triggers in this directory and in `ai-kit.yaml` remain yours to apply.
+
+Rendering a saved record produces a **single self-contained HTML artifact** suitable for
+attaching to the pull request. UI/UX findings may reference screenshots (`screenshot:`
+in [`../report-format.md`](../report-format.md)), which the renderer verifies and embeds
+itself — the assistant never assembles HTML. See "The HTML artifact" in
+[`core-review.md`](core-review.md).

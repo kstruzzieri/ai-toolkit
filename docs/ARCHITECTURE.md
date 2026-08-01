@@ -106,8 +106,9 @@ The invocation layer makes workflows callable. The report layer makes a run's ou
 After `/ai-review` runs, the assistant may write a **report record**: a plain-text file in
 the strict line grammar at `starter/docs/ai/report-format.md`, saved to
 `docs/ai/state/reports/` only when a human asks for it (the review is read-only by
-default, and writing a file is a mutation). The record is complete on its own — greppable,
-diffable, readable in a terminal.
+default, and writing a file is a mutation). The record is greppable, diffable, and
+readable on its own; an optional `screenshot:` path points to a local capture used only
+when rendering the HTML view.
 
 `starter/tools/render_report.py` turns a record into an HTML view. It is stdlib-only
 Python that ships inside the overlay, and running it is optional: the workflow is finished
@@ -116,9 +117,10 @@ whether or not anyone renders anything.
 ```
   assistant                    trusted local tool                viewer
   ─────────                    ──────────────────                ──────
-  writes the record     →      render_report.py            →     report.html
-  (durable, plain text)        parse · derive · redact           (optional)
-                               observe · escape · assemble
+  writes the record     ─┐
+  optional captures     ─┴→    render_report.py            →     report.html
+  (local assets only)          parse · derive · redact           (optional)
+                               observe · embed · escape · assemble
 ```
 
 **The renderer owns the gate derived from the record.** This is the layer's reason to
@@ -130,6 +132,7 @@ exist, not an implementation detail:
 | `ai_stated_verdict` | whether that verdict matches what the record's own contents require |
 | an `evidence:` claim per finding | whether the quoted line is actually present in the checkout |
 | a `location:` string | whether that path resolves into a `sensitive_paths` glob |
+| an optional `screenshot:` path | whether a bounded, non-sensitive PNG/JPEG can be opened without following symlinks and embedded |
 
 The renderer cannot decide whether the findings are complete or assigned the correct
 severity; those remain review judgments.

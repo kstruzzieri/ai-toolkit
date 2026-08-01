@@ -82,6 +82,22 @@ evidence: unresolved
   renderer may assign, and a record claiming one is rejected.
 - Omit `excerpt` for any path matching a `sensitive_paths` glob. The renderer withholds it
   regardless and will not open the file, but do not write it down in the first place.
+- `screenshot` is optional, for findings about rendered UI (broken layout, overlap,
+  truncation, contrast, a wrong visual state). It is a repo-relative path to a PNG or
+  JPEG captured during the review, and it **must live under
+  `docs/ai/state/reports/assets/`** (gitignored) — the renderer rejects any other
+  location, so a record cannot point it at an arbitrary image in the repository and
+  have those bytes copied into a shareable page. Same path rules as `location`: no
+  absolute paths, no `..`. The
+  renderer opens the file itself, checks the content is really PNG or JPEG, and inlines
+  it into the HTML view as a data URI; the record never carries image data. Only regular
+  files that can be opened without following symlinks are accepted, and the renderer
+  embeds at most 4,000,000 raw screenshot bytes across the whole report. Platforms that
+  cannot enforce an atomic no-symlink open refuse the image visibly. A screenshot is
+  withheld unopened when the finding or the screenshot path matches a `sensitive_paths`
+  glob, and a missing, unsafe, over-budget, or non-image file renders as a visible "not
+  embedded" note, never silently. Do not capture a screen that displays regulated or
+  client-owned data — record the finding without a screenshot instead.
 - `## Escalation` entries are prefixed `asserted:`. **The renderer derives no triggers** —
   it cannot see the changed-file set, so it makes no claim about what did not fire.
 

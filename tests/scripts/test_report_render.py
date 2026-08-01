@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import re
 import sys
@@ -141,6 +142,193 @@ def test_uses_native_controls(tmp_path):
     html = rr.render(_rec(rr, tmp_path))
     assert "<details" in html
     assert 'type="checkbox"' in html
+
+
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+
+def _shot_rec(rr, tmp_path, shot_bytes=PNG_MAGIC + b"fakepixels", globs=()):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "f1.png").write_bytes(shot_bytes)
+    rec = _rec(rr, tmp_path)
+    rec.findings[0].screenshot = "assets/f1.png"
+    rr.classify(rec.findings, list(globs), root=tmp_path)
+    rr.embed_screenshots(rec.findings, root=tmp_path)
+    return rec
+
+
+def test_a_png_screenshot_is_embedded_as_a_data_uri(tmp_path):
+    rr = _load_module()
+    html = rr.render(_shot_rec(rr, tmp_path))
+    assert "data:image/png;base64," in html
+    assert "assets/f1.png" in html
+
+
+def test_a_non_image_screenshot_is_refused_with_a_visible_note(tmp_path):
+    rr = _load_module()
+    html = rr.render(_shot_rec(rr, tmp_path, shot_bytes=b"<svg onload=alert(1)>"))
+    assert "data:" not in html
+    assert "not a PNG or JPEG" in html
+    assert "onload" not in html.lower()
+
+
+def test_a_jpeg_screenshot_is_embedded_with_its_own_mime_type(tmp_path):
+    rr = _load_module()
+    html = rr.render(_shot_rec(rr, tmp_path, shot_bytes=b"\xff\xd8\xff\xe0fakejpeg"))
+    assert "data:image/jpeg;base64," in html
+
+
+def test_an_oversized_screenshot_is_refused_with_a_visible_note(tmp_path):
+    rr = _load_module()
+    big = PNG_MAGIC + b"\x00" * (4_000_000 + 1)
+    html = rr.render(_shot_rec(rr, tmp_path, shot_bytes=big))
+    assert "data:" not in html
+    assert "not embedded" in html.lower()
+
+
+def test_a_missing_screenshot_renders_a_visible_note_not_silence(tmp_path):
+    rr = _load_module()
+    rec = _rec(rr, tmp_path)
+    rec.findings[0].screenshot = "assets/nope.png"
+    rr.embed_screenshots(rec.findings, root=tmp_path)
+    html = rr.render(rec)
+    assert "data:" not in html
+    assert "not embedded" in html.lower()
+
+
+def test_a_sensitive_finding_withholds_its_screenshot_unopened(tmp_path):
+    rr = _load_module()
+    rec = _shot_rec(rr, tmp_path, globs=["src/**"])
+    html = rr.render(rec)
+    assert "data:image" not in html
+    assert "withheld" in html.lower()
+
+
+def test_a_screenshot_on_a_sensitive_path_is_withheld_even_for_a_clean_finding(tmp_path):
+    rr = _load_module()
+    rec = _shot_rec(rr, tmp_path, globs=["assets/**"])
+    html = rr.render(rec)
+    assert "data:image" not in html
+    assert "withheld" in html.lower()
+
+
+def test_a_symlinked_screenshot_is_not_followed(tmp_path):
+    rr = _load_module()
+    outside = tmp_path.parent / "outside.png"
+    outside.write_bytes(PNG_MAGIC + b"leaked")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "f1.png").symlink_to(outside)
+    rec = _rec(rr, tmp_path)
+    rec.findings[0].screenshot = "assets/f1.png"
+    rr.classify(rec.findings, [], root=tmp_path)
+    rr.embed_screenshots(rec.findings, root=tmp_path)
+    html = rr.render(rec)
+    assert "data:image" not in html
+
+
+@pytest.mark.parametrize("swap_before_open", [True, False], ids=["before-open", "after-open"])
+def test_a_screenshot_path_swap_cannot_redirect_the_descriptor(
+        tmp_path, monkeypatch, swap_before_open):
+    rr = _load_module()
+    safe = PNG_MAGIC + b"safe"
+    secret = PNG_MAGIC + b"secret"
+    shot = tmp_path / "assets" / "f1.png"
+    shot.parent.mkdir()
+    shot.write_bytes(safe)
+    outside = tmp_path.parent / "outside.png"
+    outside.write_bytes(secret)
+    rec = _rec(rr, tmp_path)
+    rec.findings[0].screenshot = "assets/f1.png"
+    rr.classify(rec.findings, [], root=tmp_path)
+
+    original_stat = Path.stat
+    original_open = rr.os.open
+    swapped = False
+
+    def swap_to_secret():
+        nonlocal swapped
+        if not swapped:
+            shot.unlink()
+            shot.symlink_to(outside)
+            swapped = True
+
+    def stat_then_swap(path, *args, **kwargs):
+        result = original_stat(path, *args, **kwargs)
+        if path == shot and not swapped:
+            swap_to_secret()
+        return result
+
+    def open_then_swap(path, flags, *args, **kwargs):
+        final = path == shot.name and kwargs.get("dir_fd") is not None
+        if final and swap_before_open:
+            swap_to_secret()
+        fd = original_open(path, flags, *args, **kwargs)
+        if final and not swap_before_open:
+            swap_to_secret()
+        return fd
+
+    monkeypatch.setattr(Path, "stat", stat_then_swap)
+    monkeypatch.setattr(rr.os, "open", open_then_swap)
+    monkeypatch.setattr(rr.os, "supports_dir_fd", rr.os.supports_dir_fd | {open_then_swap})
+    rr.embed_screenshots(rec.findings, root=tmp_path)
+
+    data = rec.findings[0].screenshot_data
+    assert swapped
+    if swap_before_open:
+        assert data is None
+        assert rec.findings[0].screenshot_note is not None
+    else:
+        assert data is not None
+        assert base64.b64encode(safe).decode("ascii") in data
+        assert base64.b64encode(secret).decode("ascii") not in data
+
+
+def test_repeated_screenshots_share_one_report_wide_byte_budget(tmp_path, monkeypatch):
+    rr = _load_module()
+    shot = PNG_MAGIC + b"pixels"
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "f1.png").write_bytes(shot)
+    rec = _rec(rr, tmp_path)
+    rec.findings[0].screenshot = "assets/f1.png"
+    rec.findings.append(rr.Finding(
+        fid="F2", severity="Low", path="src/b.py", line=1, why="w", fix="f",
+        screenshot="assets/f1.png",
+    ))
+    rr.classify(rec.findings, [], root=tmp_path)
+    monkeypatch.setattr(rr, "MAX_SCREENSHOT_BYTES", len(shot))
+
+    rr.embed_screenshots(rec.findings, root=tmp_path)
+
+    assert rec.findings[0].screenshot_data is not None
+    assert rec.findings[1].screenshot_data is None
+    assert rec.findings[1].screenshot_note is not None
+    assert rr.render(rec).count("data:image/png;base64,") == 1
+
+
+def test_screenshot_embedding_fails_visible_without_no_follow_support(tmp_path, monkeypatch):
+    rr = _load_module()
+    monkeypatch.setattr(rr.os, "O_NOFOLLOW", 0)
+    rec = _shot_rec(rr, tmp_path)
+    assert rec.findings[0].screenshot_data is None
+    assert rec.findings[0].screenshot_note is not None
+
+
+def test_embed_refuses_findings_that_never_went_through_classify(tmp_path):
+    rr = _load_module()
+    finding = rr.Finding(fid="F1", severity="High", path="src/a.py", line=1,
+                         why="w", fix="f", screenshot="assets/f1.png")
+    with pytest.raises(RuntimeError, match="classify"):
+        rr.embed_screenshots([finding], root=tmp_path)
+
+
+def test_hostile_screenshot_path_is_inert_in_the_note(tmp_path):
+    rr = _load_module()
+    rec = _rec(rr, tmp_path)
+    rec.findings[0].screenshot = HOSTILE.replace("/", "_")  # keep it a relative path
+    rr.embed_screenshots(rec.findings, root=tmp_path)
+    html = rr.render(rec)
+    assert "<img" not in html.lower()
+    assert "&lt;_script&gt;&lt;img" in html
 
 
 def test_render_refuses_findings_that_never_went_through_classify():

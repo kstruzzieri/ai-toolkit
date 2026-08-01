@@ -261,6 +261,39 @@ def test_every_blocking_verdict_exits_1(tmp_path, body, validate):
     assert validate or (tmp_path / "r.html").is_file()
 
 
+def test_a_screenshot_finding_renders_an_embedded_data_uri(tmp_path):
+    """End-to-end: main() must call embed_screenshots(); without it the record parses,
+    the page renders, and the screenshot silently never appears."""
+    body = HIGH.replace(
+        "evidence: unresolved",
+        "evidence: unresolved\nscreenshot: docs/ai/state/reports/assets/f1.png",
+    )
+    rec = _setup(tmp_path, body)
+    assets = tmp_path / "docs" / "ai" / "state" / "reports" / "assets"
+    assets.mkdir(parents=True)
+    (assets / "f1.png").write_bytes(b"\x89PNG\r\n\x1a\npixels")
+    result = _run(str(rec), "--root", str(tmp_path))
+    assert result.returncode == 1  # High finding: blocking verdict, page still written
+    assert "data:image/png;base64," in (tmp_path / "r.html").read_text(encoding="utf-8")
+
+
+def test_validate_never_opens_screenshot_files(tmp_path, monkeypatch):
+    """--validate is parse-and-derive only; the screenshot bytes play no part in the
+    verdict, so validate mode must not read image files at all."""
+    rr = _load_module()
+    body = HIGH.replace(
+        "evidence: unresolved",
+        "evidence: unresolved\nscreenshot: docs/ai/state/reports/assets/f1.png",
+    )
+    rec = _setup(tmp_path, body)
+
+    def _boom(findings, root):
+        raise AssertionError("embed_screenshots must not run under --validate")
+
+    monkeypatch.setattr(rr, "embed_screenshots", _boom)
+    assert rr.main(["--validate", str(rec), "--root", str(tmp_path)]) == 1
+
+
 def test_the_module_rejects_python_3_10(monkeypatch):
     class VersionInfo(tuple):
         major = property(lambda self: self[0])
