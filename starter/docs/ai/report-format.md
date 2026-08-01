@@ -15,6 +15,9 @@ stated verdict is recorded and compared, never accepted.
 - Sections are `## Name` and must each appear exactly once:
   `Context`, `Findings`, `Verification`, `Escalation`, `Next`. Unknown headings are an error.
 - Findings are `### <id>` blocks inside `## Findings`. Ids must be unique.
+- Finding keys are limited to `severity`, `location`, `why_it_matters`, `suggested_fix`,
+  `evidence`, `excerpt`, `reference`, `screenshot`. An unknown key is an error, not
+  ignored — a misspelled optional key would otherwise drop its value silently.
 - A continuation line is indented two spaces and joins to the key above it.
 - No section may be omitted. If there are no findings, `## Findings` must contain exactly
   the line `findings: none`. An empty Findings section is an error, not an approval.

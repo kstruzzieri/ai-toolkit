@@ -49,6 +49,10 @@ RENDERER_ONLY_EVIDENCE = ("source-matched", "human-confirmed", CHECKOUT_MATCHED,
 
 REQUIRED_META = ("workflow", "pack", "target", "assistant", "generated", "ai_stated_verdict")
 REQUIRED_FINDING = ("severity", "location", "why_it_matters", "suggested_fix")
+# Every key a finding block may carry. Anything else -- a typo, or a
+# renderer-assigned field like screenshot_data -- is rejected rather than
+# silently dropped: a misspelled optional key loses data with no error.
+KNOWN_FINDING = (*REQUIRED_FINDING, "evidence", "excerpt", "reference", "screenshot")
 # The only directory a screenshot may be embedded from: the gitignored output tree
 # the review session itself writes. Enforced at parse so a record cannot name an
 # arbitrary in-repo image for the renderer to copy into a shareable page.
@@ -138,6 +142,11 @@ def _put(buf: dict[str, str], key: str, value: str, where: str, num: int) -> Non
 
 
 def _finish(fid: str, buf: dict[str, str], lines: dict[str, int], num: int) -> Finding:
+    # Checked before the required-key pass so a typo'd required key reports the
+    # typo itself, not a misleading "missing" for the key it was meant to be.
+    for key in buf:
+        if key not in KNOWN_FINDING:
+            raise RecordError(f"line {lines[key]}: finding {fid} has unknown key {key!r}")
     for key in REQUIRED_FINDING:
         if key not in buf:
             raise RecordError(f"line {num}: finding {fid} is missing required key {key!r}")

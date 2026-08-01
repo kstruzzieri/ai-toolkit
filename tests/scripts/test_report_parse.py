@@ -224,11 +224,23 @@ def test_a_screenshot_outside_the_assets_directory_is_rejected(path):
         rr.parse_record(_with_screenshot(path))
 
 
-def test_renderer_screenshot_state_keys_in_a_record_are_not_honoured():
+def test_renderer_screenshot_state_keys_in_a_record_are_rejected():
     """screenshot_data and screenshot_note are renderer-assigned; a record writing
-    them is carrying unknown keys, which must not populate those fields."""
+    them is carrying unknown keys and is rejected outright."""
     rr = _load_module()
-    rec = rr.parse_record(_with_screenshot(SHOT).replace(
-        f"screenshot: {SHOT}", f"screenshot: {SHOT}\nscreenshot_data: data:text/html,x"))
-    assert rec.findings[0].screenshot_data is None
-    assert rec.findings[0].screenshot_note is None
+    with pytest.raises(rr.RecordError, match="unknown key 'screenshot_data'"):
+        rr.parse_record(_with_screenshot(SHOT).replace(
+            f"screenshot: {SHOT}", f"screenshot: {SHOT}\nscreenshot_data: data:text/html,x"))
+
+
+def test_unknown_finding_key_is_rejected_naming_line_and_key():
+    """A typo like 'screenshoot' parsed cleanly and dropped the value silently --
+    the fail-visible note in the renderer never fired because the field was
+    never populated. Unknown keys are an error at the parse boundary."""
+    rr = _load_module()
+    with pytest.raises(rr.RecordError, match="line 17: finding F1 has unknown key 'severty'"):
+        rr.parse_record(RECORD.replace("severity: High", "severty: High"))
+    with pytest.raises(rr.RecordError, match="unknown key 'screenshoot'"):
+        rr.parse_record(RECORD.replace(
+            "evidence: source-cited",
+            f"evidence: source-cited\nscreenshoot: {SHOT}"))
