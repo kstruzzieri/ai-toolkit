@@ -188,3 +188,15 @@ this kit.
 The pre-commit hook in `starter/.githooks/pre-commit` is a local, pattern-based
 guard. It is not a substitute for server-side push protection or human review.
 See `docs/SAFETY.md` Section 7 for the full layered-defense picture.
+
+---
+
+## Versioning
+
+Semver-style, pre-1.0: releases are tagged `v0.<minor>.<patch>` and published as
+GitHub pre-releases. Until `v1.0.0`, a minor release may change any contract —
+the report grammar, the overlay layout, the manifest format — and `CHANGELOG.md`
+calls out anything breaking. Patch releases are fixes only. An installer-based
+install records the toolkit commit in `docs/ai/install-manifest.txt`, so "which
+version am I on" is answerable even for installs made between tags; a release
+archive extracted by hand writes no manifest, so it is identified by its tag alone.
