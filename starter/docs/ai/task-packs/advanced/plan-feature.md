@@ -18,9 +18,9 @@ Do not skip this pack for features that touch more than one module or that chang
 
 Paste the following into your AI chat before or alongside the prompt:
 
-1. The contents of `docs/ai/PROJECT-CONTEXT.md` (all sections). The AI must understand the architecture, conventions, data sensitivity rules, and known footguns before proposing a plan.
-2. The contents of `docs/ai/ai-kit.yaml`. Any step that touches a `sensitive_paths` glob or a `review_escalators` entry must be flagged in the plan.
-3. The file or module that will serve as the entry point for the change. Do not paste the entire codebase — paste only the files the feature will modify or extend.
+1. The contents of `docs/ai/PROJECT-CONTEXT.md` (all sections). The AI must understand the architecture, conventions, data sensitivity rules, and known footguns before proposing a plan. In a project without that file, its nearest repository guidance (agent instruction files, README, contributing docs) is the project context.
+2. The contents of `docs/ai/ai-kit.yaml`. Any step that touches a `sensitive_paths` glob or a `review_escalators` entry must be flagged in the plan. No other document supplies those two lists; without the manifest, the plan names them as a context gap.
+3. The file or module that will serve as the entry point for the change, and the files the feature will modify or extend. Do not paste the entire codebase. For every existing interface or shared state whose contract the feature changes, also paste its callers or readers and its tests, including automatically applied test fixtures — a repository search for its name finds them.
 4. If the feature involves a public API, database schema, or configuration format, paste the current version of that contract so the AI plans against the real interface, not an assumption.
 
 ---
@@ -28,7 +28,7 @@ Paste the following into your AI chat before or alongside the prompt:
 ## Prompt
 
 ```
-You are creating an implementation plan for a feature. Do not write any code. Produce only the plan.
+You are creating an implementation plan for a feature. Do not write implementation code. Produce only the plan.
 
 Feature description: {{ one paragraph — what the feature does and what it must not do }}
 
@@ -36,35 +36,46 @@ Entry point: {{ module, service, or file where the change begins }}
 
 Deadline or sequencing constraint: {{ hard date, ordering dependency, or `none` }}
 
-Using the project context, architecture, and file contents provided, produce an ordered implementation plan with the following structure:
+Using the project context, architecture, and file contents provided, produce an ordered implementation plan.
 
-1. Steps: a numbered list of implementation steps in the order they must be executed. Each step must name the file(s) it touches and state the specific change in one sentence. No step may be "write the feature" — break it down until each step is a single, verifiable unit of work.
+Open the plan with one line, `Context gaps:`, naming any project context the plan needs (architecture, conventions, data sensitivity rules, the manifest's lists) that no provided document supplies, or `none`. Do not repeat a gap anywhere else, including as a Risk or an Unknown, with one exception: if `docs/ai/ai-kit.yaml` was not provided, `sensitive_paths` and `review_escalators` are unknown, so add one line under Human sign-off required asking a human to confirm that no step touches either.
 
-2. Risks: for each step, note any risk that could block or reverse it. Use these categories:
-   - Blast radius: the step changes a shared interface or utility used beyond this feature's scope.
+Then use the following structure:
+
+1. Steps: a numbered list of implementation steps in the order they must be executed. Each step must name the file(s) it touches and state the specific change in one sentence. No step may be "write the feature" — break it down until each step is a single, verifiable unit of work. Every new API, endpoint, command, or other entry point must name its consumer: a step in this plan, an existing caller, or a client named in the feature description or sequencing constraint. One without a named consumer is not a step: list it on a single `Deferred:` line after the steps.
+
+2. Interfaces: for each interface the plan adds or changes, give its signature, the errors it raises, and any configuration keys with their defaults — no implementation bodies. State each behavioral decision (ownership, lifetime, cancellation, error handling) as a short line under the signature it governs, not as free-standing prose. Omit this section if no interface changes.
+
+3. Risks: for each step, note any risk that could block or reverse it. Use these categories:
+   - Blast radius: the step changes a shared interface or utility used beyond this feature's scope. For every existing interface or shared state whose contract changes, list its callers or readers and its tests, including automatically applied fixtures, with counts. Search the repository for them (for example with grep) when you can; otherwise use the callers and readers provided.
    - Data: the step reads or writes data in a sensitive path (cross-reference docs/ai/ai-kit.yaml sensitive_paths).
    - Irreversibility: the step performs a migration, schema change, or destructive operation that cannot be cleanly rolled back.
-   - Unknowns: information the plan assumes but that is not confirmed in the provided context.
+   - Concurrency: the step adds threads, awaits, locks, or other concurrent execution. List the shared mutable state that crosses the new boundary (attributes on shared or singleton instances, module-level state, caches), every function that reads or writes it, including functions this plan does not modify, and how each is protected.
+   - Unknowns: every piece of information the plan assumes but the provided context does not confirm. List each one and mark it blocking (a different answer would change a step, an interface, or the step order) or non-blocking. Any blocking unknown stops the plan: no step is ready to execute until it is resolved.
 
-3. Dependencies: list any steps that must be completed before another step can begin, and why.
+4. Dependencies: list any steps that must be completed before another step can begin, and why.
 
-4. Tests: for each step that changes behavior, name the test file and describe the test case that will verify the step is complete. Tests must be written as part of the step, not deferred.
+5. Tests: for each step that changes behavior, name the test file and describe the test case that will verify the step is complete. Tests must be written as part of the step, not deferred.
 
-5. Human sign-off required: list any step that has a Blast radius, Data, or Irreversibility risk. These steps must be reviewed by a human before execution, even if the AI considers the plan sound.
+6. Deliverables: group the steps into independently shippable pull requests, in merge order. Each deliverable names its steps and leaves the build and tests green on its own.
 
-Do not include code. Do not suggest tooling, libraries, or architectural changes beyond what the feature description requires. If a step cannot be planned without information that is not in the provided context, state the gap explicitly rather than assuming.
+7. Human sign-off required: list any step that has a Blast radius, Data, or Irreversibility risk. These steps must be reviewed by a human before execution, even if the AI considers the plan sound.
+
+Cite every claim about existing code behavior with its file path and line number; a claim you cannot cite is an Unknown. Do not include implementation code: the signatures under Interfaces are the only code allowed. Do not suggest tooling, libraries, or architectural changes beyond what the feature description requires. If a step cannot be planned without information that is not in the provided context, list it as a blocking Unknown rather than assuming.
 ```
 
 ---
 
 ## Expected output
 
-A structured plan with five labeled sections: Steps, Risks, Dependencies, Tests, and Human sign-off required.
+A structured plan that opens with a one-line `Context gaps:` statement, followed by labeled sections: Steps (then a `Deferred:` line when an entry point has no named consumer), Interfaces (when an interface is added or changed), Risks, Dependencies, Tests, Deliverables, and Human sign-off required.
 
 - Steps are specific enough that any developer on the team could execute each one without asking for clarification.
-- Risks are assigned per step, not as a general list at the end.
+- Risks are assigned per step, not as a general list at the end. Blast radius lists the callers or readers and tests of every changed interface or shared state, with counts, and every Unknown is marked blocking or non-blocking.
+- Claims about existing code cite a file path and line number.
+- Each context gap appears once, on the `Context gaps:` line, not restated in Risks or elsewhere.
 - Human sign-off items are separated from the rest and clearly labeled so they are not overlooked.
-- The plan contains no code.
+- The plan contains no implementation code; Interfaces holds signatures only.
 
 If the AI produces a vague step (e.g., "implement the feature logic"), ask it to break that step down further until each step names a specific file and change.
 
@@ -72,11 +83,12 @@ If the AI produces a vague step (e.g., "implement the feature logic"), ask it to
 
 ## Verification steps
 
-1. Read the plan against the feature description. Confirm every requirement in the description is addressed by at least one step. If a requirement is missing, return to the AI with the gap identified.
+1. Read the plan against the feature description. Confirm every requirement in the description is addressed by at least one step or named on the `Deferred:` line. If a requirement is missing, return to the AI with the gap identified.
 2. Walk the Dependencies section and confirm the ordering is feasible given your actual codebase state. If a dependency is wrong, note it and re-run the prompt with the correction.
-3. Confirm that every step flagged in Human sign-off required has been reviewed by a qualified human reviewer before that step is scheduled for execution.
-4. For each step that touches a path matching a `docs/ai/ai-kit.yaml` `sensitive_paths` glob, verify the Data risk flag is present. If it is missing, add it manually and treat the step as requiring sign-off regardless.
-5. Share the plan with at least one other developer who knows the affected modules before coding begins. The plan is an artifact to align on, not a private checklist.
+3. Pick one changed interface and search the repository for its callers yourself. If your count differs from the one under Blast radius, the caller search was incomplete; return the plan to the AI.
+4. Confirm that every step flagged in Human sign-off required has been reviewed by a qualified human reviewer before that step is scheduled for execution.
+5. For each step that touches a path matching a `docs/ai/ai-kit.yaml` `sensitive_paths` glob, verify the Data risk flag is present. If it is missing, add it manually and treat the step as requiring sign-off regardless.
+6. Share the plan with at least one other developer who knows the affected modules before coding begins. The plan is an artifact to align on, not a private checklist.
 
 ---
 
@@ -87,5 +99,5 @@ Stop and require human sign-off before any execution begins if:
 - Any step in the plan carries a Blast radius risk that affects a module used by more than the current feature — the scope must be reviewed and confirmed by a senior developer or tech lead before work starts.
 - Any step touches a path in `docs/ai/ai-kit.yaml` `sensitive_paths` or matches a `review_escalators` entry — treat this as a mandatory human gate, not an advisory one.
 - The AI's plan changes a public API contract, a database schema, or a configuration format without an explicit migration path — stop, write the migration strategy, and get it reviewed before proceeding.
-- The AI flags more than two Unknowns in the Risks section — this means the feature is not well enough understood to plan safely; resolve the unknowns first.
-- The plan's step count exceeds a size where a single developer can hold the full change in their head for the review — this is a signal the feature should be broken into smaller deliverables.
+- Any Unknown is marked blocking — the feature is not understood well enough to plan safely; resolve it and re-run the pack.
+- A single deliverable exceeds a size where one developer can hold the full change in their head for the review — split it into smaller deliverables before work starts.

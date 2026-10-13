@@ -179,6 +179,18 @@ def test_emitted_artifacts_point_at_source_and_carry_marker(tmp_path):
     assert "../../docs/ai/safety-rules.md" in copilot
 
 
+def test_every_harness_gets_the_same_missing_context_rule(tmp_path):
+    # Copilot prompts once shipped with no absent-file fallback while both skills
+    # had one, so the same repository got different behavior per harness.
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    reg["workflows"][0]["harnesses"] = ["claude", "codex", "copilot"]
+    for artifact in gi.emit(reg, tmp_path):
+        text = artifact.read_text()
+        assert "safety-rules.md) when present." in text or "safety-rules.md` when present." in text
+        assert gi.MISSING_CONTEXT_RULE in text, artifact
+
+
 def test_cleanup_removes_orphan_marker_files_and_empty_dirs(tmp_path):
     gi = _load_module()
     reg = _write_registry(tmp_path)

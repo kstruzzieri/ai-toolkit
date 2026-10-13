@@ -34,6 +34,19 @@ GENERATED_ROOTS = (
 )
 INDEX_TARGET = Path(".github") / "copilot-instructions.md"
 
+# Emitted verbatim by every renderer so one repository gets the same fallback in
+# every harness. The escape clause keeps workflows that route gaps elsewhere
+# intact: a report record's Context section rejects any line but loaded:/missing:.
+MISSING_CONTEXT_RULE = (
+    "Where any is absent, use the nearest repository guidance (`AGENTS.md`, `CLAUDE.md`, "
+    "`.github/copilot-instructions.md`, README, contributing docs) as the project context; "
+    "an absent `docs/ai/` file is not a finding or a risk in itself. "
+    "State anything the workflow needs that no document supplies once, on a single "
+    "`Context gaps:` line, unless the workflow source says where missing context goes. "
+    "Without `ai-kit.yaml`, `sensitive_paths` and `review_escalators` are unknown; "
+    "never assume none apply.\n"
+)
+
 
 def load_registry(path: Path) -> dict:
     data = yaml.safe_load(path.read_text())
@@ -71,9 +84,9 @@ def _skill_body(wf: dict) -> str:
         f"<!-- {MARKER} — do not edit; run tools/generate_invocations.py -->\n"
         f"Read [the workflow source](../../../{wf['source']}) and follow it exactly.\n"
         "From the current project root, first load `docs/ai/PROJECT-CONTEXT.md`, "
-        "`docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` when present; "
-        "otherwise use the nearest repository guidance and state what context is missing.\n"
-        "Inputs: $ARGUMENTS\n"
+        "`docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` when present.\n"
+        + MISSING_CONTEXT_RULE
+        + "Inputs: $ARGUMENTS\n"
     )
 
 
@@ -107,7 +120,8 @@ def render_copilot_prompt(wf: dict) -> str:
         f"Read [{wf['slug']} source](../../{wf['source']}) and follow it exactly.\n"
         "First load [PROJECT-CONTEXT.md](../../docs/ai/PROJECT-CONTEXT.md), "
         "[ai-kit.yaml](../../docs/ai/ai-kit.yaml), and "
-        "[safety-rules.md](../../docs/ai/safety-rules.md).\n"
+        "[safety-rules.md](../../docs/ai/safety-rules.md) when present.\n"
+        + MISSING_CONTEXT_RULE
     )
 
 

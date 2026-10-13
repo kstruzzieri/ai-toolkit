@@ -87,6 +87,19 @@ and diffs against what is committed; the test suite runs it, so skipping the
 regeneration step fails the build. Idempotency tests do not cover this — they
 establish `emit(emit(x)) == emit(x)`, not `committed == emit(registry)`.
 
+### Missing context and unknowns
+
+These rules, in the shared wrapper `MISSING_CONTEXT_RULE` and in
+`task-packs/advanced/plan-feature.md`, read as relaxed safety. Each closes a failure
+from a real `ai-plan-feature` run in a repository without the overlay installed.
+
+| Decision | What it prevents |
+|---|---|
+| An absent `docs/ai/` file is not a finding or a risk; the nearest repository guidance is the project context, and each remaining gap is stated once on a `Context gaps:` line | The plan called the overlay files "required" and restated their absence four times (intro, two Risk rows, a sign-off item), burying the one gap that mattered |
+| Unknown `sensitive_paths` and `review_escalators` become one Human sign-off line, and "never assume none apply" | A Risk row that restates an absence reads as an analysed risk; silence reads as an empty list |
+| A workflow source that says where missing context goes overrides the one-line rule | A report record's `## Context` accepts only `loaded:` and `missing:` lines, so a `Context gaps:` line there fails the parse |
+| Unknowns are each marked blocking or non-blocking, with no numeric threshold | A "more than two Unknowns" trigger was gamed: the model counted its unknowns ("the second unresolved input") to stay under it |
+
 ---
 
 ## Install and Upgrade
