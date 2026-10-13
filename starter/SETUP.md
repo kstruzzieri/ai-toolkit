@@ -34,6 +34,11 @@ Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (nam
 
 If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`.
 
+VS Code applies `.github/copilot-instructions.md` to Copilot Chat only while the setting
+`github.copilot.chat.codeGeneration.useInstructionFiles` is enabled (it is by default).
+To confirm it is being read, expand the **References** list on any Copilot Chat response —
+the file should appear there. If it does not, check that setting first.
+
 For a multi-tool project, run the context adapter generator from the project root:
 
 ```bash
@@ -95,7 +100,10 @@ The overlay ships callable workflows:
 
 - Claude Code: type `/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`, `/ai-audit-platform`, or `/ai-close-merged-work` (test/refactor/explain helpers remain available).
 - OpenAI Codex: mention the matching `$ai-*` skill or select it from `/skills`.
-- GitHub Copilot Chat: type the matching `/ai-*` name; each workflow is available as a prompt file.
+- GitHub Copilot Chat: type the matching `/ai-*` name; each workflow is available as a prompt
+  file. Prompt files are governed by the VS Code setting `chat.promptFiles` (enabled by
+  default); if no `/ai-*` entries appear after typing `/` in the chat input, check that
+  setting, then confirm the files exist under `.github/prompts/`.
 
 Each runs the matching workflow in `docs/ai/`.
 
