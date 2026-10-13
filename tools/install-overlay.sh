@@ -1,9 +1,38 @@
 #!/usr/bin/env bash
-# install-overlay.sh — copy the starter/ overlay into a target git project.
-# Convenience only; copying starter/ by hand is equally valid (see starter/SETUP.md).
+# install-overlay.sh — copy the starter/ overlay into a target git project, and
+# upgrade a recorded install in place against its manifest baseline.
+# Copying starter/ by hand is equally valid for a first install (see
+# starter/SETUP.md), but only installer-recorded installs are eligible for
+# --upgrade: nothing else can prove which paths are untouched kit content.
 set -euo pipefail
-target="${1:-}"
-[ -z "$target" ] && { echo "usage: tools/install-overlay.sh <target-project-dir>" >&2; exit 2; }
+
+usage() {
+  echo "usage: tools/install-overlay.sh [--upgrade [--dry-run]] <target-project-dir>" >&2
+  exit 2
+}
+
+# The flag grammar is fixed on purpose: with strict ordering a mistyped flag can
+# never be mistaken for a target directory and acted on.
+mode=install
+dry_run=no
+case $# in
+  1) target=$1 ;;
+  2)
+    [ "$1" = "--upgrade" ] || usage
+    mode=upgrade
+    target=$2
+    ;;
+  3)
+    [ "$1" = "--upgrade" ] || usage
+    [ "$2" = "--dry-run" ] || usage
+    mode=upgrade
+    dry_run=yes
+    target=$3
+    ;;
+  *) usage ;;
+esac
+[ -n "$target" ] || usage
+case $target in -*) usage ;; esac
 
 # rev-parse, not `[ -d "$target/.git" ]`: in a linked worktree or a submodule
 # .git is a FILE holding a gitdir: pointer, so the old directory test rejected
@@ -17,6 +46,16 @@ if [ "$(cd "$target" && pwd -P)" != "$(cd "$target_root" && pwd -P)" ]; then
   exit 3
 fi
 target=$(cd "$target" && pwd -P)
+target_git_dir=$(git -C "$target" rev-parse --absolute-git-dir)
+target_git_dir=$(cd "$target_git_dir" && pwd -P)
+target_common_dir=$(git -C "$target" rev-parse --git-common-dir)
+case $target_common_dir in /*) ;; *) target_common_dir="$target/$target_common_dir" ;; esac
+target_common_dir=$(cd "$target_common_dir" && pwd -P)
+
+command -v link >/dev/null || {
+  echo "error: the POSIX link utility is required for exact-path publication" >&2
+  exit 4
+}
 
 repo_root=$(cd "$(dirname "$0")/.." && pwd -P)
 source_root=$(git -C "$repo_root" rev-parse --show-toplevel 2>/dev/null) || {
@@ -34,10 +73,11 @@ git -C "$repo_root" ls-files --error-unmatch starter/SETUP.md >/dev/null 2>&1 ||
   exit 4
 }
 
-# Read the source identity before copying anything, so a checkout that cannot
+# Read the source identity before touching anything, so a checkout that cannot
 # describe itself fails while the target is still untouched. These two name the
 # nominal committed source only; the per-path blob OIDs below are hashed from
-# the bytes that actually landed, which is what a dirty starter/ needs.
+# the bytes that actually land (or would land), which is what a dirty starter/
+# needs.
 toolkit_commit=$(git -C "$repo_root" rev-parse HEAD 2>/dev/null) || {
   echo "error: source checkout has no commit to record as an install baseline" >&2
   exit 4
@@ -46,6 +86,28 @@ starter_tree=$(git -C "$repo_root" rev-parse HEAD:starter 2>/dev/null) || {
   echo "error: source HEAD carries no starter/ tree to record as an install baseline" >&2
   exit 4
 }
+# The commit OID's width is the source repo's object format. A SHA-1 baseline
+# cannot be compared with hashes from a SHA-256 checkout, so the manifest entry
+# pattern is pinned to this width and the other width is refused explicitly.
+oid_width=${#toolkit_commit}
+case $oid_width in
+  40) other_oid_width=64 ;;
+  64) other_oid_width=40 ;;
+  *)
+    echo "error: source checkout reports an unrecognized object id width: $oid_width" >&2
+    exit 4
+    ;;
+esac
+
+manifest_rel="docs/ai/install-manifest.txt"
+manifest="$target/$manifest_rel"
+manifest_marker="# ai-toolkit overlay install manifest v2"
+manifest_marker_v1="# ai-toolkit overlay install manifest v1"
+manifest_entry_re="^(managed|unmanaged) (100644|100755) blob [0-9a-f]{$oid_width} [0-9a-f]{$oid_width} [0-9a-f]{$oid_width}"$'\t''.+$'
+manifest_entry_re_other="^(managed|unmanaged) (100644|100755) blob [0-9a-f]{$other_oid_width} [0-9a-f]{$other_oid_width} [0-9a-f]{$other_oid_width}"$'\t''.+$'
+# The generator's marker, verbatim. A copilot-instructions.md carrying it is
+# generated output whose correct refresh is rerunning the generator, not merging.
+generated_copilot_marker='<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; run tools/generate-context.sh -->'
 
 # Writing through a symlinked destination directory lands overlay files outside
 # the target repo entirely.
@@ -64,8 +126,12 @@ assert_unsymlinked_parents() {
 assert_regular_source() {
   local tracked=$1 probe
   case "$tracked" in
-    *$'\t'*|*$'\n'*|*$'\r'*)
+    *$'\t'* | *$'\n'* | *$'\r'*)
       echo "error: tracked overlay path cannot be represented in the install manifest: $tracked" >&2
+      exit 7
+      ;;
+    *.kit-new)
+      echo "error: tracked overlay path collides with the sidecar namespace: $tracked" >&2
       exit 7
       ;;
   esac
@@ -83,83 +149,147 @@ assert_regular_source() {
   fi
 }
 
+assert_not_git_admin() {
+  local rel=$1 label=$2 code=$3 probe="$target/$1"
+  # Inode comparison also catches filesystem aliases of a separate Git directory.
+  while :; do
+    if [ "$probe" -ef "$target_git_dir" ] || [ "$probe" -ef "$target_common_dir" ]; then
+      echo "error: $label path is inside a Git administrative directory: $rel" >&2
+      exit "$code"
+    fi
+    [ "$probe" != "$target" ] || break
+    probe=${probe%/*}
+    [ -n "$probe" ] || probe=/
+  done
+}
+
+# Every path this tool acts on must be a unique canonical repo-relative path
+# BEFORE any dirname, hash, Git pathspec, or filesystem operation sees it. A
+# traversal component or Git administrative path in a hand-edited manifest
+# would otherwise steer the upgrade outside the paths it is allowed to govern.
+# The .git match is case-blind because the common target filesystems are.
+assert_canonical_rel() {
+  local rel=$1 label=$2 code=$3 rest part folded ok=yes
+  folded=$(printf '%s' "$rel" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+  case $rel in
+    '' | /* | *$'\t'* | *$'\n'* | *$'\r'*) ok=no ;;
+  esac
+  case $folded in
+    *.kit-new) ok=no ;;
+    "$manifest_rel" | "$manifest_rel".*) ok=no ;;
+  esac
+  if [ "$ok" = yes ]; then
+    rest="$rel/"
+    while [ -n "$rest" ]; do
+      part=${rest%%/*}
+      rest=${rest#*/}
+      case $part in
+        '' | . | .. | [.][Gg][Ii][Tt]) ok=no ;;
+      esac
+      [ "$ok" = yes ] || break
+    done
+  fi
+  if [ "$ok" != yes ]; then
+    echo "error: $label path is not an acceptable repo-relative path: $rel" >&2
+    exit "$code"
+  fi
+  assert_not_git_admin "$rel" "$label" "$code"
+}
+
+hash_landed() {
+  git -C "$repo_root" hash-object --no-filters -- "$1"
+}
+
+mode_of() {
+  if [ -x "$1" ]; then echo 100755; else echo 100644; fi
+}
+
+# Optional locks off for dry-run reads: a plan must not leave so much as a
+# refreshed index behind.
+git_target() {
+  if [ "$dry_run" = yes ]; then
+    GIT_OPTIONAL_LOCKS=0 git -C "$target" "$@"
+  else
+    git -C "$target" "$@"
+  fi
+}
+
+is_template() {
+  case $1 in
+    docs/ai/PROJECT-CONTEXT.md | docs/ai/ai-kit.yaml | .github/copilot-instructions.md) return 0 ;;
+  esac
+  return 1
+}
+
+# --- Manifest inspection (shared) -------------------------------------------
 # The manifest is the baseline an in-place upgrade needs; nothing else can tell
 # untouched kit content from an adopter edit. It lives outside docs/ai/state/ on
 # purpose: that directory is ignored by the recommended gitignore-additions.txt,
 # which would hide the manifest from git status and ordinary git add, and an
 # ignored receipt does not survive a clone. See docs/DECISIONS.md.
-manifest_rel="docs/ai/install-manifest.txt"
-manifest="$target/$manifest_rel"
-manifest_marker="# ai-toolkit overlay install manifest v1"
-# Each entry comes from one repository, so all OIDs use its 40- or 64-hex format.
-manifest_entry_re40='^(100644|100755) blob [0-9a-f]{40} [0-9a-f]{40} [0-9a-f]{40}'$'\t''.+$'
-manifest_entry_re64='^(100644|100755) blob [0-9a-f]{64} [0-9a-f]{64} [0-9a-f]{64}'$'\t''.+$'
-
-# Read and validate the existing manifest before copying anything, so a target
-# this installer must not rewrite is refused while it is still untouched. A
-# malformed baseline is worse than an absent one: an upgrade that misreads an
-# entry as unchanged overwrites adopter work, so parsing fails closed.
+assert_not_git_admin "$manifest_rel" "manifest" 6
 assert_unsymlinked_parents "$manifest_rel"
-old_entries=""
-manifest_first=""
-manifest_original_oid=""
-if [ -f "$manifest" ]; then
-  manifest_first=$(head -n 1 "$manifest")
-  manifest_first=${manifest_first%$'\r'}
-fi
 if [ -L "$manifest" ] || { [ -e "$manifest" ] && [ ! -f "$manifest" ]; }; then
-  manifest_is_foreign=yes
-elif [ -f "$manifest" ] && [ "$manifest_first" != "$manifest_marker" ]; then
-  manifest_is_foreign=yes
-else
-  manifest_is_foreign=no
-fi
-if [ "$manifest_is_foreign" = yes ]; then
   echo "error: $manifest_rel exists and was not written by this installer" >&2
   echo "       Move it aside; the install baseline must not be written over it." >&2
   exit 6
 fi
+manifest_first=""
 if [ -f "$manifest" ]; then
-  manifest_original_oid=$(git -C "$repo_root" hash-object --no-filters -- "$manifest")
-  seen_manifest_entry=no
-  while IFS= read -r line || [ -n "$line" ]; do
-    line=${line%$'\r'}
-    case $line in
-      '')
-        if [ "$seen_manifest_entry" = no ]; then continue; fi
-        ;;
-      '#'*)
-        if [ "$seen_manifest_entry" = no ]; then continue; fi
-        ;;
-    esac
-    entry_path=${line#*$'\t'}
-    if [[ $line == \#* ]] ||
-       [[ ! $line =~ $manifest_entry_re40 && ! $line =~ $manifest_entry_re64 ]] ||
-       [[ $entry_path == *$'\t'* || $entry_path == *$'\r'* ]]; then
-      echo "error: $manifest_rel has a malformed entry; refusing to rewrite it" >&2
-      echo "         $line" >&2
-      echo "       Restore it from version control or move it aside, then re-run." >&2
-      exit 6
-    fi
-    seen_manifest_entry=yes
-    old_entries="$old_entries$line
-"
-  done < "$manifest"
+  # Bash cannot preserve NUL bytes for the line-oriented parser to reject them.
+  if ! nul_count=$(LC_ALL=C tr -cd '\000' <"$manifest" | wc -c) || [ "$nul_count" -ne 0 ]; then
+    echo "error: $manifest_rel contains NUL bytes or could not be read; refusing to act on it" >&2
+    exit 6
+  fi
+  manifest_first=$(head -n 1 "$manifest")
+  manifest_first=${manifest_first%$'\r'}
+fi
+if [ -f "$manifest" ] && [ "$manifest_first" != "$manifest_marker" ]; then
+  if [ "$manifest_first" = "$manifest_marker_v1" ]; then
+    echo "error: $manifest_rel uses manifest format v1, which predates upgrade support" >&2
+    echo "       and cannot prove which skipped paths were adopter-owned. Move it aside" >&2
+    echo "       and reinstall to record a v2 baseline; files already present are then" >&2
+    echo "       recorded as yours, so kit changes to them arrive as .kit-new sidecars." >&2
+  else
+    echo "error: $manifest_rel exists and was not written by this installer" >&2
+    echo "       Move it aside; the install baseline must not be written over it." >&2
+  fi
+  exit 6
 fi
 
-# Validate the complete source before the first target mutation. Otherwise a
-# later invalid path leaves earlier copies behind without manifest entries.
-while IFS= read -r -d '' tracked; do
-  assert_regular_source "$tracked"
-done < <(git -C "$repo_root" ls-files -z -- starter/)
+if [ "$mode" = install ] && [ -f "$manifest" ]; then
+  # Upgrade subsumes every re-run use case, and a plain re-run would resurrect
+  # paths the adopter deliberately deleted (it copies whatever is absent).
+  echo "error: $manifest_rel already records an install; run --upgrade instead:" >&2
+  echo "       tools/install-overlay.sh --upgrade $target" >&2
+  exit 6
+fi
+if [ "$mode" = upgrade ] && [ ! -f "$manifest" ]; then
+  echo "error: $manifest_rel not found; only installer-recorded installs can be upgraded." >&2
+  echo "       Archive-extracted installs have no baseline and stay manual (see starter/SETUP.md)." >&2
+  exit 6
+fi
 
-# Stage publications beside their destinations, then claim absent paths with a
-# hard link. Unlike a check followed by cp or mv, link never replaces a path
-# that appeared concurrently.
-manifest_tmp=""
-manifest_published=no
+# --- Lock (real runs only) ---------------------------------------------------
+# Real runs take the manifest lock before READING the manifest so two installer
+# processes cannot interleave. Dry-run takes no lock: it must leave nothing.
 manifest_lock="$manifest.lock"
 manifest_lock_held=no
+if [ "$dry_run" = no ]; then
+  mkdir -p "$(dirname "$manifest")"
+  if ! mkdir "$manifest_lock" 2>/dev/null; then
+    echo "error: another install or foreign path holds $manifest_rel.lock" >&2
+    echo "       If no install is running, a killed run left it: remove it and re-run." >&2
+    exit 6
+  fi
+  manifest_lock_held=yes
+fi
+
+# Transaction state, shared by the EXIT trap. Stage publications beside their
+# destinations, then claim/publish with hard links. Unlike a check followed by
+# cp or mv, link never replaces a path that appeared concurrently.
+manifest_tmp=""
+manifest_published=no
 manifest_claim=""
 manifest_claimed=no
 copy_tmp=""
@@ -167,7 +297,14 @@ created_rels=()
 created_modes=()
 created_oids=()
 created_stages=()
-cleanup_install() {
+claim_rels=()
+claim_paths=()
+claim_oids=()
+claim_modes=()
+plan_stage=()
+plan_side_stage=()
+# shellcheck disable=SC2329  # invoked by the EXIT trap below
+cleanup_transaction() {
   local status=$? i rel dest stage expected_mode expected_oid actual_mode actual_oid rollback_claim
   trap - EXIT
   for ((i = 0; i < ${#created_rels[@]}; i++)); do
@@ -183,33 +320,57 @@ cleanup_install() {
           if [ -x "$rollback_claim" ]; then actual_mode=100755; else actual_mode=100644; fi
           actual_oid=$(git -C "$repo_root" hash-object --no-filters -- "$rollback_claim" 2>/dev/null || true)
           if [ "$rollback_claim" -ef "$stage" ] &&
-             [ "$actual_mode" = "$expected_mode" ] &&
-             [ "$actual_oid" = "$expected_oid" ]; then
+            [ "$actual_mode" = "$expected_mode" ] &&
+            [ "$actual_oid" = "$expected_oid" ]; then
             rm -f -- "$rollback_claim" || true
           elif [ ! -e "$dest" ] && [ ! -L "$dest" ] &&
-               [ -f "$rollback_claim" ] && [ ! -L "$rollback_claim" ] &&
-               ln "$rollback_claim" "$dest"; then
+            [ -f "$rollback_claim" ] && [ ! -L "$rollback_claim" ] &&
+            link "$rollback_claim" "$dest"; then
             rm -f -- "$rollback_claim" || true
-            echo "warning: leaving changed file from failed install without a baseline: $rel" >&2
+            echo "warning: leaving changed file from failed run without a baseline: $rel" >&2
           else
-            echo "warning: preserving changed file from failed install at $rollback_claim" >&2
+            echo "warning: preserving changed file from failed run at $rollback_claim" >&2
           fi
         else
-          echo "warning: leaving changed file from failed install without a baseline: $rel" >&2
+          echo "warning: leaving changed file from failed run without a baseline: $rel" >&2
           [ -z "$rollback_claim" ] || rm -f -- "$rollback_claim" || true
         fi
       elif [ -e "$dest" ] || [ -L "$dest" ]; then
-        echo "warning: leaving changed file from failed install without a baseline: $rel" >&2
+        echo "warning: leaving changed file from failed run without a baseline: $rel" >&2
       fi
     fi
     rm -f -- "$stage" || true
+  done
+  # Staged-but-unpublished temp files are this run's own mktemp paths; an abort
+  # during the claim loop must not leave them littering the adopter's tree.
+  for ((i = 0; i < ${#plan_stage[@]}; i++)); do
+    [ -z "${plan_stage[$i]}" ] || rm -f -- "${plan_stage[$i]}" || true
+  done
+  for ((i = 0; i < ${#plan_side_stage[@]}; i++)); do
+    [ -z "${plan_side_stage[$i]}" ] || rm -f -- "${plan_side_stage[$i]}" || true
+  done
+  # Restore claimed originals only after the files this run created are gone,
+  # and only through a no-clobber link: a path that reappeared concurrently is
+  # adopter content this trap must not replace.
+  for ((i = 0; i < ${#claim_rels[@]}; i++)); do
+    rel=${claim_rels[$i]}
+    dest="$target/$rel"
+    if [ "$status" -ne 0 ] && [ "$manifest_published" != yes ]; then
+      if [ ! -e "$dest" ] && [ ! -L "$dest" ] &&
+        [ -f "${claim_paths[$i]}" ] && [ ! -L "${claim_paths[$i]}" ] &&
+        link "${claim_paths[$i]}" "$dest"; then
+        rm -f -- "${claim_paths[$i]}" || true
+      else
+        echo "warning: preserving the pre-upgrade $rel at ${claim_paths[$i]}" >&2
+      fi
+    fi
   done
   if [ "$manifest_claimed" = yes ]; then
     if [ "$manifest_published" = yes ]; then
       rm -f -- "$manifest_claim" || true
     elif [ ! -e "$manifest" ] && [ ! -L "$manifest" ] &&
-         [ -f "$manifest_claim" ] && [ ! -L "$manifest_claim" ] &&
-         ln "$manifest_claim" "$manifest"; then
+      [ -f "$manifest_claim" ] && [ ! -L "$manifest_claim" ] &&
+      link "$manifest_claim" "$manifest"; then
       rm -f -- "$manifest_claim" || true
     else
       echo "warning: preserving the prior manifest at $manifest_claim" >&2
@@ -218,146 +379,867 @@ cleanup_install() {
   fi
   [ -z "$copy_tmp" ] || rm -f -- "$copy_tmp"
   [ -z "$manifest_tmp" ] || rm -f -- "$manifest_tmp"
-  [ -z "$manifest_claim" ] || rm -f -- "$manifest_claim"
+  [ -z "$manifest_claim" ] || [ "$manifest_claimed" = yes ] || rm -f -- "$manifest_claim"
   if [ "$manifest_lock_held" = yes ]; then
     rmdir "$manifest_lock" 2>/dev/null || true
   fi
   exit "$status"
 }
-trap cleanup_install EXIT
-mkdir -p "$(dirname "$manifest")"
-if ! mkdir "$manifest_lock"; then
-  echo "error: another install or foreign path holds $manifest_rel.lock" >&2
-  exit 6
+if [ "$dry_run" = no ]; then
+  trap cleanup_transaction EXIT
 fi
-manifest_lock_held=yes
-manifest_tmp=$(mktemp "$manifest.XXXXXX")
-chmod 644 "$manifest_tmp"
 
-# Copy tracked files only. `cp -R starter/.` also ships whatever untracked build
-# junk happens to be sitting there -- tools/__pycache__/*.pyc, .DS_Store -- into
-# the adopter's project, where it lands in their first commit.
-copied=0
-skipped_count=0
-skipped_list=""
-entries=""
-installed=$'\n'
-while IFS= read -r -d '' tracked; do
-  rel=${tracked#starter/}
-  dest="$target/$rel"
-  if [ -e "$dest" ] || [ -L "$dest" ]; then
-    skipped_list="$skipped_list  $rel
-"
-    skipped_count=$((skipped_count + 1))
+# --- Manifest parsing (upgrade) ----------------------------------------------
+manifest_original_oid=""
+m_own=()
+m_mode=()
+m_oid=()
+m_commit=()
+m_tree=()
+m_path=()
+if [ "$mode" = upgrade ]; then
+  manifest_original_oid=$(hash_landed "$manifest")
+  seen_manifest_entry=no
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    case $line in
+      '')
+        if [ "$seen_manifest_entry" = no ]; then continue; fi
+        ;;
+      '#'*)
+        if [ "$seen_manifest_entry" = no ]; then continue; fi
+        ;;
+    esac
+    entry_path=${line#*$'\t'}
+    if [[ $line == \#* ]] || [[ $entry_path == *$'\t'* || $entry_path == *$'\r'* ]]; then
+      echo "error: $manifest_rel has a malformed entry; refusing to act on it" >&2
+      echo "         $line" >&2
+      echo "       Restore it from version control or move it aside, then re-run." >&2
+      exit 6
+    fi
+    if [[ ! $line =~ $manifest_entry_re ]]; then
+      if [[ $line =~ $manifest_entry_re_other ]]; then
+        echo "error: $manifest_rel records object ids in a different Git object format" >&2
+        echo "       than this checkout uses; refusing to compare across formats." >&2
+        exit 6
+      fi
+      echo "error: $manifest_rel has a malformed entry; refusing to act on it" >&2
+      echo "         $line" >&2
+      echo "       Restore it from version control or move it aside, then re-run." >&2
+      exit 6
+    fi
+    assert_canonical_rel "$entry_path" "manifest" 6
+    meta=${line%%$'\t'*}
+    read -r entry_own entry_mode _entry_kind entry_oid entry_commit entry_tree <<<"$meta"
+    m_own+=("$entry_own")
+    m_mode+=("$entry_mode")
+    m_oid+=("$entry_oid")
+    m_commit+=("$entry_commit")
+    m_tree+=("$entry_tree")
+    m_path+=("$entry_path")
+    seen_manifest_entry=yes
+  done <"$manifest"
+  if [ "${#m_path[@]}" -gt 0 ]; then
+    dup=$(printf '%s\n' "${m_path[@]}" | LC_ALL=C sort | uniq -d | head -n 1)
+    if [ -n "$dup" ]; then
+      echo "error: $manifest_rel lists the same path twice; refusing to act on it: $dup" >&2
+      exit 6
+    fi
+  fi
+fi
+
+# --- Source enumeration and validation ----------------------------------------
+# Validate the complete source before the first target mutation; otherwise a
+# later invalid path leaves earlier changes behind without manifest entries.
+# The kit's membership is the Git INDEX under starter/ (staged adds and
+# deletions count; untracked files never ship), but bytes and modes come from
+# the working tree, because that is what the copy publishes.
+# One git subprocess per path here (and per target file later) is deliberate:
+# at overlay scale that is a few seconds, and batching would complicate the
+# exact code whose clarity the safety argument rests on.
+s_rels=()
+s_oids=()
+s_modes=()
+source_complete=no
+# Bash 3.2 ignores process-substitution failures. An empty terminal record is
+# emitted only on Git success, so partial output cannot authorize removals.
+while IFS= read -r -d '' source_entry; do
+  if [ -z "$source_entry" ]; then
+    source_complete=yes
     continue
   fi
-  assert_unsymlinked_parents "$rel"
-  # `blob` below is a literal, so regular-file-ness has to be a checked invariant
-  # rather than an assumption: cp -p follows a symlink, which would both copy
-  # content from wherever it points and record a mode the kit never intended.
+  source_meta=${source_entry%%$'\t'*}
+  tracked=${source_entry#*$'\t'}
+  read -r _source_mode _source_oid source_stage <<<"$source_meta"
+  if [ "$source_stage" != 0 ]; then
+    echo "error: source overlay has an unmerged index entry: $tracked" >&2
+    exit 7
+  fi
   assert_regular_source "$tracked"
-  mkdir -p "$(dirname "$dest")"
-  copy_tmp=$(mktemp "$dest.XXXXXX")
-  cp -p "$repo_root/$tracked" "$copy_tmp"   # -p keeps the hook executable
-  if [ -x "$copy_tmp" ]; then mode=100755; else mode=100644; fi
-  landed_oid=$(git -C "$repo_root" hash-object --no-filters -- "$copy_tmp")
-  if ! ln "$copy_tmp" "$dest"; then
-    rm -f -- "$copy_tmp"
-    copy_tmp=""
+  rel=${tracked#starter/}
+  assert_canonical_rel "$rel" "source" 7
+  s_rels+=("$rel")
+  s_oids+=("$(hash_landed "$repo_root/$tracked")")
+  s_modes+=("$(mode_of "$repo_root/$tracked")")
+done < <(git -C "$repo_root" ls-files -z --stage -- starter/ && printf '\0')
+if [ "$source_complete" != yes ]; then
+  echo "error: could not enumerate the source overlay; refusing to plan from an incomplete inventory" >&2
+  exit 7
+fi
+
+source_dirty=no
+# No optional locks: status would otherwise refresh the toolkit's own index, a
+# write outside the target that a dry run promises not to make.
+source_status=$(GIT_OPTIONAL_LOCKS=0 git -C "$repo_root" status --porcelain -- starter/) || {
+  echo "error: could not inspect source overlay status; refusing to continue" >&2
+  exit 7
+}
+if [ -n "$source_status" ]; then
+  source_dirty=yes
+fi
+
+find_manifest_index() { # sets fm_index
+  local p=$1 i
+  fm_index=-1
+  for ((i = 0; i < ${#m_path[@]}; i++)); do
+    if [ "${m_path[$i]}" = "$p" ]; then
+      fm_index=$i
+      return
+    fi
+  done
+}
+
+find_source_index() { # sets fs_index
+  local p=$1 i
+  fs_index=-1
+  for ((i = 0; i < ${#s_rels[@]}; i++)); do
+    if [ "${s_rels[$i]}" = "$p" ]; then
+      fs_index=$i
+      return
+    fi
+  done
+}
+
+# =============================================================================
+# INSTALL MODE
+# =============================================================================
+if [ "$mode" = install ]; then
+  manifest_tmp=$(mktemp "$manifest.XXXXXX")
+  chmod 644 "$manifest_tmp"
+
+  # Copy tracked files only. `cp -R starter/.` also ships whatever untracked
+  # build junk happens to be sitting there -- tools/__pycache__/*.pyc,
+  # .DS_Store -- into the adopter's project, where it lands in their first commit.
+  copied=0
+  skipped_count=0
+  skipped_list=""
+  entries=""
+  for ((i = 0; i < ${#s_rels[@]}; i++)); do
+    rel=${s_rels[$i]}
+    tracked="starter/$rel"
+    dest="$target/$rel"
     if [ -e "$dest" ] || [ -L "$dest" ]; then
       skipped_list="$skipped_list  $rel
 "
       skipped_count=$((skipped_count + 1))
+      # A skipped destination holds adopter content. It gets an UNMANAGED
+      # ownership tombstone, never a managed baseline: recording kit ownership
+      # for a file the kit did not write is a licence for a later upgrade to
+      # clobber it. The tuple is only the kit version offered here, so upgrade
+      # can tell a later upstream change from adopter bytes.
+      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_oids[$i]} $toolkit_commit $starter_tree	$rel
+"
       continue
     fi
-    echo "error: could not publish overlay file: $rel" >&2
-    exit 8
-  fi
-  created_rels+=("$rel")
-  created_modes+=("$mode")
-  created_oids+=("$landed_oid")
-  created_stages+=("$copy_tmp")
-  copy_tmp=""
-  copied=$((copied + 1))
-  # The hard link publishes the exact staged inode whose raw bytes were hashed.
-  entries="$entries$mode blob $landed_oid $toolkit_commit $starter_tree	$rel
+    assert_unsymlinked_parents "$rel"
+    # `blob` below is a literal, so regular-file-ness has to be a checked
+    # invariant rather than an assumption: cp -p follows a symlink, which would
+    # both copy content from wherever it points and record a mode the kit never
+    # intended.
+    assert_regular_source "$tracked"
+    mkdir -p "$(dirname "$dest")"
+    copy_tmp=$(mktemp "$dest.XXXXXX")
+    cp -p "$repo_root/$tracked" "$copy_tmp" # -p keeps the hook executable
+    landed_mode=$(mode_of "$copy_tmp")
+    landed_oid=$(hash_landed "$copy_tmp")
+    if ! link "$copy_tmp" "$dest"; then
+      rm -f -- "$copy_tmp"
+      copy_tmp=""
+      if [ -e "$dest" ] || [ -L "$dest" ]; then
+        skipped_list="$skipped_list  $rel
 "
-  installed="$installed$rel"$'\n'
-done < <(git -C "$repo_root" ls-files -z -- starter/)
+        skipped_count=$((skipped_count + 1))
+        entries="${entries}unmanaged ${s_modes[$i]} blob ${s_oids[$i]} $toolkit_commit $starter_tree	$rel
+"
+        continue
+      fi
+      echo "error: could not publish overlay file: $rel" >&2
+      exit 8
+    fi
+    created_rels+=("$rel")
+    created_modes+=("$landed_mode")
+    created_oids+=("$landed_oid")
+    created_stages+=("$copy_tmp")
+    copy_tmp=""
+    copied=$((copied + 1))
+    # The hard link publishes the exact staged inode whose raw bytes were
+    # hashed, so the managed baseline describes what actually landed.
+    entries="${entries}managed $landed_mode blob $landed_oid $toolkit_commit $starter_tree	$rel
+"
+  done
 
-echo "Copied $copied overlay file(s) into $target"
+  echo "Copied $copied overlay file(s) into $target"
 
-# Collisions were previously silent. The likeliest one is an existing
-# .github/copilot-instructions.md, which leaves a Copilot team with the /ai-*
-# prompt files and no instructions index behind them -- and no way to know.
-if [ "$skipped_count" -gt 0 ]; then
-  echo "Left $skipped_count existing file(s) untouched; the overlay version was NOT installed:"
-  printf '%s' "$skipped_list"
-  echo "Compare each against $repo_root/starter/ and merge by hand if you want the kit's version."
+  # Collisions were previously silent. The likeliest one is an existing
+  # .github/copilot-instructions.md, which leaves a Copilot team with the /ai-*
+  # prompt files and no instructions index behind them -- and no way to know.
+  if [ "$skipped_count" -gt 0 ]; then
+    echo "Left $skipped_count existing file(s) untouched; the overlay version was NOT installed:"
+    printf '%s' "$skipped_list"
+    echo "Compare each against $repo_root/starter/ and merge by hand if you want the kit's version."
+  fi
+
+  # mktemp, not "$manifest.tmp": a fixed temp path is an adopter path like any
+  # other, and redirecting into it would truncate their file or follow their
+  # symlink out of the repo -- the exact overwrite this installer refuses to do.
+  # Sort on the path field: sorting whole lines would order by ownership first.
+  # The single tab is the only field separator, so no tracked overlay path may
+  # contain a tab or a newline.
+  {
+    echo "$manifest_marker"
+    echo "# AUTO-GENERATED by tools/install-overlay.sh -- do not edit by hand."
+    echo "# Commit this file. It is the only baseline an upgrade can trust, and it"
+    echo "# cannot be reconstructed from the installed files alone."
+    echo "# <ownership> <mode> <type> <blob-oid> <toolkit-commit> <starter-tree-oid><TAB><path>"
+    echo "# managed = published by this tool; eligible for --upgrade while unchanged."
+    echo "# unmanaged = adopter-owned pathname; never overwritten. Its tuple is only"
+    echo "#             the kit version last offered at that path."
+    printf '%s' "$entries" | LC_ALL=C sort -t$'\t' -k2,2
+  } >"$manifest_tmp"
+  if ! link "$manifest_tmp" "$manifest"; then
+    echo "error: $manifest_rel appeared during install; refusing to overwrite it" >&2
+    exit 6
+  fi
+  manifest_published=yes
+  echo "Recorded the install baseline in $manifest_rel"
+
+  echo
+  # This step used to print unconditionally, telling teams already on husky or
+  # pre-commit to overwrite the hook path their whole toolchain depends on.
+  existing_hooks=$(git -C "$target" config --get core.hooksPath || true)
+  if [ -n "$existing_hooks" ] && [ "$existing_hooks" != ".githooks" ]; then
+    echo "warning: $target already sets core.hooksPath=$existing_hooks"
+    echo "         Pointing it at .githooks would disable that toolchain. Either call"
+    echo "         .githooks/pre-commit from your existing hook, or skip the commit guard."
+  else
+    echo "Next: cd $target && git config core.hooksPath .githooks"
+  fi
+  echo "Then: cd $target && cat gitignore-additions.txt >> .gitignore"
+  exit 0
 fi
 
-# Carry forward every entry this run did not rewrite. A re-run copies only the
-# paths whose destination is absent, so a manifest built from this run alone
-# would drop the baseline for everything installed earlier -- silently making
-# those paths ineligible for a later in-place upgrade.
-while IFS= read -r line; do
-  [ -n "$line" ] || continue
-  case "$installed" in *$'\n'"${line#*$'\t'}"$'\n'*) continue ;; esac
-  entries="$entries$line
-"
-done <<< "$old_entries"
+# =============================================================================
+# UPGRADE MODE
+# =============================================================================
 
-# mktemp, not "$manifest.tmp": a fixed temp path is an adopter path like any
-# other, and redirecting into it would truncate their file or follow their
-# symlink out of the repo -- the exact overwrite this installer refuses to do.
-# Sort on the path field: sorting whole lines would order by mode first. The
-# single tab is the only field separator, so no tracked overlay path may contain
-# a tab or a newline.
+# --- Cleanliness preflight -----------------------------------------------------
+# Refusing dirty managed paths is what keeps an upgrade reviewable: afterwards,
+# git status shows exactly what the kit changed and nothing else. The check is
+# scoped to managed paths and the manifest -- unrelated work in progress and
+# dirty unmanaged (adopter-owned) paths do not block.
+dirty_list=""
+git_target ls-files --error-unmatch -- ":(literal)$manifest_rel" >/dev/null 2>&1 ||
+  dirty_list="$dirty_list  $manifest_rel (not tracked; commit the install first)
+"
+for ((i = 0; i < ${#m_path[@]}; i++)); do
+  [ "${m_own[$i]}" = managed ] || continue
+  rel=${m_path[$i]}
+  dest="$target/$rel"
+  if [ -e "$dest" ] || [ -L "$dest" ]; then
+    git_target ls-files --error-unmatch -- ":(literal)$rel" >/dev/null 2>&1 ||
+      dirty_list="$dirty_list  $rel (present but not tracked)
+"
+  fi
+done
+status_args=(":(literal)$manifest_rel")
+for ((i = 0; i < ${#m_path[@]}; i++)); do
+  [ "${m_own[$i]}" = managed ] || continue
+  status_args+=(":(literal)${m_path[$i]}")
+done
+target_status_complete=no
+while IFS= read -r -d '' rec; do
+  if [ -z "$rec" ]; then
+    target_status_complete=yes
+    continue
+  fi
+  case $rec in
+    [MADRCUT?\ ][MADRCUT?\ ]\ *) rec=${rec#???} ;;
+  esac
+  dirty_list="$dirty_list  $rec (uncommitted changes)
+"
+done < <(git_target status --porcelain -z --untracked-files=all -- "${status_args[@]}" && printf '\0')
+if [ "$target_status_complete" != yes ]; then
+  echo "error: could not inspect managed paths; refusing to plan without their Git status" >&2
+  exit 6
+fi
+if [ -n "$dirty_list" ]; then
+  echo "error: managed paths have uncommitted changes in $target:" >&2
+  printf '%s' "$dirty_list" >&2
+  echo "       Commit or restore them so the upgrade's own changes stay reviewable, then re-run." >&2
+  exit 6
+fi
+
+# --- Classification -------------------------------------------------------------
+# Union of manifest paths and kit source paths, path-sorted so both the plan
+# output and the rewritten manifest are deterministic.
+union=""
+if [ "${#m_path[@]}" -gt 0 ]; then
+  union=$(printf '%s\n' "${m_path[@]}")
+fi
+if [ "${#s_rels[@]}" -gt 0 ]; then
+  union="$union
+$(printf '%s\n' "${s_rels[@]}")"
+fi
+union=$(printf '%s\n' "$union" | sed '/^$/d' | LC_ALL=C sort -u)
+
+plan_path=()
+plan_status=()
+plan_action=()   # none | replace | delete | add
+plan_sidecar=()  # '' | offer | occupied
+plan_new_oid=()
+plan_new_mode=()
+plan_cur_oid=()
+plan_cur_mode=()
+plan_entry=()
+plan_prior_entry=()
+plan_note=()
+human_action=no
+
+current_state() { # sets cur_type cur_oid cur_mode for target-relative $1
+  local dest="$target/$1"
+  cur_oid=""
+  cur_mode=""
+  if [ -L "$dest" ]; then
+    cur_type=other
+  elif [ ! -e "$dest" ]; then
+    cur_type=absent
+  elif [ -f "$dest" ]; then
+    cur_type='file'
+    cur_mode=$(mode_of "$dest")
+    cur_oid=$(hash_landed "$dest")
+  else
+    cur_type=other
+  fi
+}
+
+# Ancestors of every planned output must be real directories or absent. A
+# symlinked ancestor exits 5 (the write would land outside the repo); an
+# existing non-directory ancestor makes the leaf a structural collision.
+ancestors_are_dirs() { # on failure, sets blocking_rel to that ancestor
+  local rel=$1 probe
+  assert_unsymlinked_parents "$rel"
+  probe=$(dirname "$target/$rel")
+  while [ "$probe" != "$target" ]; do
+    if [ -e "$probe" ] && [ ! -d "$probe" ]; then
+      blocking_rel=${probe#"$target"/}
+      return 1
+    fi
+    probe=$(dirname "$probe")
+  done
+  return 0
+}
+
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  find_manifest_index "$p"
+  find_source_index "$p"
+  mi=$fm_index
+  si=$fs_index
+  new_present=no
+  new_oid=""
+  new_mode=""
+  if [ "$si" -ge 0 ]; then
+    new_present=yes
+    new_oid=${s_oids[$si]}
+    new_mode=${s_modes[$si]}
+  fi
+  own=none
+  b_mode=""
+  b_oid=""
+  b_commit=""
+  b_tree=""
+  if [ "$mi" -ge 0 ]; then
+    own=${m_own[$mi]}
+    b_mode=${m_mode[$mi]}
+    b_oid=${m_oid[$mi]}
+    b_commit=${m_commit[$mi]}
+    b_tree=${m_tree[$mi]}
+  fi
+  current_state "$p"
+
+  cur_matches_baseline=no
+  if [ "$cur_type" = file ] && [ "$cur_oid" = "$b_oid" ] && [ "$cur_mode" = "$b_mode" ]; then
+    cur_matches_baseline=yes
+  fi
+  cur_matches_new=no
+  if [ "$cur_type" = file ] && [ "$new_present" = yes ] &&
+    [ "$cur_oid" = "$new_oid" ] && [ "$cur_mode" = "$new_mode" ]; then
+    cur_matches_new=yes
+  fi
+  new_matches_baseline=no
+  if [ "$new_present" = yes ] && [ "$new_oid" = "$b_oid" ] && [ "$new_mode" = "$b_mode" ]; then
+    new_matches_baseline=yes
+  fi
+
+  status=""
+  action=none
+  sidecar=""
+  entry=""
+  note=""
+  prior_entry=""
+  if [ "$mi" -ge 0 ]; then
+    prior_entry="$own $b_mode blob $b_oid $b_commit $b_tree"$'\t'"$p"
+  fi
+  new_managed_entry="managed $new_mode blob $new_oid $toolkit_commit $starter_tree"$'\t'"$p"
+  new_unmanaged_entry="unmanaged $new_mode blob $new_oid $toolkit_commit $starter_tree"$'\t'"$p"
+
+  case $own in
+    managed)
+      if [ "$cur_type" = absent ]; then
+        # Deletion stays deleted: restoring a path the adopter removed is the
+        # same class of loss as clobbering an edit. While the kit still ships
+        # the path the managed baseline is kept (a manual restore re-enters
+        # management); once the kit drops it, an unmanaged tombstone keeps the
+        # pathname decision durable.
+        status=DELETED
+        if [ "$new_present" = yes ]; then
+          entry="$prior_entry"
+        else
+          entry="unmanaged $b_mode blob $b_oid $b_commit $b_tree"$'\t'"$p"
+        fi
+      elif [ "$cur_matches_baseline" = yes ]; then
+        if [ "$new_present" = no ]; then
+          status=REMOVED
+          action=delete
+        elif [ "$new_matches_baseline" = yes ]; then
+          status="" # untouched and unchanged: silent
+          entry="$prior_entry"
+        else
+          status=UPDATED
+          action=replace
+          entry="$new_managed_entry"
+        fi
+      else
+        # Present but not the baseline: adopter-modified (an edited file, a
+        # directory, a symlink -- any non-matching leaf).
+        if [ "$new_present" = no ]; then
+          status=ORPHANED
+          entry="unmanaged $b_mode blob $b_oid $b_commit $b_tree"$'\t'"$p"
+        elif [ "$cur_matches_new" = yes ]; then
+          # The adopter already holds exactly the new kit tuple (a merged
+          # sidecar, say). Advancing the baseline is safe: the pathname was
+          # already managed and current equals new bit for bit.
+          status=ALIGNED
+          entry="$new_managed_entry"
+        elif [ "$new_matches_baseline" = yes ]; then
+          status=LOCAL # their edit stands; the kit offers nothing newer
+          entry="$prior_entry"
+        else
+          status=CONFLICT
+          sidecar=offer
+          entry="$prior_entry"
+        fi
+      fi
+      ;;
+    unmanaged)
+      # An unmanaged entry can never authorize a write, chmod, or delete. Its
+      # tuple is only the kit version last offered at this pathname.
+      if [ "$new_present" = no ] ||
+        { [ "$new_oid" = "$b_oid" ] && [ "$new_mode" = "$b_mode" ]; }; then
+        entry="$prior_entry" # nothing newer to offer: silent
+      elif [ "$cur_type" = absent ]; then
+        status=DELETED
+        entry="$new_unmanaged_entry"
+      elif [ "$cur_matches_new" = yes ]; then
+        status=LOCAL
+        entry="$new_unmanaged_entry"
+      else
+        # Record the offer just made (as the none branch does): keeping the
+        # older tuple would re-offer the same sidecar on every later run.
+        status=COLLISION
+        sidecar=offer
+        entry="$new_unmanaged_entry"
+      fi
+      ;;
+    none)
+      # Never observed before, and in the union, so the kit ships it now.
+      if [ "$cur_type" = absent ]; then
+        if ancestors_are_dirs "$p"; then
+          status=ADDED
+          action=add
+          entry="$new_managed_entry"
+        else
+          status=COLLISION
+          note="a parent of $p is not a directory"
+          entry="$new_unmanaged_entry"
+          # A blocker this run REMOVES (a kit file-to-directory restructure) is
+          # no adopter claim on $p, and a tombstone would block it for good:
+          # record nothing so the next run installs it. Plan order is
+          # path-sorted, so the blocker, a prefix of $p, is already classified.
+          for ((j = 0; j < ${#plan_path[@]}; j++)); do
+            if [ "${plan_path[$j]}" = "$blocking_rel" ] && [ "${plan_action[$j]}" = delete ]; then
+              note="its parent $blocking_rel is removed in this run; rerun --upgrade to install it"
+              entry=""
+            fi
+          done
+        fi
+      else
+        status=COLLISION
+        entry="$new_unmanaged_entry"
+        if [ "$cur_matches_new" = no ]; then
+          sidecar=offer
+        fi
+      fi
+      ;;
+  esac
+
+  # Templates are files the adopter is EXPECTED to diverge from. Same action,
+  # honest status: reporting them as conflicts on every run is the noise that
+  # gets real conflicts skimmed past.
+  if is_template "$p"; then
+    case $status in
+      CONFLICT | COLLISION) status=TEMPLATE ;;
+    esac
+    if [ "$p" = ".github/copilot-instructions.md" ] && [ "$cur_type" = file ] &&
+      grep -Fq "$generated_copilot_marker" "$target/$p" 2>/dev/null; then
+      # Generated output: the correct refresh is rerunning the generator, and a
+      # sidecar would only invite merging into a file the generator overwrites.
+      sidecar=""
+      note="generated file; rerun tools/generate-context.sh instead of merging"
+    fi
+  fi
+
+  # Sidecar viability is checked at plan time so dry-run reports it; the apply
+  # re-validates with a no-clobber link. A sidecar name that aliases a kit or
+  # manifest path is occupied by definition.
+  if [ "$sidecar" = offer ]; then
+    side_rel="$p.kit-new"
+    find_manifest_index "$side_rel"
+    find_source_index "$side_rel"
+    if [ "$fm_index" -ge 0 ] || [ "$fs_index" -ge 0 ]; then
+      sidecar=occupied
+    else
+      case $side_rel in
+        "$manifest_rel" | "$manifest_rel".*) sidecar=occupied ;;
+      esac
+      if [ "$sidecar" = offer ]; then
+        if ! ancestors_are_dirs "$side_rel" ||
+          [ -e "$target/$side_rel" ] || [ -L "$target/$side_rel" ]; then
+          sidecar=occupied
+        fi
+      fi
+    fi
+  fi
+
+  case $status in
+    CONFLICT | TEMPLATE | COLLISION | ORPHANED) human_action=yes ;;
+  esac
+  if [ "$sidecar" = occupied ]; then
+    human_action=yes
+    if [ "$own" = unmanaged ]; then
+      entry="$prior_entry"
+    fi
+  fi
+
+  plan_path+=("$p")
+  plan_status+=("$status")
+  plan_action+=("$action")
+  plan_sidecar+=("$sidecar")
+  plan_new_oid+=("$new_oid")
+  plan_new_mode+=("$new_mode")
+  plan_cur_oid+=("$cur_oid")
+  plan_cur_mode+=("$cur_mode")
+  plan_entry+=("$entry")
+  plan_prior_entry+=("$prior_entry")
+  plan_note+=("$note")
+done <<<"$union"
+
+# --- Plan output ---------------------------------------------------------------
+if [ "$source_dirty" = yes ]; then
+  echo "note: source starter/ has uncommitted changes; upgrading to its working-tree bytes"
+fi
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  [ -n "${plan_status[$i]}" ] || continue
+  printf '%s\t%s\n' "${plan_status[$i]}" "${plan_path[$i]}"
+done
+# Notes are plan-time facts, so a dry run must show them too.
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  [ -n "${plan_note[$i]}" ] || continue
+  echo "note: ${plan_path[$i]}: ${plan_note[$i]}"
+done
+
+# Exit 9 is a success that still needs a person; say so, because a wrapper
+# running under set -e or check=True sees only a nonzero status.
+if [ "$dry_run" = yes ]; then
+  echo "Dry run: no changes made."
+  if [ "$human_action" = yes ]; then
+    echo "exit 9: applying this plan would leave the paths above needing your decision" >&2
+    exit 9
+  fi
+  exit 0
+fi
+
+# --- Apply: stage --------------------------------------------------------------
+# Stage every replacement and sidecar beside its destination, then verify the
+# staged inode still equals the planned tuple: a source that changed after
+# planning must abort rather than publish unplanned bytes.
+plan_stage=()
+plan_side_stage=()
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  plan_stage+=("")
+  plan_side_stage+=("")
+done
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  rel=${plan_path[$i]}
+  dest="$target/$rel"
+  src="$repo_root/starter/$rel"
+  case ${plan_action[$i]} in
+    replace | add)
+      assert_unsymlinked_parents "$rel"
+      assert_regular_source "starter/$rel"
+      if [ "${plan_action[$i]}" = add ]; then
+        mkdir -p "$(dirname "$dest")"
+      fi
+      copy_tmp=$(mktemp "$dest.XXXXXX")
+      cp -p "$src" "$copy_tmp"
+      if [ "$(mode_of "$copy_tmp")" != "${plan_new_mode[$i]}" ] ||
+        [ "$(hash_landed "$copy_tmp")" != "${plan_new_oid[$i]}" ]; then
+        echo "error: source changed during upgrade: starter/$rel" >&2
+        exit 8
+      fi
+      plan_stage[i]=$copy_tmp
+      copy_tmp=""
+      ;;
+  esac
+  if [ "${plan_sidecar[$i]}" = offer ]; then
+    side="$target/$rel.kit-new"
+    assert_regular_source "starter/$rel"
+    copy_tmp=$(mktemp "$side.XXXXXX")
+    cp -p "$src" "$copy_tmp"
+    if [ "$(mode_of "$copy_tmp")" != "${plan_new_mode[$i]}" ] ||
+      [ "$(hash_landed "$copy_tmp")" != "${plan_new_oid[$i]}" ]; then
+      echo "error: source changed during upgrade: starter/$rel" >&2
+      exit 8
+    fi
+    plan_side_stage[i]=$copy_tmp
+    copy_tmp=""
+  fi
+done
+
+# --- Apply: claim and publish ----------------------------------------------------
+# For each destructive action, atomically move the current file to a claim and
+# re-check the claimed identity against the planned tuple. Only a claim that
+# still IS what the plan authorized may be replaced or deleted; anything else
+# is restored (no-clobber) or preserved at a reported recovery path. Never
+# truncate, chmod, copy through, rm, or mv -f a destination in place.
+updated=0
+removed=0
+added=0
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  rel=${plan_path[$i]}
+  dest="$target/$rel"
+  case ${plan_action[$i]} in
+    replace | delete)
+      claim=$(mktemp "$dest.claim.XXXXXX")
+      if ! mv "$dest" "$claim" 2>/dev/null; then
+        rm -f -- "$claim"
+        echo "error: $rel vanished during upgrade; aborting" >&2
+        exit 8
+      fi
+      # Register the claim before verifying it: an interrupt during the check
+      # (a git subprocess) must still let the EXIT trap put the file back.
+      # ponytail: an interrupt inside mv itself can still strand a claim; the
+      # path was clean and committed (preflight), so git restore recovers it.
+      claim_rels+=("$rel")
+      claim_paths+=("$claim")
+      claim_oids+=("${plan_cur_oid[$i]}")
+      claim_modes+=("${plan_cur_mode[$i]}")
+      if [ -L "$claim" ] || [ ! -f "$claim" ] ||
+        [ "$(mode_of "$claim")" != "${plan_cur_mode[$i]}" ] ||
+        [ "$(hash_landed "$claim")" != "${plan_cur_oid[$i]}" ]; then
+        # The EXIT trap restores it no-clobber, or reports where it is kept.
+        echo "error: $rel changed during upgrade; aborting" >&2
+        exit 8
+      fi
+      if [ "${plan_action[$i]}" = replace ]; then
+        if ! link "${plan_stage[$i]}" "$dest"; then
+          echo "error: $rel reappeared during upgrade; aborting" >&2
+          exit 8
+        fi
+        created_rels+=("$rel")
+        created_modes+=("${plan_new_mode[$i]}")
+        created_oids+=("${plan_new_oid[$i]}")
+        created_stages+=("${plan_stage[$i]}")
+        updated=$((updated + 1))
+      else
+        removed=$((removed + 1))
+      fi
+      ;;
+    add)
+      if ! link "${plan_stage[$i]}" "$dest"; then
+        echo "error: $rel appeared during upgrade; aborting" >&2
+        exit 8
+      fi
+      created_rels+=("$rel")
+      created_modes+=("${plan_new_mode[$i]}")
+      created_oids+=("${plan_new_oid[$i]}")
+      created_stages+=("${plan_stage[$i]}")
+      added=$((added + 1))
+      ;;
+  esac
+done
+
+# --- Apply: sidecars -------------------------------------------------------------
+# A sidecar is a courtesy copy of the kit's version. It must never displace a
+# second adopter path to explain the first, so publication is a no-clobber
+# link and any failure downgrades to "occupied", never to an overwrite.
+sidecars_written=""
+sidecars_occupied=""
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  rel=${plan_path[$i]}
+  case ${plan_sidecar[$i]} in
+    offer)
+      side="$target/$rel.kit-new"
+      if [ -e "$side" ] || [ -L "$side" ] || ! link "${plan_side_stage[$i]}" "$side"; then
+        sidecars_occupied="$sidecars_occupied  $rel.kit-new
+"
+        human_action=yes
+        case ${plan_prior_entry[$i]} in
+          unmanaged\ *) plan_entry[i]=${plan_prior_entry[$i]} ;;
+        esac
+      else
+        created_rels+=("$rel.kit-new")
+        created_modes+=("${plan_new_mode[$i]}")
+        created_oids+=("${plan_new_oid[$i]}")
+        created_stages+=("${plan_side_stage[$i]}")
+        sidecars_written="$sidecars_written  $rel.kit-new
+"
+      fi
+      ;;
+    occupied)
+      sidecars_occupied="$sidecars_occupied  $rel.kit-new
+"
+      ;;
+  esac
+done
+
+# --- Apply: manifest last ---------------------------------------------------------
+entries=""
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  [ -n "${plan_entry[$i]}" ] || continue
+  entries="$entries${plan_entry[$i]}
+"
+done
+manifest_tmp=$(mktemp "$manifest.XXXXXX")
+chmod 644 "$manifest_tmp"
 {
   echo "$manifest_marker"
   echo "# AUTO-GENERATED by tools/install-overlay.sh -- do not edit by hand."
   echo "# Commit this file. It is the only baseline an upgrade can trust, and it"
   echo "# cannot be reconstructed from the installed files alone."
-  echo "# <mode> <type> <blob-oid> <toolkit-commit> <starter-tree-oid><TAB><path>"
+  echo "# <ownership> <mode> <type> <blob-oid> <toolkit-commit> <starter-tree-oid><TAB><path>"
+  echo "# managed = published by this tool; eligible for --upgrade while unchanged."
+  echo "# unmanaged = adopter-owned pathname; never overwritten. Its tuple is only"
+  echo "#             the kit version last offered at that path."
   printf '%s' "$entries" | LC_ALL=C sort -t$'\t' -k2,2
-} > "$manifest_tmp"
-if [ -z "$manifest_original_oid" ]; then
-  if ! ln "$manifest_tmp" "$manifest"; then
-    echo "error: $manifest_rel appeared during install; refusing to overwrite it" >&2
-    exit 6
-  fi
-else
-  manifest_claim=$(mktemp "$manifest.previous.XXXXXX")
-  if ! mv "$manifest" "$manifest_claim"; then
-    echo "error: $manifest_rel changed during install; refusing to overwrite it" >&2
-    exit 6
-  fi
-  manifest_claimed=yes
-  current_manifest_oid=""
-  if [ -f "$manifest_claim" ] && [ ! -L "$manifest_claim" ]; then
-    current_manifest_oid=$(git -C "$repo_root" hash-object --no-filters -- "$manifest_claim")
-  fi
-  if [ "$current_manifest_oid" != "$manifest_original_oid" ]; then
-    echo "error: $manifest_rel changed during install; refusing to overwrite it" >&2
-    exit 6
-  fi
-  if ! ln "$manifest_tmp" "$manifest"; then
-    echo "error: $manifest_rel appeared during install; refusing to overwrite it" >&2
-    exit 6
-  fi
+} >"$manifest_tmp"
+manifest_claim=$(mktemp "$manifest.previous.XXXXXX")
+if ! mv "$manifest" "$manifest_claim"; then
+  echo "error: $manifest_rel changed during upgrade; refusing to overwrite it" >&2
+  exit 6
+fi
+manifest_claimed=yes
+current_manifest_oid=""
+if [ -f "$manifest_claim" ] && [ ! -L "$manifest_claim" ]; then
+  current_manifest_oid=$(hash_landed "$manifest_claim")
+fi
+if [ "$current_manifest_oid" != "$manifest_original_oid" ]; then
+  echo "error: $manifest_rel changed during upgrade; refusing to overwrite it" >&2
+  exit 6
+fi
+if ! link "$manifest_tmp" "$manifest"; then
+  echo "error: $manifest_rel appeared during upgrade; refusing to overwrite it" >&2
+  exit 6
 fi
 manifest_published=yes
-echo "Recorded the install baseline in $manifest_rel"
 
-echo
-# This step used to print unconditionally, telling teams already on husky or
-# pre-commit to overwrite the hook path their whole toolchain depends on.
-existing_hooks=$(git -C "$target" config --get core.hooksPath || true)
-if [ -n "$existing_hooks" ] && [ "$existing_hooks" != ".githooks" ]; then
-  echo "warning: $target already sets core.hooksPath=$existing_hooks"
-  echo "         Pointing it at .githooks would disable that toolchain. Either call"
-  echo "         .githooks/pre-commit from your existing hook, or skip the commit guard."
-else
-  echo "Next: cd $target && git config core.hooksPath .githooks"
+# --- Post-publish: release claims and stages ---------------------------------------
+# Claims are removed only after manifest publication and a final identity
+# check: a claim that changed through an already-open descriptor is adopter
+# data now, so it is preserved and reported, never unlinked.
+recovery_list=""
+for ((i = 0; i < ${#claim_rels[@]}; i++)); do
+  claim=${claim_paths[$i]}
+  if [ -f "$claim" ] && [ ! -L "$claim" ] &&
+    [ "$(mode_of "$claim")" = "${claim_modes[$i]}" ] &&
+    [ "$(hash_landed "$claim")" = "${claim_oids[$i]}" ]; then
+    rm -f -- "$claim"
+  else
+    echo "warning: pre-upgrade ${claim_rels[$i]} changed after it was claimed; preserved at $claim" >&2
+    recovery_list="$recovery_list  $claim
+"
+    human_action=yes
+  fi
+done
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  [ -z "${plan_stage[$i]}" ] || rm -f -- "${plan_stage[$i]}"
+  [ -z "${plan_side_stage[$i]}" ] || rm -f -- "${plan_side_stage[$i]}"
+done
+
+# --- Summary ------------------------------------------------------------------------
+echo "Upgrade complete: $updated updated, $added added, $removed removed."
+echo "Rewrote the baseline in $manifest_rel; commit it with the changes above."
+added_list=""
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  if [ "${plan_status[$i]}" = ADDED ] && [ "${plan_action[$i]}" = add ]; then
+    added_list="$added_list  ${plan_path[$i]}
+"
+  fi
+done
+if [ -n "$added_list" ]; then
+  echo "Added files (untracked until you add them):"
+  printf '%s' "$added_list"
 fi
-echo "Then: cd $target && cat gitignore-additions.txt >> .gitignore"
+if [ -n "$sidecars_written" ]; then
+  echo "Sidecars written (the kit's version, for you to merge and delete):"
+  printf '%s' "$sidecars_written"
+fi
+if [ -n "$sidecars_occupied" ]; then
+  echo "Sidecars NOT written (path occupied); compare against $repo_root/starter/ by hand:"
+  printf '%s' "$sidecars_occupied"
+fi
+if [ -n "$recovery_list" ]; then
+  echo "Recovery paths preserved (inspect and remove by hand):"
+  printf '%s' "$recovery_list"
+fi
+# Only docs/ai/PROJECT-CONTEXT.md is inlined into generated adapters, so only
+# a change to it stales them.
+for ((i = 0; i < ${#plan_path[@]}; i++)); do
+  if [ "${plan_path[$i]}" = "docs/ai/PROJECT-CONTEXT.md" ]; then
+    if [ "${plan_status[$i]}" = UPDATED ]; then
+      echo "note: docs/ai/PROJECT-CONTEXT.md changed; rerun tools/generate-context.sh now if you use generated adapters"
+    elif [ "${plan_sidecar[$i]}" = offer ] && [ -n "$sidecars_written" ]; then
+      case "$sidecars_written" in
+        *"docs/ai/PROJECT-CONTEXT.md.kit-new"*)
+          echo "note: rerun tools/generate-context.sh after you merge docs/ai/PROJECT-CONTEXT.md.kit-new"
+          ;;
+      esac
+    fi
+  fi
+done
+
+if [ "$human_action" = yes ]; then
+  echo "exit 9: upgrade applied; the paths reported above still need your decision" >&2
+  exit 9
+fi
+exit 0

@@ -23,16 +23,25 @@ def _git(*args, cwd=REPO_ROOT):
     ).stdout.strip()
 
 
+GIT_ENV = {
+    **os.environ,
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@e",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@e",
+}
+
+
 def _read_manifest(target):
-    """Parse the install manifest into {path: (mode, type, oid, commit, tree)}."""
+    """Parse the manifest into {path: (ownership, mode, type, oid, commit, tree)}."""
     entries = {}
     for line in (target / MANIFEST_REL).read_text().splitlines():
         if not line or line.startswith("#"):
             continue
         meta, tab, path = line.partition("\t")
         assert tab, f"entry must separate the path with a tab: {line!r}"
-        mode, kind, oid, commit, tree = meta.split(" ")
-        entries[path] = (mode, kind, oid, commit, tree)
+        own, mode, kind, oid, commit, tree = meta.split(" ")
+        entries[path] = (own, mode, kind, oid, commit, tree)
     return entries
 
 
@@ -40,6 +49,73 @@ def _install(target):
     return subprocess.run(
         ["bash", str(SCRIPT), str(target)], capture_output=True, text=True, check=True
     )
+
+
+def _commit_all(repo, msg="wip"):
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-qm", msg], cwd=repo, check=True, env=GIT_ENV)
+
+
+def _write_kit_files(kit, files):
+    """files maps a starter-relative path to content, or to (content, executable)."""
+    for rel, spec in files.items():
+        content, is_exec = spec if isinstance(spec, tuple) else (spec, False)
+        path = kit / "starter" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+        path.chmod(0o755 if is_exec else 0o644)
+
+
+def _make_kit(path, files):
+    """A synthetic toolkit checkout the upgrade tests can evolve between runs."""
+    _init_repo(path)
+    (path / "tools").mkdir()
+    shutil.copy2(SCRIPT, path / "tools" / SCRIPT.name)
+    _write_kit_files(path, {"SETUP.md": "setup\n", **files})
+    _commit_all(path, "kit v1")
+    return path
+
+
+def _evolve_kit(kit, files=None, remove=()):
+    if files:
+        _write_kit_files(kit, files)
+    for rel in remove:
+        subprocess.run(["git", "rm", "-q", f"starter/{rel}"], cwd=kit, check=True)
+    _commit_all(kit, "kit v2")
+
+
+def _kit_script(kit):
+    return kit / "tools" / SCRIPT.name
+
+
+def _installed_target(tmp_path, kit, pre=None):
+    """Install the kit into a fresh repo and commit, so upgrade preflight passes."""
+    target = _init_repo(tmp_path / "proj")
+    for rel, content in (pre or {}).items():
+        path = target / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    subprocess.run(
+        ["bash", str(_kit_script(kit)), str(target)],
+        capture_output=True, text=True, check=True,
+    )
+    _commit_all(target, "install")
+    return target
+
+
+def _upgrade(target, kit=None, dry_run=False, env=None):
+    script = _kit_script(kit) if kit else SCRIPT
+    cmd = ["bash", str(script), "--upgrade"]
+    if dry_run:
+        cmd.append("--dry-run")
+    cmd.append(str(target))
+    return subprocess.run(cmd, capture_output=True, text=True, env=env)
+
+
+def _plan(res):
+    """The STATUS<TAB>path plan lines as {path: status}."""
+    lines = [line for line in res.stdout.splitlines() if "\t" in line]
+    return {line.split("\t", 1)[1]: line.split("\t", 1)[0] for line in lines}
 
 
 def _tracked_starter_paths():
@@ -206,6 +282,9 @@ def test_records_a_manifest_covering_every_installed_path(tmp_path):
     entries = _read_manifest(target)
     assert set(entries) == _tracked_starter_paths()
     assert list(entries) == sorted(entries), "entries must be path-sorted for reviewable diffs"
+    assert all(entry[0] == "managed" for entry in entries.values()), (
+        "a clean install publishes every path, so every entry is a managed baseline"
+    )
 
 
 def test_manifest_records_the_source_commit_and_starter_tree(tmp_path):
@@ -214,7 +293,7 @@ def test_manifest_records_the_source_commit_and_starter_tree(tmp_path):
 
     commit = _git("rev-parse", "HEAD")
     tree = _git("rev-parse", "HEAD:starter")
-    for _mode, _kind, _oid, entry_commit, entry_tree in _read_manifest(target).values():
+    for _own, _mode, _kind, _oid, entry_commit, entry_tree in _read_manifest(target).values():
         assert entry_commit == commit
         assert entry_tree == tree
 
@@ -227,12 +306,12 @@ def test_manifest_records_the_bytes_and_mode_that_landed(tmp_path):
     entries = _read_manifest(target)
 
     for rel in ("docs/ai/PROJECT-CONTEXT.md", ".githooks/pre-commit"):
-        _mode, kind, oid, _commit, _tree = entries[rel]
+        _own, _mode, kind, oid, _commit, _tree = entries[rel]
         assert kind == "blob"
         assert oid == _git("hash-object", "--no-filters", str(target / rel), cwd=target)
 
-    assert entries[".githooks/pre-commit"][0] == "100755", "the hook is executable"
-    assert entries["docs/ai/PROJECT-CONTEXT.md"][0] == "100644"
+    assert entries[".githooks/pre-commit"][1] == "100755", "the hook is executable"
+    assert entries["docs/ai/PROJECT-CONTEXT.md"][1] == "100644"
 
 
 def test_manifest_hashes_landed_bytes_without_git_filters(tmp_path):
@@ -265,36 +344,45 @@ def test_manifest_hashes_landed_bytes_without_git_filters(tmp_path):
     raw_oid = _git("hash-object", "--no-filters", str(landed), cwd=source)
     filtered_oid = _git("hash-object", str(landed), cwd=source)
     assert raw_oid != filtered_oid, "precondition: the clean filter must change the hash"
-    assert _read_manifest(target)["filtered.txt"][2] == raw_oid
+    assert _read_manifest(target)["filtered.txt"][3] == raw_oid
 
 
-def test_manifest_omits_paths_the_installer_left_alone(tmp_path):
-    # A skipped path holds adopter content. Recording a kit baseline for it would
-    # tell a later upgrade the adopter's own file was untouched kit content.
+def test_install_collision_gets_an_unmanaged_tombstone_not_a_baseline(tmp_path):
+    # A skipped path holds adopter content. Recording a managed baseline for it
+    # would tell a later upgrade the adopter's own file was untouched kit
+    # content -- a licence to clobber it. The unmanaged entry records only
+    # which kit version was offered there, so upgrade can detect a newer offer.
     target = _init_repo(tmp_path / "proj")
     (target / ".github").mkdir()
-    (target / ".github" / "copilot-instructions.md").write_text("MINE\n")
+    mine = target / ".github" / "copilot-instructions.md"
+    mine.write_text("MINE\n")
 
     _install(target)
 
-    assert ".github/copilot-instructions.md" not in _read_manifest(target)
+    entry = _read_manifest(target)[".github/copilot-instructions.md"]
+    assert entry[0] == "unmanaged"
+    kit_copy = REPO_ROOT / "starter" / ".github" / "copilot-instructions.md"
+    assert entry[3] == _git("hash-object", "--no-filters", str(kit_copy)), (
+        "the tuple is the kit version offered, never the adopter's bytes"
+    )
+    assert entry[3] != _git("hash-object", "--no-filters", str(mine))
 
 
-def test_reinstall_keeps_the_baseline_for_previously_installed_paths(tmp_path):
-    # A re-run copies only absent paths. Writing a manifest from that run alone
-    # would drop the baseline for everything installed the first time.
+def test_plain_install_refuses_when_a_manifest_exists(tmp_path):
+    # Upgrade subsumes every re-run use case, and a plain re-run would resurrect
+    # paths the adopter deliberately deleted (it copies whatever is absent).
     target = _init_repo(tmp_path / "proj")
     _install(target)
-    first = _read_manifest(target)
-    restored = "docs/ai/safety-rules.md"
-    (target / restored).unlink()
+    deleted = target / "docs" / "ai" / "safety-rules.md"
+    deleted.unlink()
 
-    res = _install(target)
+    res = subprocess.run(
+        ["bash", str(SCRIPT), str(target)], capture_output=True, text=True
+    )
 
-    assert "Copied 1 overlay file(s)" in res.stdout
-    second = _read_manifest(target)
-    assert set(second) == set(first)
-    assert second[restored] == first[restored]
+    assert res.returncode == 6
+    assert "--upgrade" in res.stderr
+    assert not deleted.exists(), "the refusal must not restore the deletion"
 
 
 def test_refuses_to_overwrite_a_foreign_file_at_the_manifest_path(tmp_path):
@@ -393,7 +481,9 @@ def test_does_not_overwrite_a_destination_created_during_copy(tmp_path):
 
     assert res.returncode == 0, res.stderr
     assert mine.read_text() == "MINE\n"
-    assert "SETUP.md" not in _read_manifest(target)
+    assert _read_manifest(target)["SETUP.md"][0] == "unmanaged", (
+        "a destination that appeared mid-copy is adopter content: ownership only"
+    )
 
 
 def test_failed_copy_leaves_no_partial_destination(tmp_path):
@@ -428,11 +518,10 @@ def test_failed_copy_leaves_no_partial_destination(tmp_path):
     assert all(not (target / rel).exists() for rel in _tracked_starter_paths())
 
 
-def test_does_not_overwrite_a_manifest_changed_during_reinstall(tmp_path):
-    target = _init_repo(tmp_path / "proj")
-    _install(target)
-    restored = target / ".githooks" / "pre-commit"
-    restored.rename(target / "pre-commit.bak")
+def test_upgrade_aborts_and_rolls_back_when_the_manifest_changes_mid_run(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
     real_mv = shutil.which("mv")
     assert real_mv
     wrapper_dir = tmp_path / "bin"
@@ -453,16 +542,13 @@ def test_does_not_overwrite_a_manifest_changed_during_reinstall(tmp_path):
         "RACE_MANIFEST": str(manifest),
     }
 
-    res = subprocess.run(
-        ["bash", str(SCRIPT), str(target)],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
+    res = _upgrade(target, kit, env=env)
 
     assert res.returncode != 0, (res.stdout, res.stderr)
-    assert manifest.read_text() == "MINE\n"
-    assert not restored.exists(), "failed transaction must roll back its restored file"
+    assert manifest.read_text() == "MINE\n", "the raced manifest is what survives"
+    assert (target / "docs" / "pack.md").read_text() == "v1\n", (
+        "a failed manifest publication must roll the published update back"
+    )
 
 
 def test_failed_manifest_publication_rolls_back_copied_files(tmp_path):
@@ -608,53 +694,57 @@ def test_does_not_follow_a_symlink_at_the_temp_manifest_path(tmp_path):
     assert canary.read_text() == "UNTOUCHED\n"
 
 
-def test_refuses_to_rewrite_a_manifest_with_a_malformed_entry(tmp_path):
-    # Fails closed, and before copying: an upgrade that misreads a corrupted
-    # entry as unchanged overwrites adopter work.
+def test_upgrade_refuses_a_manifest_with_a_malformed_entry(tmp_path):
+    # Fails closed, and before touching anything: an upgrade that misreads a
+    # corrupted entry as unchanged overwrites adopter work.
     target = _init_repo(tmp_path / "proj")
     _install(target)
     manifest = target / MANIFEST_REL
     manifest.write_text(manifest.read_text() + "not an entry\n")
-    (target / ".githooks" / "pre-commit").unlink()
+    hook = target / ".githooks" / "pre-commit"
+    before = hook.read_bytes()
 
-    res = subprocess.run(
-        ["bash", str(SCRIPT), str(target)], capture_output=True, text=True
-    )
+    res = _upgrade(target)
 
     assert res.returncode == 6
     assert "malformed entry" in res.stderr
     assert manifest.read_text().endswith("not an entry\n"), "must not rewrite it"
-    assert not (target / ".githooks" / "pre-commit").exists(), "must refuse before copying"
+    assert hook.read_bytes() == before, "must refuse before changing anything"
 
 
-def test_reinstall_preserves_an_unterminated_final_manifest_entry(tmp_path):
-    target = _init_repo(tmp_path / "proj")
-    _install(target)
+def test_upgrade_accepts_an_unterminated_final_manifest_entry(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
     manifest = target / MANIFEST_REL
     before = _read_manifest(target)
     data = manifest.read_bytes()
     assert data.endswith(b"\n")
     manifest.write_bytes(data[:-1])
+    _commit_all(target, "strip newline")
 
-    _install(target)
+    res = _upgrade(target, kit)
 
+    assert res.returncode == 0, res.stderr
     assert _read_manifest(target) == before
 
 
-def test_reinstall_accepts_a_manifest_checked_out_with_crlf(tmp_path):
-    target = _init_repo(tmp_path / "proj")
-    _install(target)
+def test_upgrade_accepts_a_manifest_checked_out_with_crlf(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
     manifest = target / MANIFEST_REL
     before = _read_manifest(target)
     manifest.write_bytes(manifest.read_bytes().replace(b"\n", b"\r\n"))
+    _commit_all(target, "crlf")
 
-    _install(target)
+    res = _upgrade(target, kit)
 
+    assert res.returncode == 0, res.stderr
     assert _read_manifest(target) == before
 
 
-def test_accepts_sha256_length_object_ids(tmp_path):
-    # Entry validation must not hard-code 40 hex: a sha256 repository records 64.
+def test_upgrade_refuses_a_manifest_in_another_object_format(tmp_path):
+    # A SHA-1 checkout cannot verify SHA-256 baselines (or vice versa); guessing
+    # would misclassify every path. Widened OIDs must be refused, not accepted.
     target = _init_repo(tmp_path / "proj")
     _install(target)
     manifest = target / MANIFEST_REL
@@ -664,26 +754,26 @@ def test_accepts_sha256_length_object_ids(tmp_path):
             widened.append(line)
             continue
         meta, tab, path = line.partition("\t")
-        mode, kind, *oids = meta.split(" ")
-        widened.append(" ".join([mode, kind, *(o + o[:24] for o in oids)]) + tab + path)
+        own, mode, kind, *oids = meta.split(" ")
+        widened.append(" ".join([own, mode, kind, *(o + o[:24] for o in oids)]) + tab + path)
     manifest.write_text("\n".join(widened) + "\n")
-    (target / ".githooks" / "pre-commit").unlink()
 
-    res = _install(target)
+    res = _upgrade(target)
 
-    assert "Copied 1 overlay file(s)" in res.stdout
-    assert len(_read_manifest(target)) == len(_tracked_starter_paths())
+    assert res.returncode == 6
+    assert "object format" in res.stderr
 
 
 @pytest.mark.parametrize(
-    ("mode", "oid_widths"),
+    ("own", "mode", "oid_widths"),
     [
-        ("100600", (40, 40, 40)),
-        ("100644", (41, 40, 40)),
-        ("100644", (40, 64, 64)),
+        ("managed", "100600", (40, 40, 40)),
+        ("managed", "100644", (41, 40, 40)),
+        ("managed", "100644", (40, 64, 64)),
+        ("owned", "100644", (40, 40, 40)),
     ],
 )
-def test_refuses_invalid_manifest_metadata(tmp_path, mode, oid_widths):
+def test_upgrade_refuses_invalid_manifest_metadata(tmp_path, own, mode, oid_widths):
     target = _init_repo(tmp_path / "proj")
     _install(target)
     manifest = target / MANIFEST_REL
@@ -691,12 +781,10 @@ def test_refuses_invalid_manifest_metadata(tmp_path, mode, oid_widths):
     entry_index = next(i for i, line in enumerate(lines) if not line.startswith("#"))
     _meta, _tab, path = lines[entry_index].partition("\t")
     oids = " ".join("a" * width for width in oid_widths)
-    lines[entry_index] = f"{mode} blob {oids}\t{path}"
+    lines[entry_index] = f"{own} {mode} blob {oids}\t{path}"
     manifest.write_text("\n".join(lines) + "\n")
 
-    res = subprocess.run(
-        ["bash", str(SCRIPT), str(target)], capture_output=True, text=True
-    )
+    res = _upgrade(target)
 
     assert res.returncode == 6
     assert "malformed entry" in res.stderr
@@ -705,7 +793,7 @@ def test_refuses_invalid_manifest_metadata(tmp_path, mode, oid_widths):
 @pytest.mark.parametrize(
     "bad_path", ["path\textra", "path\rtrash", "path\n# hidden", "path\n"]
 )
-def test_refuses_unrepresentable_manifest_paths(tmp_path, bad_path):
+def test_upgrade_refuses_unrepresentable_manifest_paths(tmp_path, bad_path):
     target = _init_repo(tmp_path / "proj")
     _install(target)
     manifest = target / MANIFEST_REL
@@ -715,12 +803,57 @@ def test_refuses_unrepresentable_manifest_paths(tmp_path, bad_path):
     lines[entry_index] = f"{meta}\t{bad_path}"
     manifest.write_text("\n".join(lines) + "\n")
 
-    res = subprocess.run(
-        ["bash", str(SCRIPT), str(target)], capture_output=True, text=True
-    )
+    res = _upgrade(target)
 
     assert res.returncode == 6
     assert "malformed entry" in res.stderr
+
+
+@pytest.mark.parametrize(
+    "bad_path",
+    [
+        "../escape.md",
+        "/etc/passwd",
+        ".git/hooks/pre-commit",
+        "docs/.GIT/config",
+        "a//b.md",
+        "a/./b.md",
+        "docs/ai/install-manifest.txt",
+        "docs/ai/install-manifest.txt.lock",
+        "docs/pack.md.kit-new",
+    ],
+)
+def test_upgrade_refuses_traversal_and_reserved_manifest_paths(tmp_path, bad_path):
+    # A hand-edited (or hostile) manifest must not be able to point the upgrade
+    # at .git/, outside the repo, at the manifest itself, or into the
+    # installer's own lock/temp/sidecar namespaces.
+    target = _init_repo(tmp_path / "proj")
+    _install(target)
+    manifest = target / MANIFEST_REL
+    lines = manifest.read_text().splitlines()
+    entry_index = next(i for i, line in enumerate(lines) if not line.startswith("#"))
+    meta, _tab, _path = lines[entry_index].partition("\t")
+    lines[entry_index] = f"{meta}\t{bad_path}"
+    manifest.write_text("\n".join(lines) + "\n")
+
+    res = _upgrade(target)
+
+    assert res.returncode == 6
+    assert "not an acceptable repo-relative path" in res.stderr
+
+
+def test_upgrade_refuses_a_duplicate_manifest_path(tmp_path):
+    target = _init_repo(tmp_path / "proj")
+    _install(target)
+    manifest = target / MANIFEST_REL
+    lines = manifest.read_text().splitlines()
+    entry = next(line for line in lines if not line.startswith("#"))
+    manifest.write_text("\n".join([*lines, entry]) + "\n")
+
+    res = _upgrade(target)
+
+    assert res.returncode == 6
+    assert "twice" in res.stderr
 
 
 def test_refuses_a_symlinked_manifest_parent_before_copying(tmp_path):
@@ -880,3 +1013,1266 @@ def test_overlay_exceptions_preserve_private_file_ignores(tmp_path):
         "starter/.claude/settings.local.json",
     ):
         assert ignored(path), f"{path} must remain ignored"
+
+
+# ---------------------------------------------------------------------------
+# Upgrade: the decision table
+# ---------------------------------------------------------------------------
+
+
+def test_upgrade_updates_an_untouched_file(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/pack.md"] == "UPDATED"
+    assert (target / "docs" / "pack.md").read_text() == "v2\n"
+    entry = _read_manifest(target)["docs/pack.md"]
+    assert entry[0] == "managed"
+    assert entry[3] == _git(
+        "hash-object", "--no-filters", str(target / "docs" / "pack.md"), cwd=target
+    ), "the baseline advances to the published bytes"
+
+
+def test_upgrade_is_silent_about_unchanged_files(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    before = _read_manifest(target)
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res) == {}, "an unchanged tree produces no plan lines"
+    assert _read_manifest(target) == before
+
+
+def test_upgrade_removes_a_file_the_kit_dropped(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/dropme.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, remove=["docs/dropme.md"])
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/dropme.md"] == "REMOVED"
+    assert not (target / "docs" / "dropme.md").exists()
+    assert "docs/dropme.md" not in _read_manifest(target)
+
+
+def test_upgrade_conflict_preserves_the_edit_and_offers_a_sidecar(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    baseline_oid = _read_manifest(target)["docs/pack.md"][3]
+    (target / "docs" / "pack.md").write_text("ADOPTER EDIT\n")
+    _commit_all(target, "edit")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert "exit 9: upgrade applied" in res.stderr, (
+        "a wrapper sees only the status, so the run must say 9 is not a failure"
+    )
+    assert _plan(res)["docs/pack.md"] == "CONFLICT"
+    assert (target / "docs" / "pack.md").read_text() == "ADOPTER EDIT\n"
+    assert (target / "docs" / "pack.md.kit-new").read_text() == "v2\n"
+    entry = _read_manifest(target)["docs/pack.md"]
+    assert entry[0] == "managed"
+    assert entry[3] == baseline_oid, "a conflict must not advance the baseline"
+
+
+def test_upgrade_local_when_the_kit_offers_nothing_new(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").write_text("ADOPTER EDIT\n")
+    _commit_all(target, "edit")
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/pack.md"] == "LOCAL"
+    assert (target / "docs" / "pack.md").read_text() == "ADOPTER EDIT\n"
+    assert not (target / "docs" / "pack.md.kit-new").exists(), (
+        "no sidecar when the kit's version IS the baseline they diverged from"
+    )
+
+
+def test_upgrade_aligned_advances_the_baseline_after_a_merge(tmp_path):
+    # The adopter merged a sidecar (or otherwise landed exactly the new kit
+    # bytes). The pathname is already managed and current equals new, so
+    # advancing the baseline is safe -- and unsticks the former false-conflict.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").write_text("v2\n")
+    _commit_all(target, "merge ahead of the kit")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/pack.md"] == "ALIGNED"
+    entry = _read_manifest(target)["docs/pack.md"]
+    assert entry[0] == "managed"
+    assert entry[3] == _git(
+        "hash-object", "--no-filters", str(target / "docs" / "pack.md"), cwd=target
+    )
+    _commit_all(target, "record the upgraded baseline")
+    second = _upgrade(target, kit)
+    assert second.returncode == 0
+    assert _plan(second) == {}, "after aligning, the next upgrade is silent"
+
+
+def test_upgrade_orphaned_keeps_the_edit_and_flips_ownership(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    baseline = _read_manifest(target)["docs/pack.md"]
+    (target / "docs" / "pack.md").write_text("ADOPTER EDIT\n")
+    _commit_all(target, "edit")
+    _evolve_kit(kit, remove=["docs/pack.md"])
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)["docs/pack.md"] == "ORPHANED"
+    assert (target / "docs" / "pack.md").read_text() == "ADOPTER EDIT\n"
+    entry = _read_manifest(target)["docs/pack.md"]
+    assert entry[0] == "unmanaged"
+    assert entry[3] == baseline[3], (
+        "the tombstone carries the prior managed tuple as the last offer"
+    )
+
+
+def test_upgrade_never_resurrects_a_deleted_managed_path(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    subprocess.run(["git", "rm", "-q", "docs/pack.md"], cwd=target, check=True)
+    _commit_all(target, "deliberate deletion")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/pack.md"] == "DELETED"
+    assert not (target / "docs" / "pack.md").exists()
+    assert _read_manifest(target)["docs/pack.md"][0] == "managed", (
+        "while the kit ships the path, the baseline is kept for a manual restore"
+    )
+
+
+def test_upgrade_tombstones_a_deletion_once_the_kit_drops_the_path(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    subprocess.run(["git", "rm", "-q", "docs/pack.md"], cwd=target, check=True)
+    _commit_all(target, "deliberate deletion")
+    _evolve_kit(kit, remove=["docs/pack.md"])
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/pack.md"] == "DELETED"
+    entry = _read_manifest(target)["docs/pack.md"]
+    assert entry[0] == "unmanaged", "the pathname decision outlives the kit path"
+    _commit_all(target, "record upgrade")
+    _evolve_kit(kit, {"docs/pack.md": "reintroduced\n"})
+    second = _upgrade(target, kit)
+    assert second.returncode == 0, second.stderr
+    assert not (target / "docs" / "pack.md").exists(), (
+        "a reintroduced kit path must not silently claim a tombstoned pathname"
+    )
+    assert _read_manifest(target)["docs/pack.md"][0] == "unmanaged"
+
+
+def test_upgrade_adds_a_new_kit_path(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/new/deep.md": "brand new\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/new/deep.md"] == "ADDED"
+    assert (target / "docs" / "new" / "deep.md").read_text() == "brand new\n"
+    assert _read_manifest(target)["docs/new/deep.md"][0] == "managed"
+    assert "docs/new/deep.md" in res.stdout.split("Added files")[1], (
+        "added files are named in the summary; git status may not show them"
+    )
+
+
+def test_upgrade_collision_on_a_new_kit_path(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "mine.md").write_text("MINE\n")
+    _commit_all(target, "adopter file")
+    _evolve_kit(kit, {"docs/mine.md": "kit version\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)["docs/mine.md"] == "COLLISION"
+    assert (target / "docs" / "mine.md").read_text() == "MINE\n"
+    assert (target / "docs" / "mine.md.kit-new").read_text() == "kit version\n"
+    entry = _read_manifest(target)["docs/mine.md"]
+    assert entry[0] == "unmanaged", "a collision never becomes managed"
+
+
+def test_upgrade_collision_without_a_sidecar_when_content_matches(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "mine.md").write_text("same bytes\n")
+    _commit_all(target, "adopter file")
+    _evolve_kit(kit, {"docs/mine.md": "same bytes\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)["docs/mine.md"] == "COLLISION"
+    assert not (target / "docs" / "mine.md.kit-new").exists(), (
+        "a sidecar identical to the adopter's file explains nothing"
+    )
+    assert _read_manifest(target)["docs/mine.md"][0] == "unmanaged", (
+        "equal bytes never auto-convert adopter ownership into kit ownership"
+    )
+
+
+def test_upgrade_installs_a_file_to_directory_restructure_on_the_next_run(tmp_path):
+    # The kit turns the file docs/guide into a directory. The same run REMOVES
+    # the old file, so a tombstone for the structural collision would block
+    # the new path for good once its parent is gone.
+    kit = _make_kit(tmp_path / "kit", {"docs/guide": "v1 file\n"})
+    target = _installed_target(tmp_path, kit)
+    subprocess.run(["git", "rm", "-q", "starter/docs/guide"], cwd=kit, check=True)
+    _evolve_kit(kit, {"docs/guide/index.md": "now a directory\n"})
+
+    preview = _upgrade(target, kit, dry_run=True)
+    first = _upgrade(target, kit)
+
+    assert "docs/guide is removed in this run; rerun --upgrade" in preview.stdout, (
+        "a dry run shows plan notes too"
+    )
+    assert first.returncode == 9, (first.stdout, first.stderr)
+    assert _plan(first) == {"docs/guide": "REMOVED", "docs/guide/index.md": "COLLISION"}
+    assert "docs/guide/index.md" not in _read_manifest(target)
+    _commit_all(target, "record upgrade")
+    second = _upgrade(target, kit)
+    assert second.returncode == 0, (second.stdout, second.stderr)
+    assert _plan(second) == {"docs/guide/index.md": "ADDED"}
+    assert (target / "docs" / "guide" / "index.md").read_text() == "now a directory\n"
+
+
+def test_upgrade_tombstones_a_new_kit_path_under_an_adopter_file(tmp_path):
+    # The blocking parent is the adopter's own file and stays: that is a
+    # standing pathname decision, reported once rather than on every run.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "guide").write_text("MINE\n")
+    _commit_all(target, "adopter file")
+    _evolve_kit(kit, {"docs/guide/index.md": "kit\n"})
+    first = _upgrade(target, kit)
+    assert first.returncode == 9, (first.stdout, first.stderr)
+    assert _plan(first) == {"docs/guide/index.md": "COLLISION"}
+    assert _read_manifest(target)["docs/guide/index.md"][0] == "unmanaged"
+    _commit_all(target, "record upgrade")
+
+    second = _upgrade(target, kit)
+
+    assert second.returncode == 0, (second.stdout, second.stderr)
+    assert _plan(second) == {}
+    assert (target / "docs" / "guide").read_text() == "MINE\n"
+
+
+def test_upgrade_never_touches_an_unmanaged_path(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "kit v1\n"})
+    target = _installed_target(
+        tmp_path, kit, pre={"docs/pack.md": "MINE FIRST\n"}
+    )
+    assert _read_manifest(target)["docs/pack.md"][0] == "unmanaged"
+    _evolve_kit(kit, {"docs/pack.md": "kit v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)["docs/pack.md"] == "COLLISION"
+    assert (target / "docs" / "pack.md").read_text() == "MINE FIRST\n"
+    assert (target / "docs" / "pack.md.kit-new").read_text() == "kit v2\n"
+    (target / "docs" / "pack.md.kit-new").unlink()
+    subprocess.run(["git", "rm", "-q", "docs/pack.md"], cwd=target, check=True)
+    _commit_all(target, "adopter deletes their own file")
+    _evolve_kit(kit, {"docs/pack.md": "kit v3\n"})
+    second = _upgrade(target, kit)
+    assert second.returncode == 0, second.stderr
+    assert _plan(second)["docs/pack.md"] == "DELETED"
+    assert not (target / "docs" / "pack.md").exists(), (
+        "an unmanaged entry can never authorize a write"
+    )
+    assert _read_manifest(target)["docs/pack.md"][0] == "unmanaged"
+
+
+def test_upgrade_offers_an_unmanaged_collision_only_once(tmp_path):
+    # The unmanaged tuple is the kit version last offered. Keeping the older
+    # one would re-offer the same sidecar, and exit 9, on every later run.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "kit v1\n"})
+    target = _installed_target(tmp_path, kit, pre={"docs/pack.md": "MINE\n"})
+    _evolve_kit(kit, {"docs/pack.md": "kit v2\n"})
+    first = _upgrade(target, kit)
+    assert first.returncode == 9, (first.stdout, first.stderr)
+    (target / "docs" / "pack.md.kit-new").unlink()
+    _commit_all(target, "reviewed the offer")
+
+    second = _upgrade(target, kit)
+
+    assert second.returncode == 0, (second.stdout, second.stderr)
+    assert _plan(second) == {}
+    assert not (target / "docs" / "pack.md.kit-new").exists(), (
+        "a sidecar the adopter already dismissed must not come back"
+    )
+
+
+def test_upgrade_applies_a_mode_only_kit_change(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"hook.sh": ("#!/bin/sh\nexit 0\n", False)})
+    target = _installed_target(tmp_path, kit)
+    assert not os.access(target / "hook.sh", os.X_OK)
+    _evolve_kit(kit, {"hook.sh": ("#!/bin/sh\nexit 0\n", True)})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["hook.sh"] == "UPDATED"
+    assert os.access(target / "hook.sh", os.X_OK)
+    assert _read_manifest(target)["hook.sh"][1] == "100755"
+
+
+def test_upgrade_treats_a_mode_only_adopter_change_as_an_edit(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").chmod(0o755)
+    _commit_all(target, "chmod")
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/pack.md"] == "LOCAL"
+    assert os.access(target / "docs" / "pack.md", os.X_OK), "their chmod stands"
+
+
+# ---------------------------------------------------------------------------
+# Upgrade: templates and generated files
+# ---------------------------------------------------------------------------
+
+
+def test_upgrade_reports_template_divergence_as_template_not_conflict(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/ai/PROJECT-CONTEXT.md": "template v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text("my filled contract\n")
+    _commit_all(target, "fill in the contract")
+    _evolve_kit(kit, {"docs/ai/PROJECT-CONTEXT.md": "template v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)["docs/ai/PROJECT-CONTEXT.md"] == "TEMPLATE"
+    assert (target / "docs" / "ai" / "PROJECT-CONTEXT.md").read_text() == "my filled contract\n"
+    assert (target / "docs" / "ai" / "PROJECT-CONTEXT.md.kit-new").read_text() == "template v2\n"
+    assert "rerun tools/generate-context.sh after you merge" in res.stdout
+
+
+def test_upgrade_notes_adapter_regeneration_on_a_direct_context_update(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/ai/PROJECT-CONTEXT.md": "template v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/ai/PROJECT-CONTEXT.md": "template v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/ai/PROJECT-CONTEXT.md"] == "UPDATED"
+    assert "rerun tools/generate-context.sh now" in res.stdout
+
+
+def test_upgrade_generated_copilot_file_gets_no_sidecar(tmp_path):
+    marker = (
+        "<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; "
+        "run tools/generate-context.sh -->"
+    )
+    kit = _make_kit(tmp_path / "kit", {".github/copilot-instructions.md": "kit v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / ".github" / "copilot-instructions.md").write_text(
+        f"# Copilot Instructions\n\n{marker}\n\ngenerated body\n"
+    )
+    _commit_all(target, "generated adapter")
+    _evolve_kit(kit, {".github/copilot-instructions.md": "kit v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)[".github/copilot-instructions.md"] == "TEMPLATE"
+    assert not (target / ".github" / "copilot-instructions.md.kit-new").exists(), (
+        "the correct refresh is rerunning the generator, not merging a sidecar"
+    )
+    assert "rerun tools/generate-context.sh" in res.stdout
+
+
+# ---------------------------------------------------------------------------
+# Upgrade: cleanliness preflight
+# ---------------------------------------------------------------------------
+
+
+def test_upgrade_refuses_a_dirty_managed_path(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").write_text("uncommitted edit\n")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 6, (res.stdout, res.stderr)
+    assert "docs/pack.md" in res.stderr
+    assert (target / "docs" / "pack.md").read_text() == "uncommitted edit\n"
+
+
+def test_upgrade_refuses_a_staged_managed_change(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").write_text("staged edit\n")
+    subprocess.run(["git", "add", "docs/pack.md"], cwd=target, check=True)
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 6
+    assert "docs/pack.md" in res.stderr
+
+
+def test_upgrade_refuses_an_uncommitted_managed_deletion(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").unlink()
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 6
+    assert "docs/pack.md" in res.stderr
+
+
+def test_upgrade_refuses_a_present_but_untracked_managed_path(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    subprocess.run(
+        ["git", "rm", "-q", "--cached", "docs/pack.md"], cwd=target, check=True
+    )
+    # Commit the staged removal directly; add -A would just re-track the file.
+    subprocess.run(
+        ["git", "commit", "-qm", "untrack"], cwd=target, check=True, env=GIT_ENV
+    )
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 6
+    assert "docs/pack.md" in res.stderr
+
+
+def test_upgrade_refuses_an_uncommitted_manifest(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _init_repo(tmp_path / "proj")
+    subprocess.run(
+        ["bash", str(_kit_script(kit)), str(target)],
+        capture_output=True, text=True, check=True,
+    )
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 6
+    assert MANIFEST_REL in res.stderr
+    assert "commit" in res.stderr
+
+
+def test_upgrade_ignores_unrelated_and_unmanaged_dirty_files(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "kit v1\n"})
+    target = _installed_target(
+        tmp_path, kit, pre={"docs/pack.md": "MINE\n"}
+    )
+    (target / "wip.txt").write_text("work in progress\n")
+    (target / "docs" / "pack.md").write_text("MINE, edited uncommitted\n")
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+
+
+# ---------------------------------------------------------------------------
+# Upgrade: manifest eligibility
+# ---------------------------------------------------------------------------
+
+
+def test_upgrade_refuses_a_missing_manifest(tmp_path):
+    target = _init_repo(tmp_path / "proj")
+
+    res = _upgrade(target)
+
+    assert res.returncode == 6
+    assert "not found" in res.stderr
+    assert "manual" in res.stderr, "archive installs are named as the manual path"
+
+
+def test_upgrade_refuses_a_v1_manifest(tmp_path):
+    target = _init_repo(tmp_path / "proj")
+    (target / "docs" / "ai").mkdir(parents=True)
+    (target / MANIFEST_REL).write_text(
+        "# ai-toolkit overlay install manifest v1\n"
+    )
+
+    res = _upgrade(target)
+
+    assert res.returncode == 6
+    assert "v1" in res.stderr
+
+
+def test_upgrade_refuses_a_foreign_manifest(tmp_path):
+    target = _init_repo(tmp_path / "proj")
+    (target / "docs" / "ai").mkdir(parents=True)
+    (target / MANIFEST_REL).write_text("MINE\n")
+
+    res = _upgrade(target)
+
+    assert res.returncode == 6
+    assert "not written by this installer" in res.stderr
+
+
+# ---------------------------------------------------------------------------
+# Upgrade: CLI grammar and dry-run
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["--upgrade"],
+        ["--dry-run", "--upgrade", "TARGET"],
+        ["--dry-run", "TARGET"],
+        ["--bogus", "TARGET"],
+        ["--upgrade", "--bogus", "TARGET"],
+        ["--upgrade", "TARGET", "extra"],
+        ["--upgrade", "--dry-run", "TARGET", "extra"],
+    ],
+)
+def test_cli_rejects_malformed_invocations(tmp_path, args):
+    target = _init_repo(tmp_path / "proj")
+    argv = [str(target) if a == "TARGET" else a for a in args]
+
+    res = subprocess.run(
+        ["bash", str(SCRIPT), *argv], capture_output=True, text=True
+    )
+
+    assert res.returncode == 2
+    assert "usage:" in res.stderr
+
+
+def _tree_snapshot(root):
+    snapshot = {}
+    for path in root.rglob("*"):
+        rel = path.relative_to(root)
+        if rel.parts and rel.parts[0] == ".git":
+            continue
+        if path.is_file():
+            snapshot[str(rel)] = (path.read_bytes(), os.access(path, os.X_OK))
+    return snapshot
+
+
+def test_dry_run_plans_everything_and_changes_nothing(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n", "docs/gone.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "mine.md").write_text("MINE\n")
+    _commit_all(target, "adopter file")
+    _evolve_kit(
+        kit,
+        {"docs/pack.md": "v2\n", "docs/new.md": "new\n", "docs/mine.md": "kit\n"},
+        remove=["docs/gone.md"],
+    )
+    before = _tree_snapshot(target)
+
+    res = _upgrade(target, kit, dry_run=True)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    plan = _plan(res)
+    assert plan["docs/pack.md"] == "UPDATED"
+    assert plan["docs/new.md"] == "ADDED"
+    assert plan["docs/gone.md"] == "REMOVED"
+    assert plan["docs/mine.md"] == "COLLISION"
+    assert "Dry run: no changes made." in res.stdout
+    assert "exit 9:" in res.stderr
+    assert _tree_snapshot(target) == before
+    assert not list(target.rglob("*.kit-new"))
+    assert not list(target.rglob("*.lock"))
+
+
+def test_dry_run_exits_zero_when_no_human_action_is_needed(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit, dry_run=True)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert _plan(res)["docs/pack.md"] == "UPDATED"
+    assert (target / "docs" / "pack.md").read_text() == "v1\n"
+
+
+def test_plan_output_is_path_sorted_tsv(tmp_path):
+    kit = _make_kit(
+        tmp_path / "kit",
+        {"docs/b.md": "v1\n", "docs/a.md": "v1\n", "zz.md": "v1\n"},
+    )
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/b.md": "v2\n", "docs/a.md": "v2\n", "zz.md": "v2\n"})
+
+    res = _upgrade(target, kit)
+
+    paths = [line.split("\t", 1)[1] for line in res.stdout.splitlines() if "\t" in line]
+    assert paths == sorted(paths)
+    assert len(paths) == 3
+
+
+# ---------------------------------------------------------------------------
+# Upgrade: sidecar occupancy
+# ---------------------------------------------------------------------------
+
+
+def test_an_occupied_sidecar_path_is_reported_not_overwritten(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").write_text("ADOPTER EDIT\n")
+    occupied = target / "docs" / "pack.md.kit-new"
+    occupied.write_text("ALSO MINE\n")
+    _commit_all(target, "edit plus occupied sidecar path")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert occupied.read_text() == "ALSO MINE\n", (
+        "a sidecar must never displace a second adopter path to explain the first"
+    )
+    assert "NOT written" in res.stdout
+
+
+# ---------------------------------------------------------------------------
+# Upgrade: races and fault injection
+# ---------------------------------------------------------------------------
+
+
+def test_upgrade_preserves_a_destination_that_changes_after_planning(tmp_path):
+    # The claim-and-revalidate protocol: a leaf that changed between planning
+    # and publication is restored (or preserved at a reported recovery path),
+    # never replaced.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+    before = _tree_snapshot(target)
+    real_git = shutil.which("git")
+    assert real_git
+    wrapper_dir = tmp_path / "bin"
+    wrapper_dir.mkdir()
+    git_wrapper = wrapper_dir / "git"
+    git_wrapper.write_text(
+        f'#!/usr/bin/env bash\n'
+        f'"{real_git}" "$@"\n'
+        f'status=$?\n'
+        f'last="${{!#}}"\n'
+        f'if [[ "$*" == *"hash-object --no-filters"* ]] &&\n'
+        f'   [[ "$last" == "$RACE_DEST".* ]] && [[ "$last" != *".claim."* ]]; then\n'
+        f'  printf "RACED EDIT\\n" > "$RACE_DEST"\n'
+        f'fi\n'
+        f'exit "$status"\n'
+    )
+    git_wrapper.chmod(0o755)
+    dest = target / "docs" / "pack.md"
+    env = {
+        **os.environ,
+        "PATH": f"{wrapper_dir}{os.pathsep}{os.environ['PATH']}",
+        "RACE_DEST": str(dest),
+    }
+
+    res = _upgrade(target, kit, env=env)
+
+    assert res.returncode == 8, (res.stdout, res.stderr)
+    assert "changed during upgrade" in res.stderr
+    assert dest.read_text() == "RACED EDIT\n", "the raced edit survives"
+    v2_oid = _git(
+        "hash-object", "--no-filters",
+        str(kit / "starter" / "docs" / "pack.md"), cwd=kit,
+    )
+    assert _read_manifest(target)["docs/pack.md"][3] != v2_oid, (
+        "an aborted upgrade must leave the old baseline, not the new one"
+    )
+    after = _tree_snapshot(target)
+    after.pop("docs/pack.md")  # the deliberately raced edit
+    before.pop("docs/pack.md")
+    assert after == before, "an abort must leave no staged temp files behind"
+
+
+def test_upgrade_rolls_everything_back_when_manifest_publication_fails(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n", "docs/gone.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "edited.md").write_text("MINE\n")
+    _commit_all(target, "adopter file")
+    _evolve_kit(
+        kit,
+        {"docs/pack.md": "v2\n", "docs/new.md": "new\n", "docs/edited.md": "kit\n"},
+        remove=["docs/gone.md"],
+    )
+    manifest = target / MANIFEST_REL
+    manifest_before = manifest.read_bytes()
+    before = _tree_snapshot(target)
+    real_link = shutil.which("link")
+    assert real_link
+    wrapper_dir = tmp_path / "bin"
+    wrapper_dir.mkdir()
+    flag = tmp_path / "fired.flag"
+    link_wrapper = wrapper_dir / "link"
+    link_wrapper.write_text(
+        f'#!/usr/bin/env bash\n'
+        f'if [[ "${{!#}}" == "$RACE_MANIFEST" && ! -e "{flag}" ]]; then\n'
+        f'  touch "{flag}"\n'
+        f'  exit 42\n'
+        f'fi\n'
+        f'exec "{real_link}" "$@"\n'
+    )
+    link_wrapper.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{wrapper_dir}{os.pathsep}{os.environ['PATH']}",
+        "RACE_MANIFEST": str(manifest),
+    }
+
+    res = _upgrade(target, kit, env=env)
+
+    assert res.returncode != 0, (res.stdout, res.stderr)
+    assert flag.exists(), "precondition: the fault must actually fire"
+    assert manifest.read_bytes() == manifest_before, "the old baseline survives"
+    assert (target / "docs" / "pack.md").read_text() == "v1\n", "update rolled back"
+    assert (target / "docs" / "gone.md").read_text() == "v1\n", "removal rolled back"
+    assert not (target / "docs" / "new.md").exists(), "addition rolled back"
+    assert not (target / "docs" / "edited.md.kit-new").exists(), "sidecar rolled back"
+    assert (target / "docs" / "edited.md").read_text() == "MINE\n"
+    assert _tree_snapshot(target) == before, (
+        "a failed upgrade must be a byte-for-byte no-op, temp files included"
+    )
+
+
+def test_upgrade_exits_9_when_a_claim_changes_after_verification(tmp_path):
+    # A claim rewritten through an already-open descriptor after verification is
+    # adopter data: it is preserved at its recovery path, and a file left for a
+    # person to inspect is follow-up work, not a clean exit.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+    real_git = shutil.which("git")
+    assert real_git
+    wrapper_dir = tmp_path / "bin"
+    wrapper_dir.mkdir()
+    git_wrapper = wrapper_dir / "git"
+    # The manifest claim is hashed after every file claim is verified and
+    # before claims are released: the window this fault targets.
+    git_wrapper.write_text(
+        f'#!/usr/bin/env bash\n'
+        f'"{real_git}" "$@"\n'
+        f'status=$?\n'
+        f'if [[ "$*" == *"hash-object --no-filters"* ]] &&\n'
+        f'   [[ "${{!#}}" == *"/install-manifest.txt.previous."* ]]; then\n'
+        f'  for claim in "$RACE_DIR"/pack.md.claim.*; do\n'
+        f'    printf "LATE WRITE\\n" > "$claim"\n'
+        f'  done\n'
+        f'fi\n'
+        f'exit "$status"\n'
+    )
+    git_wrapper.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{wrapper_dir}{os.pathsep}{os.environ['PATH']}",
+        "RACE_DIR": str(target / "docs"),
+    }
+
+    res = _upgrade(target, kit, env=env)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert "Recovery paths preserved" in res.stdout
+    assert (target / "docs" / "pack.md").read_text() == "v2\n"
+    claims = list((target / "docs").glob("pack.md.claim.*"))
+    assert [c.read_text() for c in claims] == ["LATE WRITE\n"], "the late write survives"
+
+
+def test_an_interrupt_while_verifying_a_claim_still_rolls_back(tmp_path):
+    # SIGINT lands while a claimed file is being hashed. The EXIT trap can only
+    # put back claims it knows about, so the claim must be registered first.
+    kit = _make_kit(tmp_path / "kit", {"docs/a.md": "a1\n", "docs/b.md": "b1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/a.md": "a2\n", "docs/b.md": "b2\n"})
+    before = _tree_snapshot(target)
+    real_git = shutil.which("git")
+    assert real_git
+    wrapper_dir = tmp_path / "bin"
+    wrapper_dir.mkdir()
+    git_wrapper = wrapper_dir / "git"
+    git_wrapper.write_text(
+        f'#!/usr/bin/env bash\n'
+        f'"{real_git}" "$@"\n'
+        f'status=$?\n'
+        f'if [[ "$*" == *"hash-object"* && "${{!#}}" == *"b.md.claim."* ]]; then\n'
+        f'  kill -INT -- "-$(ps -o pgid= $$ | tr -d " ")"\n'
+        f'fi\n'
+        f'exit "$status"\n'
+    )
+    git_wrapper.chmod(0o755)
+    env = {**os.environ, "PATH": f"{wrapper_dir}{os.pathsep}{os.environ['PATH']}"}
+
+    # A new session makes the installer its own process group, so the
+    # group-wide SIGINT (what Ctrl-C sends) cannot reach pytest.
+    res = subprocess.run(
+        ["bash", str(_kit_script(kit)), "--upgrade", str(target)],
+        capture_output=True, text=True, env=env, start_new_session=True,
+    )
+
+    assert res.returncode != 0, (res.stdout, res.stderr)
+    assert _tree_snapshot(target) == before, "an interrupted upgrade must be a no-op"
+    assert not (target / (MANIFEST_REL + ".lock")).exists()
+
+
+def test_dry_run_leaves_the_toolkit_index_alone(tmp_path):
+    # git status refreshes a stale index by default: a write outside the
+    # target that a dry run promises not to make.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    source = kit / "starter" / "docs" / "pack.md"
+    stat = source.stat()
+    os.utime(source, (stat.st_atime + 100, stat.st_mtime + 100))  # stale the index
+    index = kit / ".git" / "index"
+    before = index.read_bytes()
+
+    res = _upgrade(target, kit, dry_run=True)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert index.read_bytes() == before
+
+
+def test_upgrade_holds_the_manifest_lock_against_a_second_run(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    lock = target / (MANIFEST_REL + ".lock")
+    lock.mkdir()
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 6
+    assert ".lock" in res.stderr
+    assert lock.is_dir(), "the foreign lock is left alone"
+
+
+# ---------------------------------------------------------------------------
+# Upgrade: source-side semantics
+# ---------------------------------------------------------------------------
+
+
+def test_upgrade_publishes_dirty_source_bytes_and_says_so(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (kit / "starter" / "docs" / "pack.md").write_text("dirty v2\n")
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert (target / "docs" / "pack.md").read_text() == "dirty v2\n"
+    assert "working-tree bytes" in res.stdout
+    assert _read_manifest(target)["docs/pack.md"][3] == _git(
+        "hash-object", "--no-filters", str(target / "docs" / "pack.md"), cwd=target
+    ), "the baseline records the landed dirty bytes, not the committed ones"
+
+
+def test_upgrade_treats_a_staged_source_deletion_as_removed(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    subprocess.run(
+        ["git", "rm", "-q", "starter/docs/pack.md"], cwd=kit, check=True
+    )
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert _plan(res)["docs/pack.md"] == "REMOVED"
+    assert not (target / "docs" / "pack.md").exists()
+
+
+def test_upgrade_ignores_untracked_source_files(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (kit / "starter" / "docs" / "untracked.md").write_text("never shipped\n")
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, res.stderr
+    assert "docs/untracked.md" not in _plan(res)
+    assert not (target / "docs" / "untracked.md").exists()
+
+
+def test_upgrade_refuses_a_missing_indexed_source_file(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (kit / "starter" / "docs" / "pack.md").unlink()
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 7
+    assert "not a regular file" in res.stderr
+
+
+def test_installer_marker_matches_the_generator(tmp_path):
+    # install-overlay.sh embeds generate-context.sh's AUTO-GENERATED marker to
+    # recognize a generated copilot-instructions.md. If the generator's wording
+    # ever changes, the special case would silently degrade; this pins them.
+    installer = SCRIPT.read_text()
+    generator = (REPO_ROOT / "tools" / "generate-context.sh").read_text()
+    marker_line = next(
+        line for line in installer.splitlines()
+        if line.startswith("generated_copilot_marker=")
+    )
+    marker = marker_line.split("=", 1)[1].strip("'")
+    assert marker.startswith("<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md")
+    generator_template = 'GENERATED_MARKER="<!-- AUTO-GENERATED from $STANDARDS'
+    assert generator_template in generator, (
+        "generate-context.sh no longer builds the marker the installer expects"
+    )
+    rendered = marker.replace("docs/ai/PROJECT-CONTEXT.md", "$STANDARDS")
+    assert f'GENERATED_MARKER="{rendered}"' in generator, (
+        "the installer's embedded marker drifted from generate-context.sh"
+    )
+
+
+def test_starter_paths_never_differ_only_by_case():
+    # On a case-insensitive filesystem (the macOS and Windows defaults) a kit
+    # path renamed by case only resolves to the old installed file, so
+    # --upgrade REMOVES that file and tombstones the new name: the content is
+    # lost for good. A manifest can hold any path the kit ever shipped, so the
+    # whole history counts, not just the current tree.
+    log = subprocess.run(
+        ["git", "log", "--no-renames", "--format=", "--name-only", "--", "starter/"],
+        cwd=REPO_ROOT, capture_output=True, text=True, check=True,
+    ).stdout
+    paths = {p[len("starter/"):] for p in log.splitlines() if p} | _tracked_starter_paths()
+    folded = {}
+    for path in paths:
+        folded.setdefault(path.lower(), set()).add(path)
+
+    twins = sorted(sorted(names) for names in folded.values() if len(names) > 1)
+
+    assert not twins, f"starter/ paths differ only by case; rename via a new name: {twins}"
+
+
+def test_upgrade_works_with_zero_managed_entries(tmp_path):
+    # Every kit path collided at install, so the manifest holds only unmanaged
+    # tombstones. The managed-path loops and status pathspecs must all cope
+    # with the empty case.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "kit v1\n"})
+    target = _installed_target(
+        tmp_path, kit,
+        pre={"SETUP.md": "MINE\n", "docs/pack.md": "MINE\n"},
+    )
+    entries = _read_manifest(target)
+    assert all(entry[0] == "unmanaged" for entry in entries.values())
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert _plan(res) == {}
+    assert (target / "SETUP.md").read_text() == "MINE\n"
+    assert (target / "docs" / "pack.md").read_text() == "MINE\n"
+
+
+@pytest.mark.parametrize("partial", [False, True])
+@pytest.mark.parametrize("mode", ["install", "upgrade", "dry-run"])
+def test_failed_source_enumeration_never_authorizes_removal(tmp_path, partial, mode):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = (
+        _init_repo(tmp_path / "proj")
+        if mode == "install"
+        else _installed_target(tmp_path, kit)
+    )
+    before = _tree_snapshot(target)
+    real_git = shutil.which("git")
+    wrapper_dir = tmp_path / "bin"
+    wrapper_dir.mkdir()
+    wrapper = wrapper_dir / "git"
+    wrapper.write_text(
+        '#!/usr/bin/env bash\n'
+        'if [[ "$*" == *"ls-files -z"* ]]; then\n'
+        + (f'  "{real_git}" "$@"\n' if partial else "")
+        + '  exit 42\n'
+        'fi\n'
+        f'exec "{real_git}" "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    env = {**os.environ, "PATH": f"{wrapper_dir}{os.pathsep}{os.environ['PATH']}"}
+
+    if mode == "install":
+        res = subprocess.run(
+            ["bash", str(_kit_script(kit)), str(target)],
+            capture_output=True, text=True, env=env,
+        )
+    else:
+        res = _upgrade(target, kit, dry_run=mode == "dry-run", env=env)
+
+    assert res.returncode == 7, (res.stdout, res.stderr)
+    assert _tree_snapshot(target) == before
+
+
+@pytest.mark.parametrize("kind", ["directory", "symlink-directory"])
+@pytest.mark.parametrize("phase", ["install", "add", "replace", "sidecar", "manifest"])
+def test_publication_never_links_inside_a_racing_directory(tmp_path, kind, phase):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    if phase == "install":
+        target = _init_repo(tmp_path / "proj")
+    else:
+        pre = {"docs/pack.md": "MINE\n"} if phase == "sidecar" else None
+        target = _installed_target(tmp_path, kit, pre=pre)
+        files = {"docs/new.md": "new\n"} if phase == "add" else {"docs/pack.md": "v2\n"}
+        _evolve_kit(kit, files)
+    rel = {
+        "install": "docs/pack.md",
+        "add": "docs/new.md",
+        "replace": "docs/pack.md",
+        "sidecar": "docs/pack.md.kit-new",
+        "manifest": MANIFEST_REL,
+    }[phase]
+    dest = target / rel
+    old_manifest = (target / MANIFEST_REL).read_bytes() if phase != "install" else None
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    flag = tmp_path / "fired"
+    wrapper_dir = tmp_path / "bin"
+    wrapper_dir.mkdir()
+    real_ln = shutil.which("ln")
+    for command in ("ln", "link"):
+        real_command = shutil.which(command)
+        assert real_command
+        wrapper = wrapper_dir / command
+        race = (
+            '  mkdir "$RACE_DEST"\n'
+            if kind == "directory"
+            else f'  "{real_ln}" -s "$RACE_OUTSIDE" "$RACE_DEST"\n'
+        )
+        wrapper.write_text(
+            '#!/usr/bin/env bash\n'
+            'if [[ "${!#}" == "$RACE_DEST" && ! -e "$RACE_FLAG" ]]; then\n'
+            '  touch "$RACE_FLAG"\n'
+            + race
+            + 'fi\n'
+            f'exec "{real_command}" "$@"\n'
+        )
+        wrapper.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{wrapper_dir}{os.pathsep}{os.environ['PATH']}",
+        "RACE_DEST": str(dest),
+        "RACE_OUTSIDE": str(outside),
+        "RACE_FLAG": str(flag),
+    }
+
+    if phase == "install":
+        res = subprocess.run(
+            ["bash", str(_kit_script(kit)), str(target)],
+            capture_output=True, text=True, env=env,
+        )
+    else:
+        res = _upgrade(target, kit, env=env)
+
+    assert flag.exists(), "the destination race must fire"
+    assert not list(dest.iterdir()), "no staged inode may land inside the raced directory"
+    assert not list(outside.iterdir())
+    assert res.returncode == {"install": 0, "sidecar": 9, "manifest": 6}.get(phase, 8)
+    if phase == "manifest":
+        claims = list((target / "docs" / "ai").glob("install-manifest.txt.previous.*"))
+        assert [claim.read_bytes() for claim in claims] == [old_manifest]
+        assert (target / "docs" / "pack.md").read_text() == "v1\n"
+    elif phase == "replace":
+        claims = list((target / "docs").glob("pack.md.claim.*"))
+        assert [claim.read_text() for claim in claims] == ["v1\n"]
+        assert (target / MANIFEST_REL).read_bytes() == old_manifest
+    elif phase == "install":
+        assert _read_manifest(target)["docs/pack.md"][0] == "unmanaged"
+    elif phase == "sidecar":
+        assert (target / "docs" / "pack.md").read_text() == "MINE\n"
+
+
+@pytest.mark.parametrize("where", ["path", "header"])
+def test_embedded_nul_manifest_is_refused_before_any_action(tmp_path, where):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pa").write_text("v1\n")
+    manifest = target / MANIFEST_REL
+    content = manifest.read_bytes()
+    if where == "path":
+        content = content.replace(b"\tdocs/pack.md", b"\tdocs/pa\0ck.md")
+    else:
+        content = content.replace(b"manifest v2\n", b"manifest v2\0\n")
+    manifest.write_bytes(content)
+    _commit_all(target, "committed corrupt manifest")
+    before = _tree_snapshot(target)
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 6, (res.stdout, res.stderr)
+    assert _tree_snapshot(target) == before
+
+
+@pytest.mark.parametrize("mode", ["install", "upgrade", "dry-run"])
+def test_unmerged_source_is_refused_before_publishing_a_baseline(tmp_path, mode):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "base\n"})
+    target = (
+        _init_repo(tmp_path / "proj")
+        if mode == "install"
+        else _installed_target(tmp_path, kit)
+    )
+    branch = _git("branch", "--show-current", cwd=kit)
+    _git("checkout", "-qb", "other", cwd=kit)
+    _write_kit_files(kit, {"docs/pack.md": "theirs\n"})
+    _commit_all(kit, "theirs")
+    _git("checkout", branch, cwd=kit)
+    _write_kit_files(kit, {"docs/pack.md": "ours\n"})
+    _commit_all(kit, "ours")
+    merge = subprocess.run(
+        ["git", "merge", "other"], cwd=kit, env=GIT_ENV, capture_output=True, text=True
+    )
+    assert merge.returncode == 1
+    before = _tree_snapshot(target)
+
+    if mode == "install":
+        res = subprocess.run(
+            ["bash", str(_kit_script(kit)), str(target)], capture_output=True, text=True
+        )
+    else:
+        res = _upgrade(target, kit, dry_run=mode == "dry-run")
+
+    assert res.returncode == 7, (res.stdout, res.stderr)
+    assert _tree_snapshot(target) == before
+
+
+@pytest.mark.parametrize("failure", ["occupied", "publication"])
+def test_an_undelivered_unmanaged_sidecar_can_be_retried(tmp_path, failure):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit, pre={"docs/pack.md": "MINE\n"})
+    old_offer = _read_manifest(target)["docs/pack.md"]
+    _evolve_kit(kit, {"docs/pack.md": "v2\n", "docs/new.md": "new\n"})
+    side = target / "docs" / "pack.md.kit-new"
+    env = None
+    if failure == "occupied":
+        side.write_text("previous offer\n")
+    else:
+        wrapper_dir = tmp_path / "bin"
+        wrapper_dir.mkdir()
+        for command in ("ln", "link"):
+            real_command = shutil.which(command)
+            wrapper = wrapper_dir / command
+            wrapper.write_text(
+                '#!/usr/bin/env bash\n'
+                'if [[ "${!#}" == "$FAILED_SIDE" ]]; then exit 42; fi\n'
+                f'exec "{real_command}" "$@"\n'
+            )
+            wrapper.chmod(0o755)
+        env = {
+            **os.environ,
+            "PATH": f"{wrapper_dir}{os.pathsep}{os.environ['PATH']}",
+            "FAILED_SIDE": str(side),
+        }
+
+    first = _upgrade(target, kit, env=env)
+
+    assert first.returncode == 9, (first.stdout, first.stderr)
+    assert _read_manifest(target)["docs/pack.md"] == old_offer
+    if failure == "occupied":
+        assert side.read_text() == "previous offer\n"
+        side.unlink()
+    _commit_all(target, "record safe changes")
+    retry = _upgrade(target, kit)
+    assert retry.returncode == 9, (retry.stdout, retry.stderr)
+    assert side.read_text() == "v2\n"
+    assert (target / "docs" / "pack.md").read_text() == "MINE\n"
+
+
+@pytest.mark.parametrize("mode", ["install", "upgrade", "dry-run"])
+def test_case_aliases_of_control_paths_are_refused(tmp_path, mode):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = (
+        _init_repo(tmp_path / "proj")
+        if mode == "install"
+        else _installed_target(tmp_path, kit)
+    )
+    _evolve_kit(kit, {"DOCS/AI/INSTALL-MANIFEST.TXT.lock/payload": "control alias\n"})
+    before = _tree_snapshot(target)
+
+    if mode == "install":
+        res = subprocess.run(
+            ["bash", str(_kit_script(kit)), str(target)], capture_output=True, text=True
+        )
+    else:
+        res = _upgrade(target, kit, dry_run=mode == "dry-run")
+
+    assert res.returncode == 7, (res.stdout, res.stderr)
+    assert _tree_snapshot(target) == before
+    assert not (target / (MANIFEST_REL + ".lock")).exists()
+
+
+@pytest.mark.parametrize("mode", ["install", "upgrade", "dry-run"])
+def test_resolved_git_administrative_paths_are_refused(tmp_path, mode):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = (
+        _init_repo(tmp_path / "proj")
+        if mode == "install"
+        else _installed_target(tmp_path, kit)
+    )
+    _git("init", "-q", f"--separate-git-dir={target / 'gitdb'}", cwd=target)
+    (target / ".gitignore").write_text("/gitdb/\n")
+    _commit_all(target, "separate Git directory")
+    commit = _git("rev-parse", "HEAD", cwd=target)
+    _evolve_kit(kit, {"gitdb/refs/heads/from-toolkit": f"{commit}\n"})
+    before = _tree_snapshot(target)
+
+    if mode == "install":
+        res = subprocess.run(
+            ["bash", str(_kit_script(kit)), str(target)], capture_output=True, text=True
+        )
+    else:
+        res = _upgrade(target, kit, dry_run=mode == "dry-run")
+
+    assert res.returncode == 7, (res.stdout, res.stderr)
+    assert _tree_snapshot(target) == before
+    assert not (target / "gitdb" / "refs" / "heads" / "from-toolkit").exists()
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize("phase", ["source", "target"])
+def test_failed_git_status_is_refused_before_planning(tmp_path, dry_run, phase):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+    before = _tree_snapshot(target)
+    real_git = shutil.which("git")
+    wrapper_dir = tmp_path / "bin"
+    wrapper_dir.mkdir()
+    wrapper = wrapper_dir / "git"
+    wrapper.write_text(
+        '#!/usr/bin/env bash\n'
+        'if [[ "$2" == "$FAILED_REPO" && "$*" == *"status --porcelain"* ]]; then\n'
+        '  exit 42\n'
+        'fi\n'
+        f'exec "{real_git}" "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{wrapper_dir}{os.pathsep}{os.environ['PATH']}",
+        "FAILED_REPO": str(kit if phase == "source" else target),
+    }
+
+    res = _upgrade(target, kit, dry_run=dry_run, env=env)
+
+    assert res.returncode == (7 if phase == "source" else 6), (res.stdout, res.stderr)
+    assert _tree_snapshot(target) == before

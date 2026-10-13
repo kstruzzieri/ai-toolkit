@@ -109,31 +109,28 @@ copies tracked files from `starter/` and skips any path that already exists,
 reporting what it skipped. That is deliberate: an adopter's own
 `.github/copilot-instructions.md` or edited task pack must survive an install.
 
-**The consequence is that there is currently no automatic in-place update for
-existing files, and that is a known gap rather than an oversight.** Re-running
-the installer copies every tracked overlay path whose destination is absent,
-including one the adopter deliberately deleted, and leaves every present path
-untouched. It can therefore restore deletions but cannot automatically deliver
-a fix to an edited task pack.
+**In-place updates exist, but only through `--upgrade`, and only against the
+recorded baseline.** `tools/install-overlay.sh --upgrade` classifies every path
+against three facts — the manifest baseline, the file present now, and the new
+kit version — and applies only the changes those facts authorize. `--dry-run`
+prints the same plan without touching anything. The classification it must get
+right:
 
-### Why it cannot simply overwrite
+| State | Action `--upgrade` takes |
+|---|---|
+| untouched since install, kit changed | overwrite; advance the baseline |
+| edited by the adopter, kit changed | preserve; offer the kit's version as `<path>.kit-new` (`CONFLICT`) |
+| edited by the adopter, kit unchanged | preserve, no sidecar (`LOCAL`) |
+| edited to exactly the new kit version | advance the baseline (`ALIGNED`) |
+| deleted by the adopter | stay deleted (`DELETED`) |
+| new kit path, destination absent | install it (`ADDED`) |
+| new kit path, destination present | preserve; record adopter ownership (`COLLISION`) |
+| kit dropped the path, file untouched | delete it (`REMOVED`) |
+| kit dropped the path, file edited | preserve; flip to adopter-owned (`ORPHANED`) |
 
-An automatic upgrade must distinguish at least these states:
-
-| State | Correct action | Requires |
-|---|---|---|
-| untouched since install | overwrite with the new version | knowing the old version's content |
-| edited by the adopter | never clobber; surface a merge | knowing the old version's content |
-| previously installed, now absent | preserve the adopter's deletion unless they request a restore | knowing the old file list |
-| new in this kit version, destination absent | install it | the new file list and an absence check |
-| new in this kit version, destination present | preserve it as adopter-owned and report the collision | a collision check |
-| removed from this kit version | delete only when unchanged; otherwise preserve and report | knowing the old version's content and the new file list |
-
-The current `[ -e "$dest" ] || [ -L "$dest" ]` check safely skips every present
-destination, but it cannot distinguish untouched content from an edit or
-collision, nor an adopter deletion from a genuinely new kit path. Overwriting
-or restoring either kind of adopter change is the same class of loss the
-adapter-generation preflight in `tools/generate-context.sh` exists to prevent.
+This is the behaviour `dpkg` uses for conffiles. The still-deferred half is the
+three-way merge (`git merge-file`) for conflicts; sidecar-plus-manual-merge has
+to prove insufficient before that surface is added.
 
 ### What does not solve it
 
@@ -142,32 +139,111 @@ and `starter` tree OID identify at most the nominal committed source; they do no
 capture dirty source bytes or provide a per-path baseline, and an ignored receipt
 does not survive a clone.
 
-### The shape of the fix, and why the halves are sequenced
+### Upgrade decisions that read as oversights
 
-**A trusted baseline must exist before an automatic in-place upgrade.** The
-installer cannot infer one from the target contents alone. Without one it must
-retain skip-and-report behavior unless the adopter supplies a trusted baseline;
-manual comparison and merge remain available.
+**Plain install refuses to run once a manifest exists (exit 6).** The old re-run
+behaviour copied every absent path — including one the adopter deliberately
+deleted. Upgrade subsumes every legitimate re-run use case; the refusal is what
+prevents an accidental plain re-run from resurrecting deletions.
 
-1. **Record.** *(Implemented.)* The installer writes a manifest into the adopter's
-   project: the toolkit commit, the `starter` tree OID, and each installed path's
-   Git blob OID, mode, and type. It lives at `docs/ai/install-manifest.txt`, is
-   tab-separated with the path last, and records only paths the installer actually
-   installed. See "How the recording half behaves" below.
-2. **Apply.** An `--upgrade` mode compares each path's blob, mode, and type with
-   the manifest. Unchanged files are overwritten. Modified files and new-path
-   collisions preserve adopter content and surface the kit version without
-   overwriting another path. Adopter deletions stay deleted unless explicitly
-   restored. New paths are installed only when absent; removed paths are deleted
-   only when unchanged. This is the behaviour `dpkg` uses for conffiles.
-3. **Optional refinement.** When the manifest's tree object is available in a
-   toolkit checkout and the per-path baseline is known to match that tree,
-   `git merge-file` can perform a real three-way merge. Otherwise the process
-   stays at step 2.
+**A deletion stays deleted, with no `--restore` flag.** Restoring a path the
+adopter removed is the same class of loss as clobbering an edit. While the kit
+still ships the path, the managed baseline is kept so a manual copy from
+`starter/` re-enters management (as `ALIGNED` or a match) on the next run; once
+the kit drops the path, an unmanaged tombstone keeps the pathname decision
+durable so a later kit reintroduction cannot silently claim it.
 
-Direct release-archive extraction runs no installer. Until release artifacts
-carry an authoritative baseline, those installs remain manual and are not
-eligible for automatic in-place upgrades.
+**Ownership in the manifest is tri-state, and a collision never becomes
+managed.** `managed` entries carry a baseline that can authorize replacement or
+deletion — only while the current file still matches it. `unmanaged` entries
+record that an adopter owns the pathname; their tuple is only the kit version
+last offered there, and they can never authorize a write, chmod, or delete.
+Recording a managed baseline for a colliding adopter file would tell the next
+upgrade it was untouched kit content — a licence to clobber. Equal bytes do not
+convert ownership either: the adopter authored their copy, matching or not. The
+one collision that records nothing is a new kit path whose parent is a file the
+same run removes (a kit file-to-directory restructure): no adopter claims that
+path, and a tombstone would block it for good once the parent is gone, so the
+next `--upgrade` installs it instead.
+
+**A `starter/` path is never renamed by case only.** On a case-insensitive
+filesystem (the macOS and Windows defaults) the new name resolves to the old
+installed file, so the upgrade removes that file as dropped and tombstones the
+new name as a collision: the content is gone for good. Teaching the installer
+to tell the two apart costs per-component directory reads on every path; a
+test over the whole `starter/` history (any old name may still sit in a
+manifest) rules the case out at the source instead. Rename via a new name.
+
+**A successful upgrade can exit 9.** `0` means applied and nothing left for a
+person. When a conflict, template divergence, collision, orphan, unwritable
+sidecar, or recovery path remains, the changes are still applied, but the run
+exits 9 and says so on stderr. Exiting 0 there is how a scripted or CI upgrade
+reports green while a `.kit-new` sits unmerged; a distinct code (not 1) lets a
+wrapper accept it on purpose with `|| [ $? -eq 9 ]` rather than mistake it for
+a failure.
+
+**Upgrade refuses dirty managed paths (exit 6) before planning anything.** This
+is what keeps an upgrade reviewable: afterwards `git status` shows exactly what
+the kit changed, and `git restore` reverses the tracked part of it. The check is
+scoped to managed paths and the manifest — unrelated work in progress and dirty
+adopter-owned paths do not block.
+
+**`*.kit-new` sidecars are deliberately NOT in `gitignore-additions.txt`.** An
+unresolved conflict artifact should stay visible in `git status` until someone
+merges and deletes it. Ignoring it is how a kit fix silently never lands.
+
+**Template divergence reports as `TEMPLATE`, not `CONFLICT`.**
+`docs/ai/PROJECT-CONTEXT.md` and `docs/ai/ai-kit.yaml` are fill-in contracts;
+every real install diverges from them. Reporting that as a conflict on every
+upgrade is the noise that gets real conflicts skimmed past. Same action, honest
+status. A `.github/copilot-instructions.md` carrying the generator marker gets
+no sidecar at all: its correct refresh is rerunning `generate-context.sh`, and a
+sidecar would only invite merging into a file the generator overwrites.
+
+**A v1 manifest is refused, not migrated.** v1 recorded only installed paths, so
+it cannot prove which skipped paths were adopter-owned collisions. Guessing
+invents ownership. There are no known v1 installs; the safe migration is
+reinstalling to record a v2 baseline. That reinstall records every file already
+present as adopter-owned, so later kit changes to those paths arrive as
+`.kit-new` sidecars rather than in-place updates: degraded, never wrong.
+
+**Both object-ID widths are accepted, but never mixed.** A SHA-1 checkout cannot
+verify SHA-256 baselines or vice versa; comparing across formats would
+misclassify every path, so a cross-format manifest is refused outright (exit 6).
+
+**A failed Git inventory is not an empty overlay.** Bash 3.2 does not propagate
+process-substitution failures. Source enumeration and target status therefore
+append an empty NUL-delimited completion record only after Git succeeds, and
+the reader refuses an incomplete stream. Otherwise a failed source enumeration
+looks like the kit dropped every managed file and authorizes their deletion.
+Unmerged source index entries are also refused (exit 7): Git lists a pathname
+once per conflict stage, which cannot become a unique install baseline.
+
+**Publication uses POSIX `link`, not `ln`.** `ln` treats an existing directory
+operand as a container and can report success after publishing inside it. The
+installer requires `link`, which treats the destination as an exact pathname
+and refuses an existing directory or symlink. Publication and rollback use the
+same primitive so a raced directory cannot consume a replacement or an original.
+
+**Manifest NUL bytes are rejected before Bash reads lines.** Bash cannot preserve
+them for path validation; on macOS it can truncate a path at the NUL and assign
+a genuine baseline to an unrelated adopter file. The byte-level check precedes
+even reading the marker. Control path names are reserved without regard to ASCII
+case on every platform, and existing ancestors are checked by inode against the
+target's Git directory and common directory, including separate Git directories.
+
+**A blocked offer does not advance an existing unmanaged tuple.** An occupied or
+failed sidecar retains the previous offer so removing the obstruction and
+retrying can deliver the new bytes. A successful offer is still recorded once;
+dismissing its sidecar does not make it come back. Newly observed collisions
+must still record an unmanaged tombstone even when their sidecar is blocked,
+so a later deletion cannot let the kit claim an adopter-owned pathname.
+
+Direct release-archive extraction runs no installer, observes no collisions, and
+records no manifest. Those installs remain manual and are not eligible for
+`--upgrade`; the installer says so rather than inferring a baseline from target
+bytes. A prebuilt manifest inside `starter/` cannot fix this — it could not know
+which paths the adopter already owned or which bytes actually landed.
 
 ### How the recording half behaves
 
@@ -183,17 +259,20 @@ different sources. Hashing uses `--no-filters`: source or global Git clean filte
 may canonicalize distinct byte sequences to the same blob, which cannot prove that
 an adopter file is unchanged.
 
-**A re-run merges into the existing manifest instead of replacing it.** The
-installer copies only the paths whose destination is absent, so a manifest built
-from that run alone would describe those paths and drop every entry from the
-first install. The baseline for the untouched majority would disappear silently,
-making exactly the paths an upgrade exists to update permanently ineligible for
-it.
+**An upgrade rewrites the whole manifest from the classification, never
+incrementally.** Every entry — advanced, retained, flipped to unmanaged, or
+dropped — comes out of the same decision table that chose the file action, so
+the recorded state can never disagree with the applied state. It is published
+last: a run that dies before manifest publication leaves the old baseline, which
+makes the next run classify half-applied paths as adopter-modified and preserve
+them — stale, but failing toward preservation, never toward clobbering.
 
-**Skipped paths are absent from the manifest, deliberately.** A skipped
+**Skipped paths get an `unmanaged` entry, never a managed baseline.** A skipped
 destination holds adopter content. Recording a kit baseline for it would tell a
 later upgrade that the adopter's own file was untouched kit content, which is a
-licence to clobber it.
+licence to clobber it. The unmanaged entry records only which kit version was
+offered at that pathname, so a later upgrade can tell a newer kit offer from
+adopter bytes without ever claiming the path.
 
 **A pre-existing file at the manifest path aborts the install (exit 6) rather
 than being overwritten or merged into.** Anything there that this installer did
@@ -252,11 +331,11 @@ reviewable as an ordinary diff; the cost is one file in the adopter's repository
 that they did not author.
 
 **A missing manifest must degrade, never guess.** Without a trusted external
-baseline, adopter edits are indistinguishable from untouched kit content. That
-case must fall back to the current skip-and-report behaviour and say plainly
-that it cannot upgrade in place. Inferring a baseline from mtimes, from the
-adopter's git history, or from "it looks unmodified" reintroduces exactly the
-silent-clobber failure the copy-only install was written to avoid.
+baseline, adopter edits are indistinguishable from untouched kit content.
+`--upgrade` refuses that case outright and says the install is manual-only.
+Inferring a baseline from mtimes, from the adopter's git history, or from "it
+looks unmodified" reintroduces exactly the silent-clobber failure the copy-only
+install was written to avoid.
 
 ---
 

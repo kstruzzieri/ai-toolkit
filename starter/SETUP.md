@@ -15,18 +15,34 @@ overwriting them. Alternatively, download a release zip and extract the **conten
 at your project root — that is the recommended path for new projects that do not have this repo
 checked out.
 
-**Re-running the installer later does not update existing paths.** It copies every tracked overlay
-path whose destination is absent — including one you deliberately deleted — and leaves every present
-path untouched. To pick up changes safely, compare the newer `starter/` tree with your installed copy
-and merge by hand.
-
 The installer also writes `docs/ai/install-manifest.txt`, recording the toolkit commit, the `starter`
-tree, and the Git blob OID and mode of each file it installed. **Commit it.** It is the baseline that
-lets a future upgrade tell untouched kit content from a file you edited; nothing can reconstruct it
-from the installed files afterwards. Paths the installer skipped are deliberately absent from it —
-those are yours. Do not edit it by hand, and do not move it under `docs/ai/state/`, which
-`gitignore-additions.txt` ignores. If you installed from a release archive instead, there is no
-manifest and no installer run to write one.
+tree, and the ownership, Git blob OID, and mode of each path it observed. **Commit it.** It is the
+baseline that lets an upgrade tell untouched kit content from a file you edited; nothing can
+reconstruct it from the installed files afterwards. Paths the installer skipped are recorded as
+`unmanaged` — yours, never overwritten. Do not edit it by hand, and do not move it under
+`docs/ai/state/`, which `gitignore-additions.txt` ignores. If you installed from a release archive
+instead, there is no manifest, and upgrades stay manual.
+
+**To pick up a newer toolkit, run the upgrade — a plain re-run refuses once a manifest exists**
+(it would restore paths you deliberately deleted):
+
+```bash
+path/to/ai-toolkit/tools/install-overlay.sh --upgrade your-project
+```
+
+Add `--dry-run` to see the plan without changing anything. The upgrade updates files you never
+touched, deletes files the kit dropped (only if you never touched them), and installs new kit
+files. Anything you edited, deleted, or created yourself is preserved; where the kit has a newer
+version of a file you edited, it is offered beside it as `<path>.kit-new` to merge and delete.
+Commit or stash changes to installed files first — the upgrade refuses to run over uncommitted
+changes to the paths it manages, so that afterwards `git status` shows exactly what it did.
+After merging a `.kit-new` for `docs/ai/PROJECT-CONTEXT.md`, rerun `tools/generate-context.sh`
+if you use generated adapters.
+
+Exit status `9` is not a failure: the upgrade was applied, but at least one path printed above
+needs your decision before you commit. `0` means nothing needs you; any other nonzero status means
+the upgrade was refused or rolled back. In a script, accept 9 explicitly:
+`... --upgrade your-project || [ $? -eq 9 ]`.
 
 ## Step 2: Fill in your project context
 

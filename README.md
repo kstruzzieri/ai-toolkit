@@ -33,9 +33,34 @@ complete the multi-tool adapter step below, or follow the Copilot-only path in
 
 The installer copies only git-tracked files and never overwrites anything you already have —
 it lists what it skipped so you can merge those by hand. It also records what it installed in
-`docs/ai/install-manifest.txt`; commit that file, since it is the baseline a future upgrade needs. Copying by hand works too, but
+`docs/ai/install-manifest.txt`; commit that file, since it is the baseline every upgrade
+verifies against. Copying by hand works too, but
 `cp -Rn path/to/ai-toolkit/starter/. your-project/` will also copy untracked build artifacts
 sitting in `starter/` and tells you nothing about collisions.
+
+When the toolkit changes, pull the newer checkout and upgrade in place:
+
+```bash
+path/to/ai-toolkit/tools/install-overlay.sh --upgrade your-project
+```
+
+To preview without changing anything (the flag order is fixed):
+
+```bash
+path/to/ai-toolkit/tools/install-overlay.sh --upgrade --dry-run your-project
+```
+
+Files you never touched are updated; files you edited or deleted are left alone, with the
+kit's version offered beside a conflict as `<path>.kit-new`. The upgrade refuses to run while
+installed files have uncommitted changes, so afterwards `git status` shows exactly what the
+kit changed. Installs extracted from a release archive have no manifest and stay manual.
+
+The exit status separates "done" from "done, but look": `0` means the upgrade was applied and
+nothing needs you; `9` means it was applied (or, with `--dry-run`, would be) but a path needs a
+decision — a `CONFLICT`, `TEMPLATE`, `COLLISION`, or `ORPHANED` line, a sidecar that could not
+be written, or a preserved recovery path. Any other nonzero status means the upgrade was refused
+or rolled back. A script that should accept 9 can run
+`tools/install-overlay.sh --upgrade your-project || [ $? -eq 9 ]`.
 
 The installer therefore requires a Git checkout of this repository. From a release archive,
 copy `starter/.` directly instead; archives have no untracked build artifacts, and
