@@ -874,6 +874,113 @@ def test_refuses_a_symlinked_manifest_parent_before_copying(tmp_path):
     assert not any(outside.iterdir())
 
 
+@pytest.mark.parametrize(
+    ("mode", "disk_name", "kit_path"),
+    [
+        ("install", "Docs", None),  # the manifest's own parent
+        ("install", "Tools", "tools/readme.md"),  # every kit leaf there exists
+        ("upgrade", "Tools", "tools/check.sh"),
+    ],
+)
+def test_refuses_a_case_variant_destination_parent(tmp_path, mode, disk_name, kit_path):
+    # On a case-insensitive filesystem the kit's docs/ resolves to an existing
+    # Docs/, so Git tracks Docs/... while the manifest records docs/...; the
+    # case-sensitive literal pathspecs then refuse every later --upgrade as
+    # "not tracked", naming the wrong cause. A path skipped there must refuse
+    # too: the next upgrade would offer it a sidecar and refuse only then.
+    (tmp_path / "probe").mkdir()
+    if not (tmp_path / "PROBE").exists():
+        pytest.skip("needs a case-insensitive filesystem")
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    if mode == "install":
+        target = _init_repo(tmp_path / "proj")
+    else:
+        target = _installed_target(tmp_path, kit)
+    (target / disk_name).mkdir()
+    (target / disk_name / "readme.md").write_text("mine\n")
+    if kit_path:
+        _evolve_kit(kit, {kit_path: "kit\n"})
+    before = _tree_snapshot(target)
+
+    if mode == "install":
+        res = subprocess.run(
+            ["bash", str(_kit_script(kit)), str(target)], capture_output=True, text=True
+        )
+    else:
+        res = _upgrade(target, kit)
+
+    assert res.returncode == 5, (res.stdout, res.stderr)
+    assert f'"{disk_name.lower()}" exists on disk as "{disk_name}"' in res.stderr
+    assert _tree_snapshot(target) == before
+    assert sorted(p.name for p in (target / disk_name).iterdir()) == ["readme.md"]
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_upgrade_diagnoses_a_case_variant_parent_in_an_old_install(tmp_path, dry_run):
+    (tmp_path / "probe").mkdir()
+    if not (tmp_path / "PROBE").exists():
+        pytest.skip("needs a case-insensitive filesystem")
+    kit = _make_kit(tmp_path / "kit", {"tools/readme.md": "v1\n"})
+    script = _kit_script(kit)
+    current_script = script.read_bytes()
+    # This committed installer predates the parent spelling check. It writes
+    # into Tools/ while recording tools/ in the manifest.
+    script.write_text(_git(
+        "show", "f00a3dcefbc45ed6ea1fde6b58f3e7ee3bbf6f6c:tools/install-overlay.sh"
+    ))
+    target = _init_repo(tmp_path / "proj")
+    (target / "Tools").mkdir()
+    subprocess.run(
+        ["bash", str(script), str(target)], capture_output=True, text=True, check=True
+    )
+    _commit_all(target, "old case-variant install")
+    assert _git("ls-files", "--", "Tools/readme.md", cwd=target) == "Tools/readme.md"
+    assert _read_manifest(target)["tools/readme.md"][0] == "managed"
+    script.write_bytes(current_script)
+    before = _tree_snapshot(target)
+
+    res = _upgrade(target, kit, dry_run=dry_run)
+
+    assert res.returncode == 5, (res.stdout, res.stderr)
+    assert '"tools" exists on disk as "Tools"' in res.stderr
+    assert "not tracked" not in res.stderr
+    assert _tree_snapshot(target) == before
+    assert not (target / (MANIFEST_REL + ".lock")).exists()
+
+
+def test_install_reports_a_parent_that_is_not_a_directory(tmp_path):
+    # mkdir -p used to die here under set -e: exit 1 and a raw "File exists".
+    # A path under an adopter file is a collision like any other: skipped,
+    # reported with its reason, and tombstoned so no upgrade ever claims it.
+    kit = _make_kit(tmp_path / "kit", {".github/x.md": "kit\n", "docs/pack.md": "v1\n"})
+    target = _init_repo(tmp_path / "proj")
+    (target / ".github").write_text("MINE\n")
+
+    res = subprocess.run(
+        ["bash", str(_kit_script(kit)), str(target)], capture_output=True, text=True
+    )
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert ".github/x.md (its parent .github is not a directory)" in res.stdout
+    assert (target / ".github").read_text() == "MINE\n"
+    assert (target / "docs" / "pack.md").read_text() == "v1\n"
+    assert _read_manifest(target)[".github/x.md"][0] == "unmanaged"
+    _commit_all(target, "install")
+    assert _upgrade(target, kit).returncode == 0
+
+    # The manifest's own parent cannot be skipped around: refuse before the lock.
+    other = _init_repo(tmp_path / "other")
+    (other / "docs").write_text("MINE\n")
+
+    res = subprocess.run(
+        ["bash", str(_kit_script(kit)), str(other)], capture_output=True, text=True
+    )
+
+    assert res.returncode == 6, (res.stdout, res.stderr)
+    assert "docs is not a directory" in res.stderr
+    assert sorted(p.name for p in other.iterdir()) == [".git", "docs"]
+
+
 def test_refuses_a_symlinked_source_overlay_path(tmp_path):
     # cp -p follows a symlink, so it would copy content from wherever the link
     # points and record it as a regular blob the kit never shipped.

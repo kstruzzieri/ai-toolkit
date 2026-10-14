@@ -110,17 +110,59 @@ manifest_entry_re_other="^(managed|unmanaged) (100644|100755) blob [0-9a-f]{$oth
 generated_copilot_marker='<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; run tools/generate-context.sh -->'
 
 # Writing through a symlinked destination directory lands overlay files outside
-# the target repo entirely.
+# the target repo entirely. A case-variant one (the kit's docs/ resolving to an
+# existing Docs/ on a case-insensitive filesystem) lands them where Git tracks a
+# spelling the manifest never records, so every later --upgrade is refused at
+# the cleanliness preflight as "not tracked". The spelling comes from listing
+# the parent, because a glob returns names as stored: pwd -P can echo the typed
+# spelling back (Bash's builtin always does, MSYS2's getcwd can too).
 assert_unsymlinked_parents() {
-  local rel=$1 probe
+  local rel=$1 probe entry real
   probe=$(dirname "$target/$rel")
   while [ "$probe" != "$target" ]; do
     if [ -L "$probe" ]; then
       echo "error: symlinked destination directory for $rel: $probe" >&2
       exit 5
     fi
+    if [ -d "$probe" ]; then
+      real=""
+      for entry in "${probe%/*}"/* "${probe%/*}"/.*; do
+        if [ "${entry##*/}" = "${probe##*/}" ]; then
+          real=${entry##*/}
+          break
+        fi
+        # A symlink that resolves to the directory is not its name.
+        if [ ! -L "$entry" ] && [ "$entry" -ef "$probe" ]; then real=${entry##*/}; fi
+      done
+      if [ -z "$real" ]; then
+        echo "error: cannot list ${probe%/*} to verify the spelling of ${probe##*/} for $rel" >&2
+        exit 5
+      fi
+      if [ "$real" != "${probe##*/}" ]; then
+        echo "error: case-variant destination directory for $rel: the kit's \"${probe##*/}\" exists on disk as \"$real\"" >&2
+        echo "       Git would track the on-disk spelling, which no later --upgrade can match." >&2
+        exit 5
+      fi
+    fi
     probe=$(dirname "$probe")
   done
+}
+
+# Ancestors of every output path must be real directories or absent. A
+# symlinked or case-variant ancestor exits 5 (above); an existing non-directory
+# ancestor makes the leaf a structural collision.
+ancestors_are_dirs() { # on failure, sets blocking_rel to that ancestor
+  local rel=$1 probe
+  assert_unsymlinked_parents "$rel"
+  probe=$(dirname "$target/$rel")
+  while [ "$probe" != "$target" ]; do
+    if [ -e "$probe" ] && [ ! -d "$probe" ]; then
+      blocking_rel=${probe#"$target"/}
+      return 1
+    fi
+    probe=$(dirname "$probe")
+  done
+  return 0
 }
 
 assert_regular_source() {
@@ -228,7 +270,13 @@ is_template() {
 # which would hide the manifest from git status and ordinary git add, and an
 # ignored receipt does not survive a clone. See docs/DECISIONS.md.
 assert_not_git_admin "$manifest_rel" "manifest" 6
-assert_unsymlinked_parents "$manifest_rel"
+# The manifest cannot be skipped like a colliding overlay path, and the lock's
+# mkdir -p would otherwise die on a non-directory parent with a raw error.
+if ! ancestors_are_dirs "$manifest_rel"; then
+  echo "error: $blocking_rel is not a directory, so $manifest_rel cannot live under it" >&2
+  echo "       Move it aside; the install baseline is always recorded at that path." >&2
+  exit 6
+fi
 if [ -L "$manifest" ] || { [ -e "$manifest" ] && [ ! -f "$manifest" ]; }; then
   echo "error: $manifest_rel exists and was not written by this installer" >&2
   echo "       Move it aside; the install baseline must not be written over it." >&2
@@ -538,6 +586,19 @@ if [ "$mode" = install ]; then
     rel=${s_rels[$i]}
     tracked="starter/$rel"
     dest="$target/$rel"
+    # Parents first, even under an existing destination: a skip below a
+    # symlinked or case-variant parent would only refuse later, when --upgrade
+    # offers it a sidecar. A parent that is not a directory is adopter content
+    # too, and mkdir -p would die on it: same skip, report, and tombstone, as
+    # upgrade's COLLISION.
+    if ! ancestors_are_dirs "$rel"; then
+      skipped_list="$skipped_list  $rel (its parent $blocking_rel is not a directory)
+"
+      skipped_count=$((skipped_count + 1))
+      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_oids[$i]} $toolkit_commit $starter_tree	$rel
+"
+      continue
+    fi
     if [ -e "$dest" ] || [ -L "$dest" ]; then
       skipped_list="$skipped_list  $rel
 "
@@ -551,7 +612,6 @@ if [ "$mode" = install ]; then
 "
       continue
     fi
-    assert_unsymlinked_parents "$rel"
     # `blob` below is a literal, so regular-file-ness has to be a checked
     # invariant rather than an assumption: cp -p follows a symlink, which would
     # both copy content from wherever it points and record a mode the kit never
@@ -654,6 +714,8 @@ git_target ls-files --error-unmatch -- ":(literal)$manifest_rel" >/dev/null 2>&1
 for ((i = 0; i < ${#m_path[@]}; i++)); do
   [ "${m_own[$i]}" = managed ] || continue
   rel=${m_path[$i]}
+  # Diagnose old case-mismatched installs before Git's literal pathspecs.
+  assert_unsymlinked_parents "$rel"
   dest="$target/$rel"
   if [ -e "$dest" ] || [ -L "$dest" ]; then
     git_target ls-files --error-unmatch -- ":(literal)$rel" >/dev/null 2>&1 ||
@@ -730,23 +792,6 @@ current_state() { # sets cur_type cur_oid cur_mode for target-relative $1
   else
     cur_type=other
   fi
-}
-
-# Ancestors of every planned output must be real directories or absent. A
-# symlinked ancestor exits 5 (the write would land outside the repo); an
-# existing non-directory ancestor makes the leaf a structural collision.
-ancestors_are_dirs() { # on failure, sets blocking_rel to that ancestor
-  local rel=$1 probe
-  assert_unsymlinked_parents "$rel"
-  probe=$(dirname "$target/$rel")
-  while [ "$probe" != "$target" ]; do
-    if [ -e "$probe" ] && [ ! -d "$probe" ]; then
-      blocking_rel=${probe#"$target"/}
-      return 1
-    fi
-    probe=$(dirname "$probe")
-  done
-  return 0
 }
 
 while IFS= read -r p; do

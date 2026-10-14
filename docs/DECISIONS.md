@@ -174,6 +174,17 @@ to tell the two apart costs per-component directory reads on every path; a
 test over the whole `starter/` history (any old name may still sit in a
 manifest) rules the case out at the source instead. Rename via a new name.
 
+**An existing destination directory spelled differently from the kit's is
+refused (exit 5), not written through.** On a case-insensitive filesystem the
+kit's `docs/` resolves to an adopter's `Docs/`, so Git tracks `Docs/...` while
+the manifest records `docs/...`, and every later `--upgrade` is refused at the
+cleanliness preflight (its literal pathspecs are case-sensitive) with a message
+naming the wrong cause. The on-disk spelling comes from listing the parent
+directory, never from `pwd -P`: Bash's builtin echoes the typed spelling back
+(MSYS2's `getcwd` can too), so the check would never fire. Install refuses
+even when every kit file there already exists; skipping them would only defer
+the refusal to the first upgrade that offers one a sidecar.
+
 **A successful upgrade can exit 9.** `0` means applied and nothing left for a
 person. When a conflict, template divergence, collision, orphan, unwritable
 sidecar, or recovery path remains, the changes are still applied, but the run
