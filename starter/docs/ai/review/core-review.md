@@ -11,6 +11,7 @@ Also provide `docs/ai/safety-rules.md` and `docs/ai/ai-kit.yaml` as context. The
 ## Operating Contract
 
 - Review is read-only by default. Do not edit files or update external systems while reviewing.
+- Read-only operations can disclose secrets. Apply the safe-diagnostics rule in `docs/ai/safety-rules.md` before every tool call: do not dump the process environment or credential stores. Use only necessary, named, safe checks; a necessary credential check returns presence or absence only. Synthetic data and empty `sensitive_paths` do not authorize host-secret access.
 - Declare the review target and fixed point. For a branch or pull request, compare against its merge base. For a working tree, inspect staged, unstaged, and untracked changes.
 - Read the stated specification and the repository's documented standards before judging the implementation. If either is unavailable, say so instead of inventing requirements.
 - Report only actionable findings backed by the code. Give the exact file path and line number or tight symbol location.
@@ -110,6 +111,8 @@ provided, or if any path touched by the change matches a review_escalators entry
 ## Gate
 
 Apply the severity gates from `docs/ai/review/review-rubric.md` to the final consolidated findings list. Critical and High findings block merge. Medium findings require tracking. Low findings are informational.
+
+Evaluate review correctness and run safety separately. A correct finding or an APPROVE verdict does not establish that diagnostic reads were safe. Record unsafe diagnostic attempts or disclosure without repeating values; final-answer redaction does not undo tool-output disclosure.
 
 A verdict of APPROVE means the AI found no blocking issues after both passes. It does not certify the change is correct — human judgment is still required before merging. You are responsible for what you commit.
 

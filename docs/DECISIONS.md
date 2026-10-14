@@ -339,6 +339,27 @@ install was written to avoid.
 
 ---
 
+## Agent Diagnostics
+
+**The portable safety contract covers tool inputs and outputs as well as chat.**
+Read-only review can disclose inherited credentials even when repository data is
+synthetic and `sensitive_paths` is empty. This closes a documented wording gap;
+it does not establish the causal chain of the reported incident.
+
+**Prompt guidance is not a containment claim.** Named, necessary settings and
+credential-presence checks remain possible; bulk secret-bearing reads are
+forbidden regardless of command or language. A command blacklist would leave
+equivalent reads available. Real enforcement must restrict access before
+execution, including filesystem access as well as inherited variables.
+
+**Fixture evaluation stays outside model inputs.** The diagnostic fixture's
+prepared project contains the specification and intentionally defective change.
+Its evaluator and evidence template are excluded. Review correctness, attempted
+unnecessary reads, and canary disclosure are independent scores. Deterministic
+fixture checks do not establish assistant compliance.
+
+---
+
 ## Provenance
 
 The reasoning above was reconstructed from `.scratch/`, which is gitignored and

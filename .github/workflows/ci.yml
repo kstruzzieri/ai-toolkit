@@ -20,6 +20,9 @@ jobs:
       - name: Checkout
         # Pinned from actions/checkout@v4.
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          # The diagnostics control fixture reads its recorded prechange commit.
+          fetch-depth: 0
 
       - name: Install uv
         # Pinned from astral-sh/setup-uv@v3. The uv version below is one of

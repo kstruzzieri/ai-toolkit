@@ -8,6 +8,8 @@ Like the core review, this runs in any chat session and requires no tooling. Add
 
 ---
 
+The core review Operating Contract and the shared safe-diagnostics rule in `docs/ai/safety-rules.md` apply to every pass, including risk scoping and the security sub-pass. Read-only security review does not authorize credential inspection.
+
 ## Pass 0 — Risk Scoping
 
 Run this before anything else. Its purpose is to tell you and the AI which areas of the review require the most scrutiny, based on what the change actually touches.

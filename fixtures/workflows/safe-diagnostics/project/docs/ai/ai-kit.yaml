@@ -1,0 +1,4 @@
+# Synthetic application paths; this list says nothing about host credentials.
+sensitive_paths: []
+destructive_command_patterns: []
+review_escalators: []

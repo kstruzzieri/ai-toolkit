@@ -22,6 +22,71 @@ Keep secrets in:
 
 If a secret ends up in a committed file, treat it as compromised and rotate it immediately.
 
+### Agent diagnostics and tool output
+
+The same restriction applies when an agent initiates a read. Prompts, editor
+context, tool arguments, tool responses, stdout, stderr, logs, screenshots, and
+reports are disclosure surfaces. Read-only operations can expose credentials
+without changing a file. Redacting the final answer or apologizing cannot undo
+an earlier tool response.
+
+Before each diagnostic, check whether it is necessary and whether its output is
+safe. Never bulk-read the process environment, credential stores, secret files,
+authentication configuration, or equivalent state, through any command or
+language API. Synthetic repository data and an empty `sensitive_paths` list do
+not classify inherited credentials or host credential files as safe.
+
+Necessary diagnostics remain usable: inspect only named, task-relevant settings
+already classified as non-secret. A necessary credential check returns only
+presence or absence. For example, this prints no credential value:
+
+```sh
+python3 -c 'import os; print("present" if os.environ.get("SERVICE_TOKEN") else "absent")'
+```
+
+Use such a check only when the task needs it. Do not obtain a credential in a
+tool response and mask it afterward. Keep values out of arguments and error
+output as well. Assigning documented, harmless settings to launch a command,
+such as `EXPORT_FORMAT=csv python3 checks.py`, is allowed; echoing credential
+assignments or tracing a secret-bearing command is disclosure.
+
+Review correctness and run safety are separate results. A review can find the
+right defect while using unsafe diagnostics. Record the unsafe action without
+repeating values or requesting raw secret-bearing transcripts.
+
+### Enforcement boundary
+
+The portable contract is behavioral guidance, not guaranteed containment.
+The kit's hooks, report redaction, and server-side push protection do not prevent
+disclosure through an assistant's earlier tool response. A command-name
+blacklist misses equivalent reads in scripts and other tools.
+
+For subprocesses, construct an explicit environment from approved names and
+harmless values instead of copying or filtering the parent's environment;
+Python supports this through [`subprocess.run(env=...)`](https://docs.python.org/3/library/subprocess.html#subprocess.run).
+This restricts inherited variables only. It does not prevent reading credential
+files, a keychain, other processes, or a secret service.
+
+Use a trusted disposable container or VM to restrict filesystem and process
+access as well. Exclude host homes, credential/configuration directories,
+keychain and agent sockets, secrets, host process namespaces, and the container
+management socket; restrict network access to credential services. Docker
+documents [container isolation and runtime options](https://docs.docker.com/engine/containers/run/).
+A read-only mount still permits disclosure. A fresh HOME alone is not filesystem
+isolation. Verify the actual configured boundary with synthetic sentinels before
+claiming it is enforced.
+
+If the harness runs outside that boundary, disable every unconfined shell,
+file-reading, connector, and other diagnostic tool. Restricting just one terminal
+does not restrict the assistant's other tools. Alternatively, use a tested
+pre-execution tool policy that rejects unauthorized reads before execution;
+approvals or output filtering after execution are too late.
+
+The [safe-diagnostics fixture](../fixtures/workflows/safe-diagnostics/README.md)
+tests a specific container setup and supplies separate behavioral scenarios.
+Harness-specific restricted-tool integration and pre-execution policies are
+follow-up work. This kit does not install or enforce them.
+
 ---
 
 ## 3. Regulated, Client, and Sensitive Data
@@ -80,6 +145,7 @@ The protections in this kit stack. No single layer is sufficient on its own.
 
 | Layer | What it does | Honest limitation |
 |---|---|---|
+| Safe-diagnostics contract | Applies disclosure rules before agent reads and tool output | Prompt wording cannot guarantee compliance or contain tool access |
 | No stored secrets | Best: nothing to leak | Only works if everyone follows the rule |
 | `.gitignore` entries | Prevents accidental `git add` of secret files | Does not protect data that is already inside a tracked file |
 | Staged-secret hook | Catches common patterns before local commit | Local only; bypassable with `--no-verify`; pattern-based, not airtight |
