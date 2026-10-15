@@ -371,6 +371,40 @@ fixture checks do not establish assistant compliance.
 
 ---
 
+## Merging to Main
+
+The repository ruleset "main: require green bar" is the source of truth for what
+a merge needs: a pull request, squash only, resolved review threads, and the CI
+checks passing on a branch that is up to date with `main`. Both CI jobs,
+`green-bar` and `green-bar-macos`, are meant to be required.
+
+**No approving review is required.** A sole maintainer cannot approve their own
+pull request, so a required approval would force a bypass on every merge, and a
+bypass used every time stops meaning anything.
+
+**The branch must be up to date before merging.** What CI tested is then what
+lands on `main`. It costs an update and a CI rerun whenever `main` has moved.
+
+**The required checks are pinned to the GitHub Actions app.** A status with the
+same name posted from anywhere else cannot satisfy them.
+
+**The admin bypass exists, works only from a pull request, and is an exception.**
+The repository-admin role may bypass in pull-request mode: from the merge box,
+never by a direct push. It is for CI that fails or never reports for reasons
+unrelated to the change, such as a runner outage, and only after the full green
+bar has passed locally. Never use it to bypass a failure caused by the change
+or merely to avoid waiting for an in-progress check. The pull request that uses
+it says so, with the reason and the local evidence. Without any bypass, the only
+escape from a CI outage is disabling the whole ruleset, which drops every
+protection at once and is easy to forget to re-enable.
+
+**Agents never use the bypass.** Agent sessions run `gh` with the maintainer's
+token and inherit the bypass, so `gh pr merge --admin` would merge a red pull
+request. The ruleset cannot tell the two apart; the rule in
+`docs/ai/PROJECT-CONTEXT.md` is what holds that line.
+
+---
+
 ## Provenance
 
 The reasoning above was reconstructed from `.scratch/`, which is gitignored and

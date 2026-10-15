@@ -14,7 +14,21 @@ permissions:
 
 jobs:
   green-bar:
-    runs-on: ubuntu-latest
+    # Each name is a required status check on main, so it must stay fixed: a
+    # matrix job without an explicit name reports as "green-bar (<os>)", the
+    # required "green-bar" check then never arrives, and every PR blocks.
+    # macOS runs the case-variant install test that skips on Linux's
+    # case-sensitive filesystem, and the installer under BSD userland.
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: green-bar
+            os: ubuntu-latest
+          - check: green-bar-macos
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - name: Checkout

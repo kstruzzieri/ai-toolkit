@@ -113,6 +113,9 @@ the debug demo needs.
   a file carrying an `AUTO-GENERATED` marker.
 - Decisions that would read as oversights go in `docs/DECISIONS.md`, with the
   concrete failure each one prevents.
+- **Never bypass the `main` ruleset.** No `gh pr merge --admin`, no merging a
+  pull request whose required checks are red or still running. The bypass is
+  the maintainer's alone; see `docs/DECISIONS.md` (Merging to Main).
 
 ---
 
