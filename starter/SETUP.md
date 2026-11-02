@@ -157,7 +157,9 @@ Inputs: $ARGUMENTS
 Use the `ai-` prefix to avoid collisions with built-in commands.
 
 For Codex and Copilot harness sessions, put the same `SKILL.md` content under
-`.agents/skills/<your-slug>/`. For Local harness prompt-file invocation in VS Code, create
+`.agents/skills/<your-slug>/`, without the `argument-hint` and `Inputs: $ARGUMENTS` lines:
+those harnesses do not substitute `$ARGUMENTS`, and the text you type after the skill name
+reaches them as part of your message. For Local harness prompt-file invocation in VS Code, create
 `.github/prompts/<your-slug>.prompt.md` with the same pointer body and Copilot frontmatter
 (`name`, `agent`, `description`, `argument-hint`).
 

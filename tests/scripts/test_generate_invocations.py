@@ -191,6 +191,21 @@ def test_every_harness_gets_the_same_missing_context_rule(tmp_path):
         assert gi.MISSING_CONTEXT_RULE in text, artifact
 
 
+def test_only_claude_skills_carry_the_arguments_placeholder(tmp_path):
+    # Claude Code substitutes $ARGUMENTS. Codex and the Copilot CLI, which read
+    # .agents/skills, passed "Inputs: $ARGUMENTS" to the model literally (P1.1).
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    reg["workflows"][0]["harnesses"] = ["claude", "codex", "copilot"]
+    gi.emit(reg, tmp_path)
+    claude = (tmp_path / ".claude" / "skills" / "ai-debug" / "SKILL.md").read_text()
+    assert claude.endswith("Inputs: $ARGUMENTS\n")
+    codex = (tmp_path / ".agents" / "skills" / "ai-debug" / "SKILL.md").read_text()
+    copilot = (tmp_path / ".github" / "prompts" / "ai-debug.prompt.md").read_text()
+    assert "$ARGUMENTS" not in codex
+    assert "$ARGUMENTS" not in copilot
+
+
 def test_cleanup_removes_orphan_marker_files_and_empty_dirs(tmp_path):
     gi = _load_module()
     reg = _write_registry(tmp_path)

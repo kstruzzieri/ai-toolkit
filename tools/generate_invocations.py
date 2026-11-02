@@ -86,7 +86,6 @@ def _skill_body(wf: dict) -> str:
         "From the current project root, first load `docs/ai/PROJECT-CONTEXT.md`, "
         "`docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` when present.\n"
         + MISSING_CONTEXT_RULE
-        + "Inputs: $ARGUMENTS\n"
     )
 
 
@@ -95,11 +94,14 @@ def render_claude_skill(wf: dict) -> str:
         "name": wf["slug"],
         "description": wf["description"],
         "argument-hint": wf["argument_hint"],
-    }) + _skill_body(wf)
+    }) + _skill_body(wf) + "Inputs: $ARGUMENTS\n"
 
 
 def render_codex_skill(wf: dict) -> str:
     # Codex documents only name + description as required skill metadata.
+    # No $ARGUMENTS line: Codex and the Copilot CLI both read .agents/skills and
+    # pass it through literally; the text after the skill name reaches the model
+    # in the user's message.
     return _frontmatter({
         "name": wf["slug"],
         "description": wf["description"],
