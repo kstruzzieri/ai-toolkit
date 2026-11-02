@@ -52,8 +52,12 @@ If you only use GitHub Copilot and do not need multi-tool context, you may edit 
 
 VS Code applies `.github/copilot-instructions.md` to Copilot Chat only while the setting
 `github.copilot.chat.codeGeneration.useInstructionFiles` is enabled (it is by default).
-To confirm it is being read, expand the **References** list on any Copilot Chat response —
-the file should appear there. If it does not, check that setting first.
+To confirm VS Code found the file, run **Chat: Open Customizations** from the Command Palette;
+it should be listed. To confirm Copilot uses it, ask about something stated only in that file.
+As of VS Code 1.144, responses no longer show a **References** list to check. If the answer
+ignores the file, check that setting first. If the setting does not appear in Settings at all,
+Copilot is disabled in your VS Code profile: open the Extensions view, search
+`@builtin copilot`, and enable **GitHub Copilot**.
 
 For a multi-tool project, run the context adapter generator from the project root:
 
