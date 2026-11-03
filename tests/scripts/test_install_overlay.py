@@ -229,7 +229,7 @@ def test_preserves_hook_executable_bit(tmp_path):
 
 def test_reports_collisions_instead_of_skipping_silently(tmp_path):
     # The likeliest collision is an existing .github/copilot-instructions.md,
-    # which leaves a Copilot team with prompt files and no index behind them.
+    # which leaves a Copilot team with /ai-* skills and no index behind them.
     target = _init_repo(tmp_path / "proj")
     (target / ".github").mkdir()
     mine = target / ".github" / "copilot-instructions.md"

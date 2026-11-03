@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Generate per-harness invocation artifacts from docs/ai/invocations.yaml.
 
-Maintainer-side compiler. Emits Claude skills, Codex skills, and Copilot prompt
-files into starter/, each a thin pointer to the source markdown, plus a pointer
-index in copilot-instructions.md. Idempotent with manifest-based stale cleanup.
-Adopters never run this — they receive prebuilt artifacts.
+Maintainer-side compiler. Emits Claude skills (.claude/skills) and agent skills
+(.agents/skills, read by Codex and Copilot) into starter/, each a thin pointer to
+the source markdown, plus a pointer index in copilot-instructions.md. Idempotent
+with manifest-based stale cleanup. Adopters never run this — they receive
+prebuilt artifacts.
 
 Run with --check to verify the committed artifacts still match the registry,
 without writing anything. Exits non-zero on drift.
@@ -26,7 +27,9 @@ INDEX_BEGIN = "<!-- BEGIN GENERATED INVOCATION INDEX -->"
 INDEX_END = "<!-- END GENERATED INVOCATION INDEX -->"
 
 # Every surface this compiler owns. --check compares these, and only these,
-# between the committed tree and a fresh regeneration.
+# between the committed tree and a fresh regeneration. .github/prompts is no
+# longer emitted (see docs/DECISIONS.md, Invocation Layer); it stays listed so a
+# generated prompt file left there is deleted and reported as drift.
 GENERATED_ROOTS = (
     Path(".claude") / "skills",
     Path(".agents") / "skills",
@@ -99,32 +102,13 @@ def render_claude_skill(wf: dict) -> str:
 
 def render_codex_skill(wf: dict) -> str:
     # Codex documents only name + description as required skill metadata.
-    # No $ARGUMENTS line: Codex and the Copilot CLI both read .agents/skills and
-    # pass it through literally; the text after the skill name reaches the model
-    # in the user's message.
+    # No $ARGUMENTS line: Codex, the Copilot CLI, and VS Code all read
+    # .agents/skills and pass it through literally; the text after the skill name
+    # reaches the model in the user's message.
     return _frontmatter({
         "name": wf["slug"],
         "description": wf["description"],
     }) + _skill_body(wf)
-
-
-def render_copilot_prompt(wf: dict) -> str:
-    # From .github/prompts/<slug>.prompt.md the project root is two levels up.
-    # No $ARGUMENTS line: Copilot passes args after the /command invocation and
-    # surfaces argument-hint in the chat input, rather than substituting $ARGUMENTS.
-    return _frontmatter({
-        "name": wf["slug"],
-        "agent": "agent",
-        "description": wf["description"],
-        "argument-hint": wf["argument_hint"],
-    }) + (
-        f"<!-- {MARKER} — do not edit; run tools/generate_invocations.py -->\n"
-        f"Read [{wf['slug']} source](../../{wf['source']}) and follow it exactly.\n"
-        "First load [PROJECT-CONTEXT.md](../../docs/ai/PROJECT-CONTEXT.md), "
-        "[ai-kit.yaml](../../docs/ai/ai-kit.yaml), and "
-        "[safety-rules.md](../../docs/ai/safety-rules.md) when present.\n"
-        + MISSING_CONTEXT_RULE
-    )
 
 
 def emit(reg: dict, out_root: Path) -> list[Path]:
@@ -141,12 +125,11 @@ def emit(reg: dict, out_root: Path) -> list[Path]:
         if "claude" in harnesses:
             _write(out_root / ".claude" / "skills" / slug / "SKILL.md",
                    render_claude_skill(wf))
-        if "codex" in harnesses:
+        # Copilot reads .agents/skills too. A prompt file of the same name is
+        # listed beside the skill in VS Code's Local harness, so none is emitted.
+        if "codex" in harnesses or "copilot" in harnesses:
             _write(out_root / ".agents" / "skills" / slug / "SKILL.md",
                    render_codex_skill(wf))
-        if "copilot" in harnesses:
-            _write(out_root / ".github" / "prompts" / f"{slug}.prompt.md",
-                   render_copilot_prompt(wf))
     return manifest
 
 
@@ -182,7 +165,7 @@ def inject_index(reg: dict, out_root: Path) -> None:
     lines = [
         INDEX_BEGIN,
         "## Task workflows",
-        "Copilot Chat prompt files:",
+        "Copilot Chat skills (`.agents/skills/`):",
     ]
     lines += [f"- `/{wf['slug']}` — {wf['description']}" for wf in reg["workflows"]]
     lines.append(INDEX_END)

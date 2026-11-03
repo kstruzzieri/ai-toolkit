@@ -27,7 +27,6 @@ OVERLAY_FILES = (
     "docs/ai/review/review-rubric.md",
     ".claude/skills/ai-review/SKILL.md",
     ".agents/skills/ai-review/SKILL.md",
-    ".github/prompts/ai-review.prompt.md",
 )
 ADAPTERS = ("CLAUDE.md", "AGENTS.md", "GEMINI.md", ".github/copilot-instructions.md")
 

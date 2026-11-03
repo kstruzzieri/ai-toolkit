@@ -90,7 +90,7 @@ or client data in AI tools, and verify every AI-suggested package name.
 
 <!-- BEGIN GENERATED INVOCATION INDEX -->
 ## Task workflows
-Copilot Chat prompt files:
+Copilot Chat skills (`.agents/skills/`):
 - `/ai-debug` — Diagnose a failure and apply a minimal fix plus a regression test.
 - `/ai-write-tests` — Write unit tests for an existing function or module.
 - `/ai-refactor` — Refactor code without changing behavior.

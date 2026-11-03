@@ -136,18 +136,38 @@ def _frontmatter(text):
     return yaml.safe_load(fm)
 
 
-def test_emit_writes_all_three_surfaces(tmp_path):
+def test_emit_writes_both_skill_surfaces_and_no_prompt_files(tmp_path):
+    # VS Code's Local harness lists a prompt file and a skill of the same name as
+    # two /ai-* entries; skills alone reach every harness (P1.1 finding 1).
     gi = _load_module()
     reg = _write_registry(tmp_path, harness="claude")
     reg["workflows"][0]["harnesses"] = ["claude", "codex", "copilot"]
     manifest = gi.emit(reg, tmp_path)
     claude = tmp_path / ".claude" / "skills" / "ai-debug" / "SKILL.md"
-    codex = tmp_path / ".agents" / "skills" / "ai-debug" / "SKILL.md"
-    copilot = tmp_path / ".github" / "prompts" / "ai-debug.prompt.md"
-    assert claude.is_file()
-    assert codex.is_file()
-    assert copilot.is_file()
-    assert set(manifest) == {claude, codex, copilot}
+    agents = tmp_path / ".agents" / "skills" / "ai-debug" / "SKILL.md"
+    assert set(manifest) == {claude, agents}
+    assert not (tmp_path / ".github" / "prompts").exists()
+
+
+def test_copilot_alone_still_gets_the_agents_skill(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path, harness="copilot")
+    assert gi.emit(reg, tmp_path) == [tmp_path / ".agents" / "skills" / "ai-debug" / "SKILL.md"]
+
+
+def test_cleanup_deletes_a_previously_generated_prompt_file(tmp_path):
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    stale = tmp_path / ".github" / "prompts" / "ai-debug.prompt.md"
+    stale.parent.mkdir(parents=True)
+    stale.write_text(f"<!-- {gi.MARKER} -->\nstale\n")
+    mine = tmp_path / ".github" / "prompts" / "mine.prompt.md"
+    mine.write_text("hand written, no marker\n")
+
+    removed = gi.cleanup_stale(tmp_path, gi.emit(reg, tmp_path))
+
+    assert removed == [stale]
+    assert mine.exists()
 
 
 def test_emitted_artifacts_point_at_source_and_carry_marker(tmp_path):
@@ -168,20 +188,11 @@ def test_emitted_artifacts_point_at_source_and_carry_marker(tmp_path):
     assert "../../../docs/ai/task-packs/core/debug.md" in codex
     assert "From the current project root" in codex
     assert "docs/ai/PROJECT-CONTEXT.md" in codex
-    copilot = (tmp_path / ".github" / "prompts" / "ai-debug.prompt.md").read_text()
-    copilot_fm = _frontmatter(copilot)
-    assert copilot_fm["name"] == "ai-debug"
-    assert copilot_fm["agent"] == "agent"  # Copilot uses 'agent', not 'mode'
-    assert copilot_fm["argument-hint"] == "<error>"
-    assert "../../docs/ai/task-packs/core/debug.md" in copilot  # two levels up
-    assert "../../docs/ai/PROJECT-CONTEXT.md" in copilot
-    assert "../../docs/ai/ai-kit.yaml" in copilot
-    assert "../../docs/ai/safety-rules.md" in copilot
 
 
 def test_every_harness_gets_the_same_missing_context_rule(tmp_path):
-    # Copilot prompts once shipped with no absent-file fallback while both skills
-    # had one, so the same repository got different behavior per harness.
+    # Copilot prompt files once shipped with no absent-file fallback while both
+    # skills had one, so the same repository got different behavior per harness.
     gi = _load_module()
     reg = _write_registry(tmp_path)
     reg["workflows"][0]["harnesses"] = ["claude", "codex", "copilot"]
@@ -201,9 +212,7 @@ def test_only_claude_skills_carry_the_arguments_placeholder(tmp_path):
     claude = (tmp_path / ".claude" / "skills" / "ai-debug" / "SKILL.md").read_text()
     assert claude.endswith("Inputs: $ARGUMENTS\n")
     codex = (tmp_path / ".agents" / "skills" / "ai-debug" / "SKILL.md").read_text()
-    copilot = (tmp_path / ".github" / "prompts" / "ai-debug.prompt.md").read_text()
     assert "$ARGUMENTS" not in codex
-    assert "$ARGUMENTS" not in copilot
 
 
 def test_cleanup_removes_orphan_marker_files_and_empty_dirs(tmp_path):
@@ -259,13 +268,13 @@ def test_full_pipeline_and_idempotent_in_tmp(tmp_path):
     gi.cleanup_stale(root, manifest)
     gi.inject_index(reg, root)
 
-    assert len(manifest) == 30                # 10 workflows x 3 harnesses
+    assert len(manifest) == 20                # 10 workflows x 2 skill roots
     assert (root / ".claude" / "skills" / "ai-review" / "SKILL.md").is_file()
     assert (root / ".agents" / "skills" / "ai-debug" / "SKILL.md").is_file()
     assert (root / ".agents" / "skills" / "ai-close-merged-work" / "SKILL.md").is_file()
-    assert (root / ".github" / "prompts" / "ai-commit-msg.prompt.md").is_file()
+    assert not any((root / ".github" / "prompts").glob("*"))
 
-    snap = {p: p.read_bytes() for p in manifest}
+    snap ={p: p.read_bytes() for p in manifest}
     manifest2 = gi.emit(reg, root)            # second run: byte-identical
     gi.inject_index(reg, root)
     assert set(manifest) == set(manifest2)

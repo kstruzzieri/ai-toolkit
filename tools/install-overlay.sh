@@ -652,7 +652,7 @@ if [ "$mode" = install ]; then
 
   # Collisions were previously silent. The likeliest one is an existing
   # .github/copilot-instructions.md, which leaves a Copilot team with the /ai-*
-  # prompt files and no instructions index behind them -- and no way to know.
+  # skills and no instructions index behind them -- and no way to know.
   if [ "$skipped_count" -gt 0 ]; then
     echo "Left $skipped_count existing file(s) untouched; the overlay version was NOT installed:"
     printf '%s' "$skipped_list"

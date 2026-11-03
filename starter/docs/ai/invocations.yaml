@@ -1,6 +1,7 @@
 # invocations.yaml — single input for tools/generate_invocations.py.
-# The compiler emits per-harness invocation artifacts (Claude/Codex skills,
-# Copilot prompt files) that point back to the source markdown below.
+# The compiler emits per-harness invocation artifacts (.claude/skills for Claude
+# Code, .agents/skills for Codex and Copilot) that point back to the source
+# markdown below.
 # Source markdown is referenced, never parsed; packs need no frontmatter.
 workflows:
   - slug: ai-debug

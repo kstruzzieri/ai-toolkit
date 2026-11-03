@@ -120,22 +120,25 @@ The overlay ships callable workflows:
 
 - Claude Code: type `/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`, `/ai-audit-platform`, or `/ai-close-merged-work` (test/refactor/explain helpers remain available).
 - OpenAI Codex: mention the matching `$ai-*` skill or select it from `/skills`.
-- GitHub Copilot Chat in VS Code: type `/` and select the matching `/ai-*` skill. Copilot
-  harness sessions can use the overlay's `.agents/skills/<ai-name>/SKILL.md` files;
-  `.claude/skills/` is also a supported location. If the skills are missing from the menu,
-  confirm the files exist in the open project and `chat.useAgentSkills` is enabled (the default).
+- GitHub Copilot Chat in VS Code: type `/` and select the matching `/ai-*` skill. Copilot and
+  Local harness sessions both read the overlay's `.agents/skills/<ai-name>/SKILL.md` files;
+  `.claude/skills/` is also a supported location, and a skill found in both is listed once.
+  Slash commands need VS Code 1.109.3 or later. Skills are on by default from 1.109,
+  but invoking them from the `/` menu was added in 1.109.3. If the skills are
+  missing from the menu, confirm the files exist in the open project and `chat.useAgentSkills`
+  is enabled.
 
-For **Local harness sessions**, the overlay also ships prompt files under `.github/prompts/`,
-which VS Code reads by default. Invoke them with `/ai-*` or **Chat: Run Prompt** in the Command
-Palette. If a prompt file is missing, confirm that the session uses the Local harness and the
-file exists under `.github/prompts/`. If your settings override the deprecated
-`chat.promptFilesLocations`, keep `.github/prompts` enabled there. The current documentation
-does not list a `chat.promptFiles` enable toggle.
+The overlay ships no prompt files. In a **Local harness session**, VS Code lists a prompt file
+and a skill with the same name as two entries, so kit versions that also shipped
+`.github/prompts/` showed every `/ai-*` command twice there. `--upgrade` deletes those prompt
+files unless you edited them; an edited one is kept, and its command stays listed twice until
+you delete it. On a manual install, delete `.github/prompts/ai-*.prompt.md` yourself.
 
-These routes follow the October 2026 VS Code documentation for
+These routes follow the November 2026 VS Code documentation for
 [agent skills](https://code.visualstudio.com/docs/agent-customization/agent-skills),
 [prompt files](https://code.visualstudio.com/docs/agent-customization/prompt-files), and
-[AI settings](https://code.visualstudio.com/docs/agents/reference/ai-settings).
+[AI settings](https://code.visualstudio.com/docs/agents/reference/ai-settings). The minimum
+slash-command version follows the [1.109 release notes](https://code.visualstudio.com/updates/v1_109).
 
 Each runs the matching workflow in `docs/ai/`.
 
@@ -156,12 +159,11 @@ Inputs: $ARGUMENTS
 
 Use the `ai-` prefix to avoid collisions with built-in commands.
 
-For Codex and Copilot harness sessions, put the same `SKILL.md` content under
-`.agents/skills/<your-slug>/`, without the `argument-hint` and `Inputs: $ARGUMENTS` lines:
-those harnesses do not substitute `$ARGUMENTS`, and the text you type after the skill name
-reaches them as part of your message. For Local harness prompt-file invocation in VS Code, create
-`.github/prompts/<your-slug>.prompt.md` with the same pointer body and Copilot frontmatter
-(`name`, `agent`, `description`, `argument-hint`).
+For Codex and Copilot, put the same `SKILL.md` content under `.agents/skills/<your-slug>/`,
+without the `argument-hint` and `Inputs: $ARGUMENTS` lines: those tools do not substitute
+`$ARGUMENTS`, and the text you type after the skill name reaches them as part of your message.
+Do not also add a `.github/prompts/<your-slug>.prompt.md`: VS Code's Local harness would list
+it beside the skill.
 
 ## Optional: report records
 

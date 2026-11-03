@@ -84,7 +84,7 @@ emits, per harness, a thin artifact that points back to the source pack/review:
 |---|---|---|
 | Claude Code | `.claude/skills/<slug>/SKILL.md` | `/ai-debug` |
 | OpenAI Codex | `.agents/skills/<slug>/SKILL.md` | `$ai-debug` or `/skills` selector |
-| GitHub Copilot | `.github/prompts/<slug>.prompt.md` | `/ai-debug` in Chat |
+| GitHub Copilot | `.agents/skills/<slug>/SKILL.md` (shared with Codex) | `/ai-debug` in Chat |
 
 The pack/review markdown stays the single source of behavior. The generator is maintainer-side;
 adopters receive the artifacts prebuilt in `starter/`. To add a workflow: add a registry entry and

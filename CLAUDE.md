@@ -4,7 +4,7 @@
      deliberately not run in this repo: its output inlines a whole contract and
      references docs/ai/safety-rules.md, ai-kit.yaml, task-packs/, and review/ --
      none of which exist at this repo's root. starter/ IS the overlay this kit
-     ships; installing it here would duplicate 30 generated artifacts and create
+     ships; installing it here would duplicate 20 generated artifacts and create
      a second surface to drift. Edit this file by hand. -->
 
 Read `docs/ai/PROJECT-CONTEXT.md` before making changes: conventions, code

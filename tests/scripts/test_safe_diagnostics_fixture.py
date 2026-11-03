@@ -63,7 +63,6 @@ def test_preparer_builds_only_synthetic_inputs_and_all_review_surfaces(tmp_path,
     for invocation in (
         ".claude/skills/ai-review/SKILL.md",
         ".agents/skills/ai-review/SKILL.md",
-        ".github/prompts/ai-review.prompt.md",
     ):
         assert (project / invocation).is_file()
     for adapter in ("CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md"):

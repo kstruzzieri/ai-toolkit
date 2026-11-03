@@ -52,10 +52,10 @@ excerpt: meta = yaml.safe_load(raw.split("---")[1])
 
 ### F2
 severity: Medium
-location: starter/.github/prompts/ai-frontend.prompt.md:1
+location: starter/.agents/skills/ai-frontend/SKILL.md:1
 why_it_matters: The generated file ships without the AUTO-GENERATED banner, so a hand
   edit is silently destroyed on the next generate run.
-suggested_fix: Emit the shared banner constant from all three writers.
+suggested_fix: Emit the shared banner constant from both writers.
 evidence: unresolved
 
 ## Verification

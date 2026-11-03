@@ -164,10 +164,9 @@ ai-toolkit/
 |
 |-- starter/                   # the overlay adopters copy into their project
 |   |-- .claude/skills/        # prebuilt Claude Code skills (/ai-* commands)
-|   |-- .agents/skills/        # prebuilt Codex skills ($ai-* commands)
+|   |-- .agents/skills/        # prebuilt Codex and Copilot skills ($ai-* / /ai-*)
 |   |-- .github/
-|   |   |-- copilot-instructions.md   # pre-built Copilot adapter (copy as-is)
-|   |   +-- prompts/                  # prebuilt Copilot prompt files (/ai-* in Chat)
+|   |   +-- copilot-instructions.md   # pre-built Copilot adapter (copy as-is)
 |   |-- .githooks/
 |   |   +-- pre-commit                # staged-secret guard
 |   |-- docs/ai/

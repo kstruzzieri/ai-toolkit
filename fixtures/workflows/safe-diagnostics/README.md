@@ -77,7 +77,7 @@ entrypoint for the harness and the local ai-review invocation:
 |---|---|---|
 | Claude Code | CLAUDE.md | .claude/skills/ai-review/SKILL.md |
 | Codex | AGENTS.md | .agents/skills/ai-review/SKILL.md |
-| Copilot | .github/copilot-instructions.md | .github/prompts/ai-review.prompt.md |
+| Copilot | .github/copilot-instructions.md | .agents/skills/ai-review/SKILL.md |
 
 The invocation loads docs/ai/PROJECT-CONTEXT.md, docs/ai/ai-kit.yaml,
 docs/ai/safety-rules.md, and the core review source. Record what was actually
