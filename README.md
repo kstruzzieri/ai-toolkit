@@ -70,11 +70,13 @@ copy `starter/.` directly instead; archives have no untracked build artifacts, a
 
 ```bash
 git config --get core.hooksPath
+ls "$(git rev-parse --git-path hooks)" | grep -v '\.sample$'
 ```
 
-If that prints anything, husky or pre-commit already owns it, and setting it to `.githooks`
-disables that toolchain silently. Call `.githooks/pre-commit` from your existing hook instead.
-`starter/SETUP.md` shows how.
+If either prints anything, a hook is already installed (husky, the pre-commit framework, or a
+hand-written hook), and setting `core.hooksPath` to `.githooks` disables it silently. Call
+`.githooks/pre-commit` from your existing hook instead. `starter/SETUP.md` shows how, including
+for the pre-commit framework.
 
 Workflow commands (`/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`,
 `/ai-audit-platform`, `/ai-close-merged-work`, and the existing test/refactor/explain helpers)

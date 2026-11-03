@@ -3,6 +3,7 @@
 Drives a throwaway git repo with core.hooksPath pointed at the kit's .githooks.
 """
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -111,3 +112,29 @@ def test_detects_quoted_secret_assignment(tmp_path):
     res = _git(repo, "commit", "-m", "x")
     assert res.returncode != 0, "quoted keyword=value secret should be blocked"
     assert "BLOCKED" in (res.stderr + res.stdout)
+
+
+def test_blocks_setup_smoke_test_value(tmp_path):
+    # SETUP.md's "Verify it works" value must trip the hook. Regression: the old
+    # value `sk-fake1234` was shorter than every pattern's minimum, so the smoke
+    # test committed it and the cleanup line then deleted the file.
+    setup = (REPO_ROOT / "starter" / "SETUP.md").read_text()
+    match = re.search(r'^(.+) > /tmp/fake_secret\.txt$', setup, re.M)
+    assert match, "SETUP.md smoke-test command not found"
+    repo = _init_repo(tmp_path)
+    value = subprocess.run(
+        ["bash", "-c", match.group(1)], cwd=repo, capture_output=True, text=True, check=True
+    )
+    (repo / "fake_secret.txt").write_text(value.stdout)
+    _git(repo, "add", "fake_secret.txt")
+    res = _git(repo, "commit", "-m", "test guard")
+    assert res.returncode != 0, "the SETUP smoke-test value should be blocked"
+    assert "BLOCKED" in (res.stderr + res.stdout)
+
+
+def test_allows_setup_guide_commit(tmp_path):
+    repo = _init_repo(tmp_path)
+    shutil.copy(REPO_ROOT / "starter" / "SETUP.md", repo / "SETUP.md")
+    _git(repo, "add", "SETUP.md")
+    res = _git(repo, "commit", "-m", "install setup guide")
+    assert res.returncode == 0, f"the shipped SETUP guide should pass the guard: {res.stderr}"
