@@ -34,6 +34,8 @@ Add `--dry-run` to see the plan without changing anything. The upgrade updates f
 touched, deletes files the kit dropped (only if you never touched them), and installs new kit
 files. Anything you edited, deleted, or created yourself is preserved; where the kit has a newer
 version of a file you edited, it is offered beside it as `<path>.kit-new` to merge and delete.
+Each version is offered once: deleting the sidecar dismisses it until the kit changes that file
+again.
 Commit or stash changes to installed files first — the upgrade refuses to run over uncommitted
 changes to the paths it manages, so that afterwards `git status` shows exactly what it did.
 After merging a `.kit-new` for `docs/ai/PROJECT-CONTEXT.md`, rerun `tools/generate-context.sh`

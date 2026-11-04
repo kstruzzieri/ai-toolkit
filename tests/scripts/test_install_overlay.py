@@ -103,6 +103,16 @@ def _installed_target(tmp_path, kit, pre=None):
     return target
 
 
+def _diverged_target(tmp_path, kit, owner):
+    """An install whose docs/pack.md holds MINE, recorded under the given ownership."""
+    if owner == "unmanaged":
+        return _installed_target(tmp_path, kit, pre={"docs/pack.md": "MINE\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").write_text("MINE\n")
+    _commit_all(target, "edit")
+    return target
+
+
 def _upgrade(target, kit=None, dry_run=False, env=None):
     script = _kit_script(kit) if kit else SCRIPT
     cmd = ["bash", str(script), "--upgrade"]
@@ -1172,7 +1182,6 @@ def test_upgrade_removes_a_file_the_kit_dropped(tmp_path):
 def test_upgrade_conflict_preserves_the_edit_and_offers_a_sidecar(tmp_path):
     kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
     target = _installed_target(tmp_path, kit)
-    baseline_oid = _read_manifest(target)["docs/pack.md"][3]
     (target / "docs" / "pack.md").write_text("ADOPTER EDIT\n")
     _commit_all(target, "edit")
     _evolve_kit(kit, {"docs/pack.md": "v2\n"})
@@ -1188,7 +1197,9 @@ def test_upgrade_conflict_preserves_the_edit_and_offers_a_sidecar(tmp_path):
     assert (target / "docs" / "pack.md.kit-new").read_text() == "v2\n"
     entry = _read_manifest(target)["docs/pack.md"]
     assert entry[0] == "managed"
-    assert entry[3] == baseline_oid, "a conflict must not advance the baseline"
+    assert entry[3] == _git(
+        "hash-object", "--no-filters", str(target / "docs" / "pack.md.kit-new"), cwd=target
+    ), "a delivered offer is recorded, or every later run makes it again"
 
 
 def test_upgrade_local_when_the_kit_offers_nothing_new(tmp_path):
@@ -1230,6 +1241,107 @@ def test_upgrade_aligned_advances_the_baseline_after_a_merge(tmp_path):
     second = _upgrade(target, kit)
     assert second.returncode == 0
     assert _plan(second) == {}, "after aligning, the next upgrade is silent"
+
+
+@pytest.mark.parametrize(
+    ("rel", "status"),
+    [("docs/pack.md", "CONFLICT"), ("docs/ai/PROJECT-CONTEXT.md", "TEMPLATE")],
+)
+def test_upgrade_offers_each_kit_version_once(tmp_path, rel, status):
+    kit = _make_kit(tmp_path / "kit", {rel: "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / rel).write_text("ADOPTER EDIT\n")
+    _commit_all(target, "edit")
+    side = target / f"{rel}.kit-new"
+    _evolve_kit(kit, {rel: "v2\n"})
+
+    first = _upgrade(target, kit)
+
+    assert first.returncode == 9, (first.stdout, first.stderr)
+    assert _plan(first)[rel] == status
+    side.unlink()
+    _commit_all(target, "dismiss the offer")
+
+    second = _upgrade(target, kit)
+
+    assert second.returncode == 0, (second.stdout, second.stderr)
+    assert _plan(second)[rel] == "LOCAL"
+    assert not side.exists(), "a dismissed offer must not come back"
+
+    _evolve_kit(kit, {rel: "v3\n"})
+    third = _upgrade(target, kit)
+
+    assert third.returncode == 9, (third.stdout, third.stderr)
+    assert _plan(third)[rel] == status
+    assert side.read_text() == "v3\n", "a newer kit version is a new offer"
+    assert (target / rel).read_text() == "ADOPTER EDIT\n"
+
+
+def test_upgrade_updates_a_file_merged_to_the_offered_version(tmp_path):
+    # The recorded offer authorizes a later overwrite only for a file equal to
+    # it, and such a file holds no adopter edit.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").write_text("ADOPTER EDIT\n")
+    _commit_all(target, "edit")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+    assert _upgrade(target, kit).returncode == 9
+    os.replace(target / "docs" / "pack.md.kit-new", target / "docs" / "pack.md")
+    _commit_all(target, "take the kit's version")
+
+    merged = _upgrade(target, kit)
+
+    assert merged.returncode == 0, (merged.stdout, merged.stderr)
+    assert _plan(merged) == {}
+
+    _evolve_kit(kit, {"docs/pack.md": "v3\n"})
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert _plan(res)["docs/pack.md"] == "UPDATED"
+    assert (target / "docs" / "pack.md").read_text() == "v3\n"
+
+
+@pytest.mark.parametrize("owner", ["managed", "unmanaged"])
+def test_upgrade_exits_9_while_a_sidecar_sits_unmerged(tmp_path, owner):
+    # The offer is recorded once, but exit 0 with a .kit-new on disk is the
+    # green scripted upgrade that exit 9 exists to prevent.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _diverged_target(tmp_path, kit, owner)
+    side = target / "docs" / "pack.md.kit-new"
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+    assert _upgrade(target, kit).returncode == 9
+    subprocess.run(
+        ["git", "commit", "-qm", "record the offer", MANIFEST_REL],
+        cwd=target, check=True, env=GIT_ENV,
+    )
+
+    dry = _upgrade(target, kit, dry_run=True)
+    res = _upgrade(target, kit)
+
+    assert dry.returncode == 9, (dry.stdout, dry.stderr)
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert "docs/pack.md.kit-new" in res.stdout
+    assert side.read_text() == "v2\n"
+    side.unlink()
+    assert _upgrade(target, kit).returncode == 0
+
+
+def test_upgrade_asks_for_a_commit_only_when_the_baseline_changed(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    changed = _upgrade(target, kit)
+
+    assert "Rewrote the baseline" in changed.stdout
+    _commit_all(target, "record the upgrade")
+
+    unchanged = _upgrade(target, kit)
+
+    assert unchanged.returncode == 0, (unchanged.stdout, unchanged.stderr)
+    assert "Rewrote the baseline" not in unchanged.stdout
+    assert _git("status", "--porcelain", cwd=target) == ""
 
 
 def test_upgrade_orphaned_keeps_the_edit_and_flips_ownership(tmp_path):
@@ -1497,7 +1609,7 @@ def test_upgrade_notes_adapter_regeneration_on_a_direct_context_update(tmp_path)
     assert "rerun tools/generate-context.sh now" in res.stdout
 
 
-def test_upgrade_generated_copilot_file_gets_no_sidecar(tmp_path):
+def test_upgrade_reports_a_generated_copilot_file_once_without_a_sidecar(tmp_path):
     marker = (
         "<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; "
         "run tools/generate-context.sh -->"
@@ -1518,6 +1630,15 @@ def test_upgrade_generated_copilot_file_gets_no_sidecar(tmp_path):
         "the correct refresh is rerunning the generator, not merging a sidecar"
     )
     assert "rerun tools/generate-context.sh" in res.stdout
+    _commit_all(target, "record the report")
+
+    second = _upgrade(target, kit)
+
+    assert second.returncode == 0, (second.stdout, second.stderr)
+    assert _plan(second)[".github/copilot-instructions.md"] == "LOCAL"
+    assert "rerun tools/generate-context.sh" not in second.stdout, (
+        "the generator's output never equals the template, so repeating this is permanent"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2262,10 +2383,11 @@ def test_unmerged_source_is_refused_before_publishing_a_baseline(tmp_path, mode)
     assert _tree_snapshot(target) == before
 
 
+@pytest.mark.parametrize("owner", ["managed", "unmanaged"])
 @pytest.mark.parametrize("failure", ["occupied", "publication"])
-def test_an_undelivered_unmanaged_sidecar_can_be_retried(tmp_path, failure):
+def test_an_undelivered_sidecar_can_be_retried(tmp_path, failure, owner):
     kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
-    target = _installed_target(tmp_path, kit, pre={"docs/pack.md": "MINE\n"})
+    target = _diverged_target(tmp_path, kit, owner)
     old_offer = _read_manifest(target)["docs/pack.md"]
     _evolve_kit(kit, {"docs/pack.md": "v2\n", "docs/new.md": "new\n"})
     side = target / "docs" / "pack.md.kit-new"

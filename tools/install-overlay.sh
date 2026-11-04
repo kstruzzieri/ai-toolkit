@@ -890,9 +890,12 @@ while IFS= read -r p; do
           status=LOCAL # their edit stands; the kit offers nothing newer
           entry="$prior_entry"
         else
+          # Record the offer: a customized file never equals the kit's bytes, so
+          # the older tuple would re-offer the same sidecar on every later run.
+          # A replace still needs current to equal this tuple, which no edit does.
           status=CONFLICT
           sidecar=offer
-          entry="$prior_entry"
+          entry="$new_managed_entry"
         fi
       fi
       ;;
@@ -955,8 +958,8 @@ while IFS= read -r p; do
     case $status in
       CONFLICT | COLLISION) status=TEMPLATE ;;
     esac
-    if [ "$p" = ".github/copilot-instructions.md" ] && [ "$cur_type" = file ] &&
-      grep -Fq "$generated_copilot_marker" "$target/$p" 2>/dev/null; then
+    if [ "$status" = TEMPLATE ] && [ "$p" = ".github/copilot-instructions.md" ] &&
+      [ "$cur_type" = file ] && grep -Fq "$generated_copilot_marker" "$target/$p" 2>/dev/null; then
       # Generated output: the correct refresh is rerunning the generator, and a
       # sidecar would only invite merging into a file the generator overwrites.
       sidecar=""
@@ -991,9 +994,15 @@ while IFS= read -r p; do
   esac
   if [ "$sidecar" = occupied ]; then
     human_action=yes
-    if [ "$own" = unmanaged ]; then
-      entry="$prior_entry"
+    if [ "$own" != none ]; then
+      entry="$prior_entry" # undelivered: keep the older tuple so a retry offers it
     fi
+  elif [ -z "$sidecar" ] && [ -z "$note" ] &&
+    { [ -e "$target/$p.kit-new" ] || [ -L "$target/$p.kit-new" ]; }; then
+    # An offer is recorded once, but exit 0 with a sidecar on disk is the green
+    # scripted upgrade that exit 9 exists to prevent.
+    human_action=yes
+    note="$p.kit-new is still on disk; merge what you want from it, then delete it"
   fi
 
   plan_path+=("$p")
@@ -1159,9 +1168,9 @@ for ((i = 0; i < ${#plan_path[@]}; i++)); do
         sidecars_occupied="$sidecars_occupied  $rel.kit-new
 "
         human_action=yes
-        case ${plan_prior_entry[$i]} in
-          unmanaged\ *) plan_entry[i]=${plan_prior_entry[$i]} ;;
-        esac
+        if [ -n "${plan_prior_entry[$i]}" ]; then
+          plan_entry[i]=${plan_prior_entry[$i]}
+        fi
       else
         created_rels+=("$rel.kit-new")
         created_modes+=("${plan_new_mode[$i]}")
@@ -1243,7 +1252,9 @@ done
 
 # --- Summary ------------------------------------------------------------------------
 echo "Upgrade complete: $updated updated, $added added, $removed removed."
-echo "Rewrote the baseline in $manifest_rel; commit it with the changes above."
+if [ "$(hash_landed "$manifest")" != "$manifest_original_oid" ]; then
+  echo "Rewrote the baseline in $manifest_rel; commit it with the changes above."
+fi
 added_list=""
 for ((i = 0; i < ${#plan_path[@]}; i++)); do
   if [ "${plan_status[$i]}" = ADDED ] && [ "${plan_action[$i]}" = add ]; then

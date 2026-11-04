@@ -51,14 +51,15 @@ path/to/ai-toolkit/tools/install-overlay.sh --upgrade --dry-run your-project
 ```
 
 Files you never touched are updated; files you edited or deleted are left alone, with the
-kit's version offered beside a conflict as `<path>.kit-new`. The upgrade refuses to run while
+kit's version offered once beside a conflict as `<path>.kit-new`; deleting it dismisses that
+version until the kit changes the file again. The upgrade refuses to run while
 installed files have uncommitted changes, so afterwards `git status` shows exactly what the
 kit changed. Installs extracted from a release archive have no manifest and stay manual.
 
 The exit status separates "done" from "done, but look": `0` means the upgrade was applied and
 nothing needs you; `9` means it was applied (or, with `--dry-run`, would be) but a path needs a
 decision — a `CONFLICT`, `TEMPLATE`, `COLLISION`, or `ORPHANED` line, a sidecar that could not
-be written, or a preserved recovery path. Any other nonzero status means the upgrade was refused
+be written, a sidecar still on disk, or a preserved recovery path. Any other nonzero status means the upgrade was refused
 or rolled back. A script that should accept 9 can run
 `tools/install-overlay.sh --upgrade your-project || [ $? -eq 9 ]`.
 

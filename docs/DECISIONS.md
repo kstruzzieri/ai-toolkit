@@ -139,8 +139,8 @@ right:
 | State | Action `--upgrade` takes |
 |---|---|
 | untouched since install, kit changed | overwrite; advance the baseline |
-| edited by the adopter, kit changed | preserve; offer the kit's version as `<path>.kit-new` (`CONFLICT`) |
-| edited by the adopter, kit unchanged | preserve, no sidecar (`LOCAL`) |
+| edited by the adopter, kit changed | preserve; offer the kit's version as `<path>.kit-new`; advance the baseline (`CONFLICT`) |
+| edited by the adopter, kit unchanged since the last offer | preserve, no sidecar (`LOCAL`) |
 | edited to exactly the new kit version | advance the baseline (`ALIGNED`) |
 | deleted by the adopter | stay deleted (`DELETED`) |
 | new kit path, destination absent | install it (`ADDED`) |
@@ -207,11 +207,26 @@ the refusal to the first upgrade that offers one a sidecar.
 
 **A successful upgrade can exit 9.** `0` means applied and nothing left for a
 person. When a conflict, template divergence, collision, orphan, unwritable
-sidecar, or recovery path remains, the changes are still applied, but the run
-exits 9 and says so on stderr. Exiting 0 there is how a scripted or CI upgrade
+sidecar, sidecar still on disk, or recovery path remains, the changes are still
+applied, but the run exits 9 and says so on stderr. Exiting 0 there is how a scripted or CI upgrade
 reports green while a `.kit-new` sits unmerged; a distinct code (not 1) lets a
 wrapper accept it on purpose with `|| [ $? -eq 9 ]` rather than mistake it for
 a failure.
+
+**A managed conflict advances the baseline to the version it offered.** The next
+run reads `LOCAL` until the kit changes that file again. Keeping the old baseline
+repeated the same offer and exit 9 on every run, because a customized file could
+leave that state only by equalling the kit's bytes exactly. A generated
+`.github/copilot-instructions.md` never can, so rerunning the generator did not
+clear it, and `|| [ $? -eq 9 ]` became permanent for those installs. No edit
+can be lost: a replace needs the current file to equal the baseline, which is now
+the kit's own bytes, so only a file holding no adopter edit qualifies. The price is
+that a dismissed kit fix stays dismissed until the kit changes that file again, and
+restoring an older kit version by hand reads as `LOCAL`, not `UPDATED`. To take the
+current version later, copy it from `starter/`; the path is then back under
+management. Recording the offer must not turn an unmerged sidecar green, so a
+`.kit-new` still on disk keeps the run at exit 9 with a note, for adopter-owned
+paths as well.
 
 **Upgrade refuses dirty managed paths (exit 6) before planning anything.** This
 is what keeps an upgrade reviewable: afterwards `git status` shows exactly what
@@ -229,7 +244,8 @@ every real install diverges from them. Reporting that as a conflict on every
 upgrade is the noise that gets real conflicts skimmed past. Same action, honest
 status. A `.github/copilot-instructions.md` carrying the generator marker gets
 no sidecar at all: its correct refresh is rerunning `generate-context.sh`, and a
-sidecar would only invite merging into a file the generator overwrites.
+sidecar would only invite merging into a file the generator overwrites. It is
+reported once per kit version, like any other conflict.
 
 **A v1 manifest is refused, not migrated.** v1 recorded only installed paths, so
 it cannot prove which skipped paths were adopter-owned collisions. Guessing
@@ -263,9 +279,9 @@ even reading the marker. Control path names are reserved without regard to ASCII
 case on every platform, and existing ancestors are checked by inode against the
 target's Git directory and common directory, including separate Git directories.
 
-**A blocked offer does not advance an existing unmanaged tuple.** An occupied or
-failed sidecar retains the previous offer so removing the obstruction and
-retrying can deliver the new bytes. A successful offer is still recorded once;
+**A blocked offer does not advance an existing tuple, managed or unmanaged.** An
+occupied or failed sidecar retains the previous offer so removing the obstruction
+and retrying can deliver the new bytes. A successful offer is still recorded once;
 dismissing its sidecar does not make it come back. Newly observed collisions
 must still record an unmanaged tombstone even when their sidecar is blocked,
 so a later deletion cannot let the kit claim an adopter-owned pathname.
