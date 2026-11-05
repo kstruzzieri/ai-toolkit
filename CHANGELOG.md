@@ -4,6 +4,57 @@ Notable changes per release, newest first. Pre-1.0, a minor release may change
 any contract (report grammar, overlay layout, manifest format); breaking changes
 are called out explicitly.
 
+## v0.2.0 — 2026-11-05
+
+Fixes from the three-harness check and the first novice adopter trial.
+
+### Breaking
+
+- Copilot prompt files are gone. `.github/prompts` no longer ships, because VS
+  Code's Local harness listed every `/ai-*` command twice beside the skills.
+  Copilot reads `.agents/skills` in the Copilot CLI and both VS Code harnesses.
+  `--upgrade` removes untouched prompt files (`REMOVED`) and leaves edited ones
+  for you (`ORPHANED`).
+- Each kit version of a customized file is offered once. A delivered `CONFLICT`
+  or `TEMPLATE` records that version as the baseline, so the next run reads
+  `LOCAL` until the kit changes the file, and a dismissed offer stays dismissed
+  until then. The manifest therefore changes on a conflict-only run: commit it,
+  or the next upgrade refuses with exit 6.
+- More runs exit 9: a `.kit-new` still on disk and a new file Git ignores. A script that accepts only 0 will see them.
+
+### Changes
+
+- Install warns in place of suggesting `core.hooksPath` when `.git/hooks`
+  already holds a hook, such as the pre-commit framework's, since setting it
+  would turn that hook off silently.
+- Install names any installed path Git would skip, with the rule behind it,
+  because `git add -A` drops such a path without a message. The exit 6 refusal
+  gives the same rule and `git add -f` as the way out.
+- `.agents/skills` drops the literal `Inputs: $ARGUMENTS` line, which Codex and
+  the Copilot CLI passed to the model unsubstituted. Claude Code skills keep it.
+- `starter/SETUP.md` gains a table of every line `--upgrade` prints and what to
+  do about it, where an orphaned prompt customization belongs, the ordering risk
+  when appending `gitignore-additions.txt`, and how to update a kit checkout made
+  at a tag. Its smoke-test secret now trips the hook; the old value was too
+  short, so the test commit always went through. Its hook check also looks in
+  `.git/hooks`, with an entry for the pre-commit framework. Its Copilot
+  troubleshooting no longer names the removed `chat.promptFiles` setting or a
+  References list VS Code does not show.
+- CI also runs on macOS, and both checks are required on `main`.
+- Finished `v0.x` versions now ship as regular GitHub releases. The pre-release
+  flag is kept for candidates such as `v1.0.0-rc.1`.
+
+### Known limits
+
+- Manual walkthroughs ran on macOS only, and CI runs the tests on Linux and
+  macOS. Windows is untested.
+- Unfilled data sensitivity is not reliably surfaced: an empty `sensitive_paths`
+  reads the same as "considered, none", and one model omits the `Context gaps:`
+  line.
+- Compliance with the safe-diagnostics rules is still untested live in all three
+  harnesses.
+- Release archives stay manual: no manifest and no `--upgrade`.
+
 ## v0.1.0 — 2026-10-15 (pre-release)
 
 First tagged release. "Breaking" here is relative to untagged installs made
