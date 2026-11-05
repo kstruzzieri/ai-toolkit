@@ -284,6 +284,59 @@ def test_still_prints_the_hookspath_step_when_none_is_set(tmp_path):
     assert "git config core.hooksPath .githooks" in res.stdout
 
 
+def _drop_hook(repo, name):
+    hooks = repo / ".git" / "hooks"
+    hooks.mkdir(exist_ok=True)
+    (hooks / name).write_text("#!/bin/sh\n")
+
+
+def test_warns_instead_of_turning_off_hooks_in_the_git_hooks_dir(tmp_path):
+    # core.hooksPath overrides .git/hooks, and `config --get core.hooksPath`
+    # cannot see the pre-commit framework or a hand-written hook there.
+    target = _init_repo(tmp_path / "proj")
+    _drop_hook(target, "pre-commit")
+
+    res = _install(target)
+
+    assert "already has Git hooks: pre-commit" in res.stdout
+    assert "git config core.hooksPath .githooks" not in res.stdout
+
+
+def test_sample_hooks_are_not_installed_hooks(tmp_path):
+    target = _init_repo(tmp_path / "proj")
+    _drop_hook(target, "pre-commit.sample")
+
+    res = _install(target)
+
+    assert "already has Git hooks" not in res.stdout
+    assert "git config core.hooksPath .githooks" in res.stdout
+
+
+def test_finds_hooks_from_a_linked_worktree(tmp_path):
+    # --git-path answers with an absolute path here, not .git/hooks.
+    main = _init_repo(tmp_path / "main")
+    (main / "file").write_text("x\n")
+    _commit_all(main)
+    worktree = tmp_path / "worktree"
+    subprocess.run(["git", "worktree", "add", "-q", str(worktree)], cwd=main, check=True)
+    _drop_hook(main, "pre-commit")
+
+    res = _install(worktree)
+
+    assert "already has Git hooks: pre-commit" in res.stdout
+
+
+def test_the_kit_hook_is_not_mistaken_for_an_existing_one(tmp_path):
+    # With core.hooksPath already at .githooks, --git-path answers with the
+    # directory holding the hook this install just copied.
+    target = _init_repo(tmp_path / "proj")
+    subprocess.run(["git", "config", "core.hooksPath", ".githooks"], cwd=target, check=True)
+
+    res = _install(target)
+
+    assert "already has Git hooks" not in res.stdout
+
+
 def test_records_a_manifest_covering_every_installed_path(tmp_path):
     # Without a per-path baseline an upgrade cannot tell untouched kit content
     # from an adopter edit, so it can only skip-and-report. See docs/DECISIONS.md.
@@ -1131,6 +1184,128 @@ def test_overlay_exceptions_preserve_private_file_ignores(tmp_path):
         "starter/.claude/settings.local.json",
     ):
         assert ignored(path), f"{path} must remain ignored"
+
+
+# Synthetic paths, not .claude/: _make_kit commits with `git add -A`, which a
+# maintainer's own global ignore would turn into a kit without the file.
+def _ignore_globally(target, pattern):
+    """Give the target its own excludes file, in place of the machine's global one."""
+    excludes = target.parent / "global-ignore"
+    excludes.write_text(f"{pattern}\n")
+    subprocess.run(
+        ["git", "config", "core.excludesFile", str(excludes)], cwd=target, check=True
+    )
+    return excludes
+
+
+def _install_kit(kit, target):
+    return subprocess.run(
+        ["bash", str(_kit_script(kit)), str(target)],
+        capture_output=True, text=True, check=True,
+    )
+
+
+def test_install_warns_about_a_path_git_would_skip(tmp_path):
+    # `git add -A` drops it with no message and teammates never get it.
+    kit = _make_kit(
+        tmp_path / "kit", {".overlay/skill.md": "skill\n", "docs/pack.md": "pack\n"}
+    )
+    target = _init_repo(tmp_path / "proj")
+    excludes = _ignore_globally(target, ".overlay/")
+
+    res = _install_kit(kit, target)
+
+    assert f".overlay/skill.md (ignored by {excludes}:1)" in res.stdout
+    assert "git add -f" in res.stdout
+    assert "docs/pack.md (ignored" not in res.stdout
+
+
+def test_install_warns_when_git_would_skip_the_manifest(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "pack\n"})
+    target = _init_repo(tmp_path / "proj")
+    (target / ".gitignore").write_text("docs/ai/\n")
+
+    res = _install_kit(kit, target)
+
+    assert f"{MANIFEST_REL} (ignored by .gitignore:1)" in res.stdout
+
+
+def test_install_does_not_warn_about_a_path_a_negation_keeps(tmp_path):
+    # check-ignore -v also reports the `!` rule that un-ignores a path.
+    kit = _make_kit(tmp_path / "kit", {".overlay/skill.md": "skill\n"})
+    target = _init_repo(tmp_path / "proj")
+    _ignore_globally(target, ".overlay/")
+    (target / ".gitignore").write_text("!.overlay/\n")
+
+    res = _install_kit(kit, target)
+
+    assert "ignored by" not in res.stdout
+
+
+def test_install_does_not_warn_when_nothing_is_ignored(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "pack\n"})
+    target = _init_repo(tmp_path / "proj")
+    _ignore_globally(target, "unrelated/")
+
+    res = _install_kit(kit, target)
+
+    assert "ignored by" not in res.stdout
+
+
+def test_upgrade_refusal_names_the_ignore_rule_and_the_way_out(tmp_path):
+    # "Commit or restore" cannot work on an ignored file; the trial got past it
+    # only through Git's own hint.
+    kit = _make_kit(tmp_path / "kit", {".overlay/skill.md": "skill\n"})
+    target = _init_repo(tmp_path / "proj")
+    excludes = _ignore_globally(target, ".overlay/")
+    _install_kit(kit, target)
+    _commit_all(target, "install")  # skips the ignored path, as an adopter's would
+
+    res = _upgrade(target, kit=kit)
+
+    assert res.returncode == 6, (res.stdout, res.stderr)
+    assert (
+        f".overlay/skill.md (ignored by {excludes}:1; add it with git add -f)"
+        in res.stderr
+    )
+
+    subprocess.run(["git", "add", "-f", ".overlay/skill.md"], cwd=target, check=True)
+    subprocess.run(["git", "commit", "-qm", "add"], cwd=target, check=True, env=GIT_ENV)
+    assert _upgrade(target, kit=kit).returncode == 0
+
+
+def test_upgrade_refusal_names_the_rule_ignoring_the_manifest(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "pack\n"})
+    target = _init_repo(tmp_path / "proj")
+    (target / ".gitignore").write_text("docs/ai/\n")
+    _install_kit(kit, target)
+    _commit_all(target, "install")
+
+    res = _upgrade(target, kit=kit)
+
+    assert res.returncode == 6, (res.stdout, res.stderr)
+    assert (
+        f"{MANIFEST_REL} (ignored by .gitignore:1; add it with git add -f)" in res.stderr
+    )
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_upgrade_flags_a_new_path_git_would_skip(tmp_path, dry_run):
+    # Left alone, this path is the next upgrade's exit 6.
+    kit = _make_kit(tmp_path / "kit", {".overlay/one.md": "one\n"})
+    target = _init_repo(tmp_path / "proj")
+    excludes = _ignore_globally(target, ".overlay/")
+    _install_kit(kit, target)
+    subprocess.run(["git", "add", "-f", ".overlay"], cwd=target, check=True)
+    _commit_all(target, "install")
+    _evolve_kit(kit, {".overlay/two.md": "two\n"})
+
+    res = _upgrade(target, kit=kit, dry_run=dry_run)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)[".overlay/two.md"] == "ADDED"
+    assert f"note: .overlay/two.md: ignored by {excludes}:1" in res.stdout
+    assert "git add -f" in res.stdout
 
 
 # ---------------------------------------------------------------------------

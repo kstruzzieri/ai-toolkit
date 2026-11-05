@@ -286,6 +286,16 @@ dismissing its sidecar does not make it come back. Newly observed collisions
 must still record an unmanaged tombstone even when their sidecar is blocked,
 so a later deletion cannot let the kit claim an adopter-owned pathname.
 
+**`gitignore-additions.txt` carries no negation for the overlay directories.** A
+personal `.claude/` rule makes `git add -A` drop the Claude Code skills, and this
+repo's own `.gitignore` negates such rules, but the additions cannot do the same
+for adopters. Git cannot re-include a file under an excluded directory, so
+`!.claude/skills/` alone does nothing, and `!.claude/` also exposes
+`.claude/settings.local.json` and anything else kept there. Re-ignoring the rest
+of `.claude/` would then hide files a team deliberately shares. So the installer
+warns and names the rule, an upgrade that adds such a path exits 9, and staging
+stays the adopter's decision.
+
 Direct release-archive extraction runs no installer, observes no collisions, and
 records no manifest. Those installs remain manual and are not eligible for
 `--upgrade`; the installer says so rather than inferring a baseline from target

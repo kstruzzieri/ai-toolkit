@@ -256,6 +256,20 @@ git_target() {
   fi
 }
 
+# Prints "<ignore file>:<line>" when `git add` would skip this path, else nothing.
+# A tracked path reports nothing. -v also reports the `!` rule that un-ignores a
+# path, so that answer has to be filtered out.
+ignored_by() {
+  local rule_file rule_line rule
+  {
+    IFS= read -r -d '' rule_file && IFS= read -r -d '' rule_line && IFS= read -r -d '' rule
+  } < <(printf '%s\0' "$1" | git_target check-ignore -z -v --stdin 2>/dev/null) || return 0
+  case $rule in
+    '!'*) return 0 ;;
+  esac
+  printf '%s:%s' "$rule_file" "$rule_line"
+}
+
 is_template() {
   case $1 in
     docs/ai/PROJECT-CONTEXT.md | docs/ai/ai-kit.yaml | .github/copilot-instructions.md) return 0 ;;
@@ -683,14 +697,49 @@ if [ "$mode" = install ]; then
   manifest_published=yes
   echo "Recorded the install baseline in $manifest_rel"
 
+  # `git add -A` drops an ignored path without a word, `git status` stays clean,
+  # and the next upgrade refuses over it.
+  ignored_list=""
+  for rel in ${created_rels[@]+"${created_rels[@]}"} "$manifest_rel"; do
+    rule=$(ignored_by "$rel")
+    [ -z "$rule" ] || ignored_list="$ignored_list  $rel (ignored by $rule)
+"
+  done
+  if [ -n "$ignored_list" ]; then
+    echo "warning: Git ignores these installed paths, so git add -A skips them and teammates never get them:"
+    printf '%s' "$ignored_list"
+    echo "         Stage each one with git add -f -- <path>. Forcing a whole directory also stages"
+    echo "         anything else ignored in it, such as personal settings."
+  fi
+
   echo
   # This step used to print unconditionally, telling teams already on husky or
   # pre-commit to overwrite the hook path their whole toolchain depends on.
   existing_hooks=$(git -C "$target" config --get core.hooksPath || true)
+  # core.hooksPath also overrides .git/hooks, where the pre-commit framework and
+  # hand-written hooks live, and `config --get` cannot see those. Once it is set,
+  # --git-path answers with that directory instead, which may be the kit's own.
+  installed_hooks=""
+  if [ -z "$existing_hooks" ]; then
+    # No `case` in here: macOS bash 3.2 cannot parse its `)` inside $( ).
+    installed_hooks=$(
+      cd "$target"
+      for hook in "$(git rev-parse --git-path hooks)"/*; do
+        if [ "${hook%.sample}" = "$hook" ] && { [ -e "$hook" ] || [ -L "$hook" ]; }; then
+          printf ' %s' "${hook##*/}"
+        fi
+      done
+    )
+  fi
   if [ -n "$existing_hooks" ] && [ "$existing_hooks" != ".githooks" ]; then
     echo "warning: $target already sets core.hooksPath=$existing_hooks"
     echo "         Pointing it at .githooks would disable that toolchain. Either call"
     echo "         .githooks/pre-commit from your existing hook, or skip the commit guard."
+  elif [ -n "$installed_hooks" ]; then
+    echo "warning: $target already has Git hooks:$installed_hooks"
+    echo "         Setting core.hooksPath to .githooks would silently turn them off. Either call"
+    echo "         .githooks/pre-commit from your existing hook (SETUP.md Step 3 shows how),"
+    echo "         or skip the commit guard."
   else
     echo "Next: cd $target && git config core.hooksPath .githooks"
   fi
@@ -707,9 +756,19 @@ fi
 # git status shows exactly what the kit changed and nothing else. The check is
 # scoped to managed paths and the manifest -- unrelated work in progress and
 # dirty unmanaged (adopter-owned) paths do not block.
+# Neither "commit" nor "restore" works on an ignored path, so name the way out.
+untracked_reason() { # $1 path; $2 the reason when no ignore rule explains it
+  local rule
+  rule=$(ignored_by "$1")
+  if [ -n "$rule" ]; then
+    echo "ignored by $rule; add it with git add -f"
+  else
+    echo "$2"
+  fi
+}
 dirty_list=""
 git_target ls-files --error-unmatch -- ":(literal)$manifest_rel" >/dev/null 2>&1 ||
-  dirty_list="$dirty_list  $manifest_rel (not tracked; commit the install first)
+  dirty_list="$dirty_list  $manifest_rel ($(untracked_reason "$manifest_rel" "not tracked; commit the install first"))
 "
 for ((i = 0; i < ${#m_path[@]}; i++)); do
   [ "${m_own[$i]}" = managed ] || continue
@@ -719,7 +778,7 @@ for ((i = 0; i < ${#m_path[@]}; i++)); do
   dest="$target/$rel"
   if [ -e "$dest" ] || [ -L "$dest" ]; then
     git_target ls-files --error-unmatch -- ":(literal)$rel" >/dev/null 2>&1 ||
-      dirty_list="$dirty_list  $rel (present but not tracked)
+      dirty_list="$dirty_list  $rel ($(untracked_reason "$rel" "present but not tracked"))
 "
   fi
 done
@@ -1003,6 +1062,14 @@ while IFS= read -r p; do
     # scripted upgrade that exit 9 exists to prevent.
     human_action=yes
     note="$p.kit-new is still on disk; merge what you want from it, then delete it"
+  fi
+  if [ "$status" = ADDED ] && [ -z "$note" ]; then
+    # Left alone, this path is the next upgrade's exit 6.
+    rule=$(ignored_by "$p")
+    if [ -n "$rule" ]; then
+      human_action=yes
+      note="ignored by $rule, so git add -A skips it; stage it with git add -f"
+    fi
   fi
 
   plan_path+=("$p")

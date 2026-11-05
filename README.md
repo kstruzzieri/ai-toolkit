@@ -34,7 +34,9 @@ complete the multi-tool adapter step below, or follow the Copilot-only path in
 The installer copies only git-tracked files and never overwrites anything you already have —
 it lists what it skipped so you can merge those by hand. It also records what it installed in
 `docs/ai/install-manifest.txt`; commit that file, since it is the baseline every upgrade
-verifies against. Copying by hand works too, but
+verifies against. If Git ignores an installed path (a personal `.claude/` rule in a global
+ignore file is the usual cause), the installer warns and names the rule; stage those paths with
+`git add -f`, or teammates will not get them. Copying by hand works too, but
 `cp -Rn path/to/ai-toolkit/starter/. your-project/` will also copy untracked build artifacts
 sitting in `starter/` and tells you nothing about collisions.
 
@@ -60,8 +62,8 @@ kit changed. Installs extracted from a release archive have no manifest and stay
 The exit status separates "done" from "done, but look": `0` means the upgrade was applied and
 nothing needs you; `9` means it was applied (or, with `--dry-run`, would be) but a path needs a
 decision — a `CONFLICT`, `TEMPLATE`, `COLLISION`, or `ORPHANED` line, a sidecar that could not
-be written, a sidecar still on disk, or a preserved recovery path. Any other nonzero status means
-the upgrade was refused or rolled back. A script that should accept 9 can run
+be written, a sidecar still on disk, a new file Git ignores, or a preserved recovery path. Any
+other nonzero status means the upgrade was refused or rolled back. A script that should accept 9 can run
 `tools/install-overlay.sh --upgrade your-project || [ $? -eq 9 ]`. `starter/SETUP.md` Step 1 says
 what each line means and what to do about it.
 
@@ -79,7 +81,8 @@ ls "$(git rev-parse --git-path hooks)" | grep -v '\.sample$'
 If either prints anything, a hook is already installed (husky, the pre-commit framework, or a
 hand-written hook), and setting `core.hooksPath` to `.githooks` disables it silently. Call
 `.githooks/pre-commit` from your existing hook instead. `starter/SETUP.md` shows how, including
-for the pre-commit framework.
+for the pre-commit framework. The installer runs the same check and prints a warning in place of
+its `core.hooksPath` step.
 
 Workflow commands (`/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`,
 `/ai-audit-platform`, `/ai-close-merged-work`, `/ai-commit-msg`, and the existing

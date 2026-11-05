@@ -23,6 +23,11 @@ reconstruct it from the installed files afterwards. Paths the installer skipped 
 `docs/ai/state/`, which `gitignore-additions.txt` ignores. If you installed from a release archive
 instead, there is no manifest, and upgrades stay manual.
 
+If the installer warns that Git ignores installed paths, `git add -A` will skip them and teammates
+will not get them. A personal `.claude/` rule in a global ignore file is the usual cause. Stage each
+listed path with `git add -f -- <path>`; forcing the whole directory also stages anything else
+ignored in it, such as personal settings.
+
 **To pick up a newer toolkit, run the upgrade — a plain re-run refuses once a manifest exists**
 (it would restore paths you deliberately deleted). Update your toolkit checkout first: `git pull`,
 or on a checkout made at a tag, `git fetch --tags` and check out the newer tag (or
@@ -49,7 +54,7 @@ are silent. A `note:` line gives the specifics for a path.
 | Line | What happened | What to do |
 |---|---|---|
 | `UPDATED` | You never touched it and the kit changed it, so it was replaced. | Review and commit. |
-| `ADDED` | The kit ships a new file, and it was installed. | Review and commit. |
+| `ADDED` | The kit ships a new file, and it was installed. | Review and commit. If a `note:` says Git ignores it, stage it with `git add -f`. |
 | `REMOVED` | The kit dropped a file you never touched, so it was deleted. | Review and commit. |
 | `ALIGNED` | Your file already equals the kit's new version. | Commit the manifest. |
 | `LOCAL` | Your version stands, and the kit has nothing newer to offer. | Nothing. |
@@ -61,7 +66,7 @@ are silent. A `note:` line gives the specifics for a path.
 
 Exit status `9` is not a failure: the upgrade was applied, but at least one path printed above
 needs your decision before you commit: one of the last four lines in the table, a sidecar that
-could not be written or is still on disk, or a preserved recovery path. `0` means nothing needs
+could not be written or is still on disk, a new file Git ignores, or a preserved recovery path. `0` means nothing needs
 you; any other nonzero status means the upgrade was refused or rolled back. In a script, accept 9
 explicitly: `... --upgrade your-project || [ $? -eq 9 ]`.
 
@@ -103,7 +108,8 @@ its project rules into `PROJECT-CONTEXT.md` and then deleting it.
 **If your project already uses husky, pre-commit, or any other hook manager, stop.** Setting
 `core.hooksPath` makes Git ignore every hook in `.git/hooks`, where the pre-commit framework
 installs its hook, and husky owns `core.hooksPath` itself. Either way their checks stop
-silently and `git status` looks fine. Check both places first:
+silently and `git status` looks fine. Check both places first (the installer already did, and
+warned in place of its `Next:` line if it found a hook):
 
 ```bash
 git config --get core.hooksPath
