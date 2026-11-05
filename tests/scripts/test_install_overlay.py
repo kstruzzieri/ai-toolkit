@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -2505,3 +2506,11 @@ def test_failed_git_status_is_refused_before_planning(tmp_path, dry_run, phase):
 
     assert res.returncode == (7 if phase == "source" else 6), (res.stdout, res.stderr)
     assert _tree_snapshot(target) == before
+
+
+def test_setup_explains_every_upgrade_status():
+    # Every upgrade prints these to the adopter; an unexplained one is a bug.
+    statuses = set(re.findall(r"\bstatus=([A-Z]+)", SCRIPT.read_text()))
+    assert len(statuses) >= 10, "the installer's status assignments changed form"
+    setup = (REPO_ROOT / "starter" / "SETUP.md").read_text()
+    assert not {s for s in statuses if f"\n| `{s}` |" not in setup}

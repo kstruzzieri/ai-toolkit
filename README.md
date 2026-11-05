@@ -38,7 +38,8 @@ verifies against. Copying by hand works too, but
 `cp -Rn path/to/ai-toolkit/starter/. your-project/` will also copy untracked build artifacts
 sitting in `starter/` and tells you nothing about collisions.
 
-When the toolkit changes, pull the newer checkout and upgrade in place:
+When the toolkit changes, pull the newer checkout (on a checkout made at a tag, `git fetch --tags`
+and check out the newer tag, or `git checkout main && git pull`) and upgrade in place:
 
 ```bash
 path/to/ai-toolkit/tools/install-overlay.sh --upgrade your-project
@@ -59,9 +60,10 @@ kit changed. Installs extracted from a release archive have no manifest and stay
 The exit status separates "done" from "done, but look": `0` means the upgrade was applied and
 nothing needs you; `9` means it was applied (or, with `--dry-run`, would be) but a path needs a
 decision — a `CONFLICT`, `TEMPLATE`, `COLLISION`, or `ORPHANED` line, a sidecar that could not
-be written, a sidecar still on disk, or a preserved recovery path. Any other nonzero status means the upgrade was refused
-or rolled back. A script that should accept 9 can run
-`tools/install-overlay.sh --upgrade your-project || [ $? -eq 9 ]`.
+be written, a sidecar still on disk, or a preserved recovery path. Any other nonzero status means
+the upgrade was refused or rolled back. A script that should accept 9 can run
+`tools/install-overlay.sh --upgrade your-project || [ $? -eq 9 ]`. `starter/SETUP.md` Step 1 says
+what each line means and what to do about it.
 
 The installer therefore requires a Git checkout of this repository. From a release archive,
 copy `starter/.` directly instead; archives have no untracked build artifacts, and
@@ -80,8 +82,8 @@ hand-written hook), and setting `core.hooksPath` to `.githooks` disables it sile
 for the pre-commit framework.
 
 Workflow commands (`/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`,
-`/ai-audit-platform`, `/ai-close-merged-work`, and the existing test/refactor/explain helpers)
-are prebuilt in `starter/` and work immediately on copy —
+`/ai-audit-platform`, `/ai-close-merged-work`, `/ai-commit-msg`, and the existing
+test/refactor/explain helpers) are prebuilt in `starter/` and work immediately on copy —
 Claude Code invokes them as `/ai-*`, Codex as `$ai-*`, and Copilot Chat as `/ai-*`.
 No additional generation step is needed to use them.
 
@@ -150,10 +152,12 @@ What it deliberately does not claim, and why, is in `docs/ARCHITECTURE.md` and
 ```
 ai-toolkit/
 |-- README.md                  # this file
+|-- CHANGELOG.md               # notable changes per release
 |-- CLAUDE.md                  # hand-written pointer to docs/ai/ (this repo, not generated)
 |-- AGENTS.md                  # same, for Codex
 |-- .github/
-|   +-- copilot-instructions.md   # same, for Copilot
+|   |-- copilot-instructions.md   # same, for Copilot
+|   +-- workflows/ci.yml          # the green bar, on Linux and macOS
 |-- pyproject.toml             # deps, ruff and pytest config
 |
 |-- docs/                      # kit guides (read these before adopting)
@@ -195,7 +199,8 @@ ai-toolkit/
 |   +-- scripts/               # the self-test suite; `uv run --frozen pytest tests/`
 |
 |-- fixtures/
-|   +-- demo/                  # golden demo fixture (leaky.env.sample, etc.)
+|   |-- demo/                  # golden demo fixture (leaky.env.sample, etc.)
+|   +-- workflows/             # scenario fixtures for live workflow checks
 |
 +-- archive/
     +-- anthropic-review-system/  # quarantined legacy: provider-bound 4-pass CI
