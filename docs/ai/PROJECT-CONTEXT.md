@@ -107,6 +107,10 @@ the debug demo needs.
   `.scratch/` and `drafts/` must never be committed, and a blanket add is the
   way they get in.
 - Removing a `.gitkeep` must be **staged**: `git rm`, not a plain `rm`.
+- **Branches are `<type>/<short-topic>`**, in kebab case: `fix/stale-revision-ids`,
+  `feat/design-handoff`. Never a harness name (`claude`, `codex`) or a generated
+  name. A harness that starts on one renames it with `git branch -m` before the
+  first push: renaming on GitHub later closes any open pull request from it.
 - **Harness parity.** A workflow added for one harness is added for all three,
   in the same change.
 - Generated artifacts are committed. Regenerate and commit them; never hand-edit
