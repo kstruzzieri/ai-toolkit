@@ -6,12 +6,13 @@ This review runs in two passes in the same session. Do not skip Pass 2 — it is
 
 **Before you start**: add the changed files to your assistant's context along with the diff. The quality of the review depends on the AI having full visibility into the code being changed, not just the diff lines.
 
-Also provide `docs/ai/safety-rules.md` and `docs/ai/ai-kit.yaml` as context. The AI needs to know your project's sensitive paths, destructive command patterns, and any configured review escalators.
+Also provide `docs/ai/safety-rules.md`, `docs/ai/ai-kit.yaml`, and section 7 of `docs/ai/PROJECT-CONTEXT.md` as context. The AI needs to know your project's sensitive paths, destructive command patterns, and any configured review escalators, and whether anyone has answered what data here is sensitive.
 
 ## Operating Contract
 
 - Review is read-only by default. Do not edit files or update external systems while reviewing.
 - Read-only operations can disclose secrets. Apply the safe-diagnostics rule in `docs/ai/safety-rules.md` before every tool call: do not dump the process environment or credential stores. Use only necessary, named, safe checks; a necessary credential check returns presence or absence only. Synthetic data and empty `sensitive_paths` do not authorize host-secret access.
+- `sensitive_paths: []` only says no globs are configured. Whether none apply is answered in `docs/ai/PROJECT-CONTEXT.md` section 7, or the guidance used in its place. If that section still holds its `Fill in:` prompt or was not provided, data sensitivity is unknown: say so, and do not conclude that none apply.
 - Declare the review target and fixed point. For a branch or pull request, compare against its merge base. For a working tree, inspect staged, unstaged, and untracked changes.
 - Read the stated specification and the repository's documented standards before judging the implementation. If either is unavailable, say so instead of inventing requirements.
 - Report only actionable findings backed by the code. Give the exact file path and line number or tight symbol location.
@@ -24,7 +25,7 @@ Also provide `docs/ai/safety-rules.md` and `docs/ai/ai-kit.yaml` as context. The
 **Prompt**:
 
 ```
-You are performing a structured code review. I am providing you with a diff (and optionally the full files it touches), the project safety rules, and the ai-kit.yaml manifest.
+You are performing a structured code review. I am providing you with a diff (and optionally the full files it touches), the project safety rules, the ai-kit.yaml manifest, and section 7 of PROJECT-CONTEXT.md.
 
 Review the change across the following eight dimensions. For each dimension, state whether the change PASSES, FAILS, or is NOT_APPLICABLE. For every FAIL, quote the relevant lines from the diff and explain the problem in plain language in one or two sentences.
 
@@ -44,7 +45,8 @@ Dimensions:
    Does the change introduce or worsen any of the following: injection risk (SQL, command, template),
    missing authorization check, secrets in code or logs, unsafe deserialization, open redirect,
    or data exposure beyond what is necessary? Check whether any path touched by the change appears
-   in the sensitive_paths list in ai-kit.yaml.
+   in the sensitive_paths list in ai-kit.yaml. An empty list settles nothing unless section 7 names
+   the sensitive data or says none exists.
 
 5. Error handling and edge cases
    Does the change handle errors explicitly, or does it swallow exceptions silently? Are error messages
@@ -145,9 +147,13 @@ Your verdict goes in `ai_stated_verdict`. It is **recorded and compared**, never
 `tools/render_report.py` derives the verdict from the findings and from any context you
 declare missing, and renders a disagreement banner when the two differ.
 
-Declare everything you could not evaluate as a `missing:` line under `## Context`. Any
+Declare everything you could not evaluate as a `missing:` line under `## Context`. That
+includes data sensitivity while section 7 is unanswered, even when the diff looks unrelated
+to sensitive data. Any
 missing context floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Critical
 findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
+The renderer also checks the current section 7 independently; still declare the gap in
+the record so a reader knows what was missing during the review.
 
 ### Screenshots for UI/UX findings
 

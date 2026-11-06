@@ -1,5 +1,7 @@
 # ai-kit.yaml — machine-readable safety/workflow manifest for this project.
-# Packs and review read this as context; tools may parse it later. Empty-but-present is valid.
+# Packs and review read this as context; tools may parse it later. An empty list parses, but an
+# empty sensitive_paths only says no globs are configured: whether none apply is answered in
+# docs/ai/PROJECT-CONTEXT.md section 7.
 sensitive_paths: []               # globs touching regulated/client/secret data, e.g. "data/clients/**"
 test_commands: []                 # how to run tests, e.g. "uv run --frozen pytest -q"
 package_managers: []              # e.g. "uv", "npm" — informs dependency/slopsquatting guidance

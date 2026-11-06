@@ -38,6 +38,15 @@ def test_the_shipped_manifest_is_readable_by_the_shipped_tool():
     assert rr.read_sensitive_globs(manifest) == []
 
 
+def test_the_shipped_manifest_does_not_present_an_empty_list_as_settled():
+    # "Empty-but-present is valid" read as "none apply". The answer lives in section 7
+    # and not in a sentinel here: --upgrade leaves an edited manifest alone, and a
+    # missing sentinel would then read as "considered, none".
+    manifest = (STARTER / "docs" / "ai" / "ai-kit.yaml").read_text(encoding="utf-8")
+    assert "Empty-but-present is valid" not in manifest
+    assert "PROJECT-CONTEXT.md section 7" in manifest
+
+
 def test_an_installed_overlay_can_render_a_record(tmp_path):
     """Copy starter/. exactly as SETUP.md and install-overlay.sh do, then run the
     tool from the installed location. v2 put the tool outside starter/, so every

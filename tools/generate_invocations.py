@@ -40,14 +40,26 @@ INDEX_TARGET = Path(".github") / "copilot-instructions.md"
 # Emitted verbatim by every renderer so one repository gets the same fallback in
 # every harness. The escape clause keeps workflows that route gaps elsewhere
 # intact: a report record's Context section rejects any line but loaded:/missing:.
+# The second paragraph's wording was settled by live runs; see docs/DECISIONS.md
+# (Missing context and unknowns) before shortening it.
 MISSING_CONTEXT_RULE = (
     "Where any is absent, use the nearest repository guidance (`AGENTS.md`, `CLAUDE.md`, "
     "`.github/copilot-instructions.md`, README, contributing docs) as the project context; "
     "an absent `docs/ai/` file is not a finding or a risk in itself. "
-    "State anything the workflow needs that no document supplies once, on a single "
-    "`Context gaps:` line, unless the workflow source says where missing context goes. "
     "Without `ai-kit.yaml`, `sensitive_paths` and `review_escalators` are unknown; "
     "never assume none apply.\n"
+    "\n"
+    "Whether or not those files are present, open your answer with one `Context gaps:` line "
+    "naming anything the workflow needs that no document supplies, and state each gap only "
+    "there, unless the workflow source says where missing context goes. "
+    "The line sits above the workflow's own output format, which does not replace it; "
+    "omit it only when nothing is missing. "
+    "Every workflow needs the project's data sensitivity. "
+    "A section still holding its `Fill in:` prompt supplies nothing, and "
+    "`sensitive_paths: []` only says no globs are configured, so neither means \"none\". "
+    "Unless `PROJECT-CONTEXT.md` section 7, or the guidance used in its place, itself names "
+    "the sensitive data or says none exists, the line must say data sensitivity is unknown, "
+    "never that none apply.\n"
 )
 
 
@@ -85,10 +97,11 @@ def _frontmatter(fields: dict[str, object]) -> str:
 def _skill_body(wf: dict) -> str:
     return (
         f"<!-- {MARKER} — do not edit; run tools/generate_invocations.py -->\n"
-        f"Read [the workflow source](../../../{wf['source']}) and follow it exactly.\n"
         "From the current project root, first load `docs/ai/PROJECT-CONTEXT.md`, "
         "`docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` when present.\n"
         + MISSING_CONTEXT_RULE
+        + f"\nThen read [the workflow source](../../../{wf['source']}) and follow it exactly, "
+        "below that line.\n"
     )
 
 

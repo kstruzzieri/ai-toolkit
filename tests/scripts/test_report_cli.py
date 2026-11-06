@@ -102,6 +102,10 @@ def _run(*args):
 def _setup(tmp_path, body=GOOD, manifest="sensitive_paths: []\n"):
     (tmp_path / "docs" / "ai").mkdir(parents=True)
     (tmp_path / "docs" / "ai" / "ai-kit.yaml").write_text(manifest, encoding="utf-8")
+    (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text(
+        "## 7. Data sensitivity\n\nNone. This project holds no regulated data.\n",
+        encoding="utf-8",
+    )
     rec = tmp_path / "r.txt"
     rec.write_text(body, encoding="utf-8")
     return rec
@@ -126,6 +130,35 @@ def test_validate_exits_zero_without_writing(tmp_path):
     result = _run("--validate", str(rec), "--root", str(tmp_path))
     assert result.returncode == 0
     assert not (tmp_path / "r.html").exists()
+
+
+def test_unanswered_section_7_blocks_a_record_that_omits_the_gap(tmp_path):
+    rec = _setup(tmp_path)
+    (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text(
+        "## 7. Data sensitivity\n\n> **Fill in:** What data is sensitive?\n",
+        encoding="utf-8",
+    )
+
+    result = _run("--validate", str(rec), "--root", str(tmp_path))
+
+    assert result.returncode == 1
+    assert "derived verdict NEEDS_HUMAN_REVIEW" in result.stdout
+
+
+def test_copilot_only_answer_clears_the_section_7_gate(tmp_path):
+    rec = _setup(tmp_path)
+    (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text(
+        "## 7. Data sensitivity\n\n> **Fill in:** What data is sensitive?\n",
+        encoding="utf-8",
+    )
+    adapter = tmp_path / ".github" / "copilot-instructions.md"
+    adapter.parent.mkdir()
+    adapter.write_text("## Data sensitivity\n\nNo regulated data exists here.\n",
+                       encoding="utf-8")
+
+    result = _run("--validate", str(rec), "--root", str(tmp_path))
+
+    assert result.returncode == 0
 
 
 def test_malformed_record_fails_closed_and_writes_nothing(tmp_path):

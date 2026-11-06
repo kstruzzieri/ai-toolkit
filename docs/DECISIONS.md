@@ -26,6 +26,7 @@ which was reviewed and rejected.
 | Tool ships in `starter/tools/` | `install-overlay.sh` and `SETUP.md` copy only `starter/.` — v2 shipped adopters nothing |
 | **All trigger derivation removed** | The renderer cannot see the changed-file set. A "not met" trigger derived from finding locations reads as checked but is not. Model-supplied `changed_paths` would relocate the same fail-open, not close it |
 | Declared missing context produces `NEEDS_HUMAN_REVIEW` | `review-rubric.md` ends with "treat it as a block". v2 derived `APPROVE` with context missing |
+| The renderer checks section 7 independently of the record | A model that skips the skill can omit `missing:` and derive `APPROVE` while the shipped sensitivity prompt is unanswered. The check uses the current checkout; it detects an unfinished prompt, not whether an answer is true. A Copilot-only adapter may supply the answer when section 7 remains unfilled |
 | **Every** stated/derived verdict mismatch is flagged | v2 silently swallowed a *correctly cautious* stated verdict, hiding the model's own escalation |
 | Records may not claim a verified evidence state | Reproduced against v2: a record claiming `source-matched` for a nonexistent file rendered as a receipt |
 | `source-matched` renamed `current-checkout-excerpt-matched` | It reflects whatever checkout exists at render time. It is an observation, not a durable receipt, and must not be named like one |
@@ -119,6 +120,22 @@ from a real `ai-plan-feature` run in a repository without the overlay installed.
 | Unknown `sensitive_paths` and `review_escalators` become one Human sign-off line, and "never assume none apply" | A Risk row that restates an absence reads as an analysed risk; silence reads as an empty list |
 | A workflow source that says where missing context goes overrides the one-line rule | A report record's `## Context` accepts only `loaded:` and `missing:` lines, so a `Context gaps:` line there fails the parse |
 | Unknowns are each marked blocking or non-blocking, with no numeric threshold | A "more than two Unknowns" trigger was gamed: the model counted its unknowns ("the second unresolved input") to stay under it |
+
+The rules below read as noise, or as wording that could be shorter. Each closes a
+failure from live runs with the overlay installed and `PROJECT-CONTEXT.md` section 7
+left as shipped.
+
+| Decision | What it prevents |
+|---|---|
+| The `Context gaps:` sentence no longer follows "Where any is absent" | A run that found all three files could read the line as not applying. This alone did not restore the line: `claude-haiku-4.5` still omitted it every time |
+| Every workflow needs data sensitivity, and a section holding only its `Fill in:` prompt supplies nothing | The explain pack requires sections 1-2 only, and a prompt looks like content, so a literal reader found no gap to state |
+| The line must call the answer unknown, never that none apply | Told only to state a gap, runs wrote "Context gaps: None" or called data sensitivity "documented as none". The explain pack's required context is deliberately not widened to section 7: that made these false claims more frequent, not less |
+| Section 7's prompt does not contain the word "none" | It said `state "none."` beside the shipped `sensitive_paths: []`. On a project with every section unfilled, runs quoted it back as "confirmed as none". With it reworded, the claims stopped in live runs; wrapper wording alone either left some or cost skipped packs |
+| The line opens the answer, above the workflow's own format | "Follow it exactly" plus a pack's fixed sections beat a line the pack does not list |
+| The workflow source is named last, and followed "below that line" | Named first, it was skipped once the rules under it grew, and the answer lost the pack's format. Read last with no tie to the line, its format could still drop the line |
+| `sensitive_paths: []` is not an answer; section 7, or the guidance used in its place, is | Reviews noted the empty list and concluded none apply, in a project that never answered. The Copilot-only setup path leaves `PROJECT-CONTEXT.md` unfilled on purpose, hence "the guidance used in its place" |
+| Unanswered section 7 is a `missing:` line, so a record reads `NEEDS_HUMAN_REVIEW` until someone answers it, even on a diff far from any data | Silence reads as considered. The cost is one edit: state the data, or that there is none |
+| No sentinel comment in `ai-kit.yaml` marks the list as unconsidered | The sentinel's absence would have to mean "considered, none". `ai-kit.yaml` is a template: `--upgrade` leaves an edited copy alone and offers the kit's version as a `.kit-new` sidecar, so until someone merges it the list would read as settled. A comment also does not survive a YAML round trip. Section 7 already asks the question and fails closed |
 
 ---
 

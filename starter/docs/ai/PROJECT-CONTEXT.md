@@ -110,7 +110,8 @@
 
 > **Fill in:** What regulated or client data exists? Where does it live?
 > What must AI tools never access or reproduce?
-> Confirm `docs/ai/ai-kit.yaml` `sensitive_paths` is populated or state "none."
+> Then list the matching paths in `docs/ai/ai-kit.yaml` `sensitive_paths`, or write here that this
+> project holds no such data.
 
 ---
 

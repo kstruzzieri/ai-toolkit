@@ -110,3 +110,7 @@ Anything you could not evaluate goes in `## Context` as a `missing:` line. A rec
 any `missing:` line floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Critical
 findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
 Under-reporting missing context is the most consequential error you can make in a record.
+The renderer also checks the current `PROJECT-CONTEXT.md` section 7, or an answered
+Copilot-only adapter when that section is unfilled. An unanswered prompt adds a blocking
+gap even when the record omits it. The check does not verify whether an answer is true;
+keep the `missing:` line in the record so its context is readable on its own.
