@@ -356,7 +356,7 @@ def verdict_disagreement(rec: Record) -> dict[str, str] | None:
     return {
         "stated": stated, "derived": derived,
         "direction": "lenient" if lenient else "stricter",
-        "reason": ("the findings and context in this record require a stricter verdict"
+        "reason": ("the findings and context for this record require a stricter verdict"
                    if lenient else
                    "the assistant was more cautious than this record's contents require; "
                    "it may know something the record does not show"),
@@ -526,21 +526,40 @@ def read_sensitive_globs(manifest_text: str) -> list[str]:
     return globs
 
 
-def _answered_sensitivity_section(root: Path, relative: str, heading: str) -> bool:
-    """Check whether the current project answered the template's sensitivity question."""
-    path = root / relative
+# Added by this tool, so the record may not mention it: the line itself names the fix.
+SENSITIVITY_GAP = ("data sensitivity: this tool found no answer in docs/ai/PROJECT-CONTEXT.md "
+                   "section 7 or .github/copilot-instructions.md; answer it in either file")
+
+
+def _answered_sensitivity_section(root: Path, relative: str, heading: str,
+                                  globs: list[str]) -> bool:
+    """Check whether the current project answered the template's sensitivity question.
+
+    A file that cannot be read cannot answer, whatever the reason. That blocks the verdict
+    and does not fail the run: unlike a missing manifest, nothing is unsafe to render.
+    The CLI resolves root once; resolving it again could accept a swapped ancestor.
+    """
     try:
-        resolved = path.resolve(strict=True)
-        if not resolved.is_relative_to(root.resolve()) or not resolved.is_file():
+        resolved = (root / relative).resolve(strict=True).relative_to(root).as_posix()
+        if matches_any(relative, globs) or matches_any(resolved, globs):
             return False
-    except (OSError, RuntimeError):
+        # Open the classified target without following a swapped leaf or parent symlink.
+        fd = _open_no_follow(root, resolved)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return False
+            with os.fdopen(fd, "r", encoding="utf-8", closefd=False) as handle:
+                text = handle.read()
+        finally:
+            os.close(fd)
+    except (OSError, RuntimeError, ValueError):
         return False
-    text = resolved.read_text(encoding="utf-8")
+    # Before the heading search and the split: a comment can hold either, or never close.
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
     headings = list(re.finditer(rf"(?m)^{re.escape(heading)}[ \t]*$", text))
     if len(headings) != 1:
         return False
     section = re.split(r"(?m)^## ", text[headings[0].end():], maxsplit=1)[0]
-    section = re.sub(r"<!--.*?-->", "", section, flags=re.S)
     # shortcut: this checks for an answer, not its truth; require structured input if that matters.
     return "Fill in:" not in section and bool(re.search(r"\w", section))
 
@@ -650,7 +669,7 @@ _IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jp
 
 
 def _open_no_follow(root: Path, relative: str) -> int:
-    """Open a root-relative file without traversing a symlink in any component."""
+    """Open beneath an absolute root without traversing a symlink in any component."""
     no_follow = getattr(os, "O_NOFOLLOW", 0)
     directory = getattr(os, "O_DIRECTORY", 0)
     if not no_follow or not directory or os.open not in getattr(os, "supports_dir_fd", ()):
@@ -660,9 +679,9 @@ def _open_no_follow(root: Path, relative: str) -> int:
     file_flags = os.O_RDONLY | no_follow | getattr(os, "O_NONBLOCK", 0)
     parts = relative.split("/")
     with contextlib.ExitStack() as stack:
-        directory_fd = os.open(root, directory_flags)
+        directory_fd = os.open(root.anchor, directory_flags)
         stack.callback(os.close, directory_fd)
-        for part in parts[:-1]:
+        for part in (*root.parts[1:], *parts[:-1]):
             directory_fd = os.open(part, directory_flags, dir_fd=directory_fd)
             stack.callback(os.close, directory_fd)
         return os.open(parts[-1], file_flags, dir_fd=directory_fd)
@@ -892,7 +911,8 @@ escalation triggers in the pack yourself.</p>
 
 <div class="disclaimer">
 The verdict and counts above are <b>derived by render_report.py</b> from this record's
-findings and declared missing context, not taken from the assistant. Everything marked
+findings and missing context, and from whether this checkout answers data sensitivity,
+not taken from the assistant. Everything marked
 <b>AI-asserted</b> was not independently checked.
 <b>{e(EVIDENCE_LABEL[CHECKOUT_MATCHED])}</b> means only that the quoted line was present
 in the checkout this page was rendered from; it is not bound to any commit and may differ
@@ -1000,6 +1020,10 @@ def main(argv: list[str] | None = None) -> int:
     presumed_output = (args.output if args.output is not None
                        else args.record.with_suffix(".html"))
     try:
+        try:
+            args.root = args.root.resolve()
+        except RuntimeError as exc:
+            raise UsageError(f"cannot resolve repository root {args.root}: {exc}") from exc
         if args.record.suffix != ".txt":
             raise UsageError(f"record must be a .txt file, got {args.record.name}")
         rec = parse_record(args.record.read_text(encoding="utf-8"))
@@ -1008,11 +1032,13 @@ def main(argv: list[str] | None = None) -> int:
         classify(rec.findings, globs, root=args.root)   # redact BEFORE anything is opened
         if not (
             _answered_sensitivity_section(args.root, "docs/ai/PROJECT-CONTEXT.md",
-                                          "## 7. Data sensitivity")
+                                          "## 7. Data sensitivity", globs)
             or _answered_sensitivity_section(args.root, ".github/copilot-instructions.md",
-                                             "## Data sensitivity")
+                                             "## Data sensitivity", globs)
         ):
-            rec.context_missing.append("data sensitivity: section 7 is unanswered")
+            rec.context_missing.append(SENSITIVITY_GAP)
+            # --validate shows no `missing:` lines, and the record may not hold this one.
+            print(f"{args.record}: {SENSITIVITY_GAP}", file=sys.stderr)
         observe(rec.findings, root=args.root)
         if not args.validate:   # --validate derives only; it never opens image files
             embed_screenshots(rec.findings, root=args.root)
