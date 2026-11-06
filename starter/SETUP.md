@@ -77,7 +77,7 @@ to run while that file has uncommitted changes.
 
 Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (name, stack, architecture, off-limits paths, etc.). Every AI tool that reads this file will use it as grounding context.
 
-If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`.
+If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`. Answer its `## Data sensitivity` section and keep that heading: the report renderer reads it, and a report cannot pass until one of the two files answers.
 
 VS Code applies `.github/copilot-instructions.md` to Copilot Chat only while the setting
 `github.copilot.chat.codeGeneration.useInstructionFiles` is enabled (it is by default).
@@ -258,8 +258,10 @@ python3 tools/render_report.py docs/ai/state/reports/2026-07-26-ai-review.txt --
 ```
 
 The renderer derives the verdict from the findings and from any declared missing context,
-and shows a banner whenever that differs from the assistant's stated verdict. It derives
-**no** escalation triggers — it cannot see which files the run touched, so it makes no
+and shows a banner whenever that differs from the assistant's stated verdict. It also blocks
+the verdict, as missing context does, until `docs/ai/PROJECT-CONTEXT.md` section 7 or
+`.github/copilot-instructions.md` says what data here is sensitive, or that none exists. It
+derives **no** escalation triggers — it cannot see which files the run touched, so it makes no
 claim about what did or did not fire. Apply the pack's escalation triggers yourself.
 
 Use `--validate` to check a record without writing anything.

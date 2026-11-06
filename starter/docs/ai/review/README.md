@@ -85,7 +85,9 @@ from the findings themselves and from any context the record declares missing, a
 disagreement when the two differ. Anything the reviewer could not evaluate belongs in a
 `missing:` line under `## Context`; per the block rule at the end of
 [`review-rubric.md`](review-rubric.md), missing context floors the derived verdict at
-`NEEDS_HUMAN_REVIEW`; High and Critical findings still take precedence.
+`NEEDS_HUMAN_REVIEW`; High and Critical findings still take precedence. The renderer applies
+the same floor while `PROJECT-CONTEXT.md` section 7, or the Copilot file used in its place,
+does not answer what data is sensitive, even if the record omits it.
 
 The renderer derives **no escalation triggers** — it cannot see which files the run
 touched, so the triggers in this directory and in `ai-kit.yaml` remain yours to apply.

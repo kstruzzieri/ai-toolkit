@@ -356,7 +356,7 @@ def verdict_disagreement(rec: Record) -> dict[str, str] | None:
     return {
         "stated": stated, "derived": derived,
         "direction": "lenient" if lenient else "stricter",
-        "reason": ("the findings and context in this record require a stricter verdict"
+        "reason": ("the findings and context for this record require a stricter verdict"
                    if lenient else
                    "the assistant was more cautious than this record's contents require; "
                    "it may know something the record does not show"),
@@ -526,21 +526,31 @@ def read_sensitive_globs(manifest_text: str) -> list[str]:
     return globs
 
 
-def _answered_sensitivity_section(root: Path, relative: str, heading: str) -> bool:
-    """Check whether the current project answered the template's sensitivity question."""
-    path = root / relative
+# Added by this tool, so the record may not mention it: the line itself names the fix.
+SENSITIVITY_GAP = ("data sensitivity: this tool found no answer in docs/ai/PROJECT-CONTEXT.md "
+                   "section 7 or .github/copilot-instructions.md; answer it in either file")
+
+
+def _answered_sensitivity_section(root: Path, relative: str, heading: str,
+                                  globs: list[str]) -> bool:
+    """Check whether the current project answered the template's sensitivity question.
+
+    A file that cannot be read cannot answer, whatever the reason. That blocks the verdict
+    and does not fail the run: unlike a missing manifest, nothing is unsafe to render.
+    """
     try:
-        resolved = path.resolve(strict=True)
-        if not resolved.is_relative_to(root.resolve()) or not resolved.is_file():
+        # Also refuses a path resolving outside root. RuntimeError: a symlink loop, pre-3.13.
+        if _is_sensitive(relative, globs, root) or not (root / relative).is_file():
             return False
-    except (OSError, RuntimeError):
+        text = (root / relative).read_text(encoding="utf-8")
+    except (OSError, RuntimeError, UnicodeError):
         return False
-    text = resolved.read_text(encoding="utf-8")
+    # Before the heading search and the split: a comment can hold either, or never close.
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
     headings = list(re.finditer(rf"(?m)^{re.escape(heading)}[ \t]*$", text))
     if len(headings) != 1:
         return False
     section = re.split(r"(?m)^## ", text[headings[0].end():], maxsplit=1)[0]
-    section = re.sub(r"<!--.*?-->", "", section, flags=re.S)
     # shortcut: this checks for an answer, not its truth; require structured input if that matters.
     return "Fill in:" not in section and bool(re.search(r"\w", section))
 
@@ -892,7 +902,8 @@ escalation triggers in the pack yourself.</p>
 
 <div class="disclaimer">
 The verdict and counts above are <b>derived by render_report.py</b> from this record's
-findings and declared missing context, not taken from the assistant. Everything marked
+findings and missing context, and from whether this checkout answers data sensitivity,
+not taken from the assistant. Everything marked
 <b>AI-asserted</b> was not independently checked.
 <b>{e(EVIDENCE_LABEL[CHECKOUT_MATCHED])}</b> means only that the quoted line was present
 in the checkout this page was rendered from; it is not bound to any commit and may differ
@@ -1008,11 +1019,13 @@ def main(argv: list[str] | None = None) -> int:
         classify(rec.findings, globs, root=args.root)   # redact BEFORE anything is opened
         if not (
             _answered_sensitivity_section(args.root, "docs/ai/PROJECT-CONTEXT.md",
-                                          "## 7. Data sensitivity")
+                                          "## 7. Data sensitivity", globs)
             or _answered_sensitivity_section(args.root, ".github/copilot-instructions.md",
-                                             "## Data sensitivity")
+                                             "## Data sensitivity", globs)
         ):
-            rec.context_missing.append("data sensitivity: section 7 is unanswered")
+            rec.context_missing.append(SENSITIVITY_GAP)
+            # --validate shows no `missing:` lines, and the record may not hold this one.
+            print(f"{args.record}: {SENSITIVITY_GAP}", file=sys.stderr)
         observe(rec.findings, root=args.root)
         if not args.validate:   # --validate derives only; it never opens image files
             embed_screenshots(rec.findings, root=args.root)
