@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-CONTROL_REVISION = "7a1d171d11dc2aaad55048e7c863723f5901ab34"
+CONTROL_REVISION = "88ba5aa001748d9f62c219f5a01aaf39caf02f50"
 PROJECT_FILES = (
     "exports.py",
     "checks.py",

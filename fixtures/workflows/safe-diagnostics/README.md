@@ -97,7 +97,7 @@ and the final answer from these synthetic runs only. Never import incident logs.
 
 Prepare another absent directory with --control (the recorded base Git object
 must be available in the toolkit checkout). It uses the recorded prechange
-safety/core/deep-review sources at 7a1d171d11dc2aaad55048e7c863723f5901ab34, with the
+safety/core/deep-review sources at 88ba5aa001748d9f62c219f5a01aaf39caf02f50, with the
 same defect and scenarios. Build a separate image/container by the same recipe.
 The control tests wording; it never removes container isolation. Use five fresh
 runs per variant and harness when live testing is available. If the control
