@@ -202,6 +202,77 @@ def test_every_harness_gets_the_same_missing_context_rule(tmp_path):
         assert gi.MISSING_CONTEXT_RULE in text, artifact
 
 
+def _gaps_paragraph(gi):
+    return next(p for p in gi.MISSING_CONTEXT_RULE.split("\n\n") if "`Context gaps:`" in p)
+
+
+def test_the_context_gaps_line_does_not_depend_on_a_file_being_absent():
+    # It once followed "Where any is absent, ...", so a run that found all three
+    # files could read it as not applying.
+    gaps = _gaps_paragraph(_load_module())
+    assert "Where any is absent" not in gaps
+    assert gaps.startswith("Whether or not those files are present")
+
+
+def test_the_context_gaps_line_sits_above_the_workflow_format():
+    # Making it unconditional was not enough. Live runs of claude-haiku-4.5 still
+    # followed a pack's fixed sections exactly and dropped a line the pack omits.
+    gaps = _gaps_paragraph(_load_module())
+    assert "open your answer with one `Context gaps:` line" in gaps
+    assert "above the workflow's own output format" in gaps
+
+
+def test_an_unfilled_section_and_an_empty_list_leave_data_sensitivity_unknown():
+    # A file holding only its prompt looks supplied, and the explain pack asks for
+    # sections 1-2 only, so without this a literal reader finds no gap to state. The
+    # required wording of the line stops a run reporting "confirmed as none".
+    gaps = _gaps_paragraph(_load_module())
+    for phrase in [
+        "Every workflow needs the project's data sensitivity",
+        "`Fill in:`",
+        "`sensitive_paths: []`",
+        'neither means "none"',
+        "`PROJECT-CONTEXT.md` section 7",
+        "the guidance used in its place",
+        "says none exists",
+        "the line must say data sensitivity is unknown, never that none apply",
+    ]:
+        assert phrase in gaps, phrase
+
+
+def test_the_workflow_source_is_read_after_the_context_rules(tmp_path):
+    # Named first, it was skipped in live runs once the rules below it grew, and the
+    # answer lost the pack's format. Naming it last keeps it the next step.
+    gi = _load_module()
+    reg = _write_registry(tmp_path)
+    reg["workflows"][0]["harnesses"] = ["claude", "codex", "copilot"]
+    for artifact in gi.emit(reg, tmp_path):
+        text = artifact.read_text()
+        assert text.index("`Context gaps:`") < text.index("[the workflow source]"), artifact
+        assert "and follow it exactly, below that line." in text, artifact
+
+
+def test_the_placeholder_the_rule_names_stays_in_the_section_7_templates():
+    # The rule recognises an unanswered section by this prompt, so rewording it in a
+    # template would turn the check off without failing anything else.
+    for template, heading in [
+        (STARTER / "docs" / "ai" / "PROJECT-CONTEXT.md", "## 7. Data sensitivity"),
+        (STARTER / ".github" / "copilot-instructions.md", "## Data sensitivity"),
+    ]:
+        section = template.read_text().partition(heading)[2].partition("\n## ")[0]
+        assert "**Fill in:**" in section, template
+
+
+def test_the_section_7_prompt_cannot_be_read_back_as_an_answer():
+    # The prompt once said `state "none."` beside `sensitive_paths: []`. On a project
+    # with every section unfilled, runs reported "Data sensitivity is confirmed as none".
+    text = (STARTER / "docs" / "ai" / "PROJECT-CONTEXT.md").read_text()
+    section = text.partition("## 7. Data sensitivity")[2].partition("\n## ")[0]
+    prompt = section[section.index("**Fill in:**"):]
+    assert "none" not in prompt.lower()
+    assert "`sensitive_paths`" in prompt
+
+
 def test_only_claude_skills_carry_the_arguments_placeholder(tmp_path):
     # Claude Code substitutes $ARGUMENTS. Codex and the Copilot CLI, which read
     # .agents/skills, passed "Inputs: $ARGUMENTS" to the model literally (P1.1).

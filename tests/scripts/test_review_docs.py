@@ -31,6 +31,28 @@ def test_core_review_includes_code_review_escalation_triggers():
     assert "authentication, authorization, session handling, encryption, or data export" in text
 
 
+def test_core_review_does_not_read_an_empty_list_as_no_sensitive_data():
+    # Reviews noted the shipped `sensitive_paths: []` and concluded none apply, in a
+    # project whose section 7 was never answered.
+    text = CORE_REVIEW.read_text()
+    contract = _section(text, "Operating Contract")
+    for phrase in ["`sensitive_paths: []`", "section 7", "`Fill in:`", "not provided", "unknown"]:
+        assert phrase in contract, phrase
+    assert "section 7 of `docs/ai/PROJECT-CONTEXT.md`" in text.partition("## Operating Contract")[0]
+    prompt = _section(text, "Pass 1 — Broad Structured Review")
+    assert "section 7 of PROJECT-CONTEXT.md" in prompt
+    assert "An empty list settles nothing" in prompt
+
+
+def test_core_review_records_unknown_data_sensitivity_as_missing_context():
+    # A record is the durable gate, so the gap has to reach it: a `missing:` line
+    # floors the derived verdict, and silence reads as considered.
+    record = _section(CORE_REVIEW.read_text(), "Report record")
+    declare = next(p for p in record.split("\n\n") if "as a `missing:` line" in p)
+    assert "section 7" in declare
+    assert "even when the diff looks unrelated" in declare
+
+
 def test_core_review_is_evidence_first_and_keeps_fixing_explicit():
     text = CORE_REVIEW.read_text().lower()
     for phrase in [

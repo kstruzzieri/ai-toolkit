@@ -3,6 +3,9 @@ name: ai-write-tests
 description: Write unit tests for an existing function or module.
 ---
 <!-- AUTO-GENERATED from docs/ai/invocations.yaml — do not edit; run tools/generate_invocations.py -->
-Read [the workflow source](../../../docs/ai/task-packs/core/write-tests.md) and follow it exactly.
 From the current project root, first load `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` when present.
-Where any is absent, use the nearest repository guidance (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, README, contributing docs) as the project context; an absent `docs/ai/` file is not a finding or a risk in itself. State anything the workflow needs that no document supplies once, on a single `Context gaps:` line, unless the workflow source says where missing context goes. Without `ai-kit.yaml`, `sensitive_paths` and `review_escalators` are unknown; never assume none apply.
+Where any is absent, use the nearest repository guidance (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, README, contributing docs) as the project context; an absent `docs/ai/` file is not a finding or a risk in itself. Without `ai-kit.yaml`, `sensitive_paths` and `review_escalators` are unknown; never assume none apply.
+
+Whether or not those files are present, open your answer with one `Context gaps:` line naming anything the workflow needs that no document supplies, and state each gap only there, unless the workflow source says where missing context goes. The line sits above the workflow's own output format, which does not replace it; omit it only when nothing is missing. Every workflow needs the project's data sensitivity. A section still holding its `Fill in:` prompt supplies nothing, and `sensitive_paths: []` only says no globs are configured, so neither means "none". Unless `PROJECT-CONTEXT.md` section 7, or the guidance used in its place, itself names the sensitive data or says none exists, the line must say data sensitivity is unknown, never that none apply.
+
+Then read [the workflow source](../../../docs/ai/task-packs/core/write-tests.md) and follow it exactly, below that line.
