@@ -113,6 +113,12 @@ the debug demo needs.
   a file carrying an `AUTO-GENERATED` marker.
 - Decisions that would read as oversights go in `docs/DECISIONS.md`, with the
   concrete failure each one prevents.
+- **Only files the repo needs in order to work.** One-off records, such as dated
+  check or trial write-ups and plans, stay out of the repo. A live run's results
+  go in the issue or pull request it settles.
+- **No organization, client, or private project names.** The kit is agnostic. This
+  covers tracked files, commit messages, and issue and pull request text, because
+  a diff that removes a name still shows it.
 - **Never bypass the `main` ruleset.** No `gh pr merge --admin`, no merging a
   pull request whose required checks are red or still running. The bypass is
   the maintainer's alone; see `docs/DECISIONS.md` (Merging to Main).
