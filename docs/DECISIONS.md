@@ -26,6 +26,7 @@ which was reviewed and rejected.
 | Tool ships in `starter/tools/` | `install-overlay.sh` and `SETUP.md` copy only `starter/.` — v2 shipped adopters nothing |
 | **All trigger derivation removed** | The renderer cannot see the changed-file set. A "not met" trigger derived from finding locations reads as checked but is not. Model-supplied `changed_paths` would relocate the same fail-open, not close it |
 | Declared missing context produces `NEEDS_HUMAN_REVIEW` | `review-rubric.md` ends with "treat it as a block". v2 derived `APPROVE` with context missing |
+| The renderer checks section 7 independently of the record | A model that skips the skill can omit `missing:` and derive `APPROVE` while the shipped sensitivity prompt is unanswered. The check uses the current checkout; it detects an unfinished prompt, not whether an answer is true. A Copilot-only adapter may supply the answer when section 7 remains unfilled |
 | **Every** stated/derived verdict mismatch is flagged | v2 silently swallowed a *correctly cautious* stated verdict, hiding the model's own escalation |
 | Records may not claim a verified evidence state | Reproduced against v2: a record claiming `source-matched` for a nonexistent file rendered as a receipt |
 | `source-matched` renamed `current-checkout-excerpt-matched` | It reflects whatever checkout exists at render time. It is an observation, not a durable receipt, and must not be named like one |

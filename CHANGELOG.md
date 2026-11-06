@@ -15,6 +15,9 @@ are called out explicitly.
 - `/ai-review` no longer treats `sensitive_paths: []` as "none apply". A report record
   lists an unanswered section 7 as `missing:`, so it reads `NEEDS_HUMAN_REVIEW` until
   section 7 names the sensitive data or says none exists. To clear it, fill in section 7.
+- The report renderer also checks the current section 7 (or an answered Copilot-only
+  adapter). With neither answer present, it blocks approval even if a model omits the
+  `missing:` line.
 - The section 7 prompt in `PROJECT-CONTEXT.md` is reworded, because models quoted its
   old `state "none."` back as an answer. An edited copy gets this as a `.kit-new`
   sidecar. If `--upgrade` offers one, merge that line.

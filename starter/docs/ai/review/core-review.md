@@ -152,6 +152,8 @@ includes data sensitivity while section 7 is unanswered, even when the diff look
 to sensitive data. Any
 missing context floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Critical
 findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
+The renderer also checks the current section 7 independently; still declare the gap in
+the record so a reader knows what was missing during the review.
 
 ### Screenshots for UI/UX findings
 

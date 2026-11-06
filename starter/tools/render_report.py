@@ -6,10 +6,10 @@ Requires Python 3.11+.
 
 The assistant writes the record; this tool owns every decision that matters. It
 parses under a fail-closed grammar, derives the verdict from the findings, blocks
-on declared missing context, classifies and redacts sensitive paths before opening
-anything, optionally confirms an excerpt against the current checkout, and escapes
-all text. The model never assembles HTML, never decides a gate, and cannot claim a
-state that only this program may assign.
+on missing context and unanswered data sensitivity, classifies and redacts sensitive
+paths before opening anything, optionally confirms an excerpt against the current
+checkout, and escapes all text. The model never assembles HTML, never decides a
+gate, and cannot claim a state that only this program may assign.
 """
 from __future__ import annotations
 
@@ -526,6 +526,25 @@ def read_sensitive_globs(manifest_text: str) -> list[str]:
     return globs
 
 
+def _answered_sensitivity_section(root: Path, relative: str, heading: str) -> bool:
+    """Check whether the current project answered the template's sensitivity question."""
+    path = root / relative
+    try:
+        resolved = path.resolve(strict=True)
+        if not resolved.is_relative_to(root.resolve()) or not resolved.is_file():
+            return False
+    except (OSError, RuntimeError):
+        return False
+    text = resolved.read_text(encoding="utf-8")
+    headings = list(re.finditer(rf"(?m)^{re.escape(heading)}[ \t]*$", text))
+    if len(headings) != 1:
+        return False
+    section = re.split(r"(?m)^## ", text[headings[0].end():], maxsplit=1)[0]
+    section = re.sub(r"<!--.*?-->", "", section, flags=re.S)
+    # shortcut: this checks for an answer, not its truth; require structured input if that matters.
+    return "Fill in:" not in section and bool(re.search(r"\w", section))
+
+
 # --- classify, redact, observe ----------------------------------------------
 # Order matters and is enforced by the CLI: classify and redact FIRST, then read.
 # v2 read the sensitive file and redacted afterwards, so a render could still
@@ -987,6 +1006,13 @@ def main(argv: list[str] | None = None) -> int:
         manifest = args.root / MANIFEST_RELPATH
         globs = read_sensitive_globs(manifest.read_text(encoding="utf-8"))
         classify(rec.findings, globs, root=args.root)   # redact BEFORE anything is opened
+        if not (
+            _answered_sensitivity_section(args.root, "docs/ai/PROJECT-CONTEXT.md",
+                                          "## 7. Data sensitivity")
+            or _answered_sensitivity_section(args.root, ".github/copilot-instructions.md",
+                                             "## Data sensitivity")
+        ):
+            rec.context_missing.append("data sensitivity: section 7 is unanswered")
         observe(rec.findings, root=args.root)
         if not args.validate:   # --validate derives only; it never opens image files
             embed_screenshots(rec.findings, root=args.root)
