@@ -119,7 +119,7 @@ def test_control_uses_the_prechange_guidance_with_the_same_defect(tmp_path):
     _preparer().prepare(REPO_ROOT, staging, control=True)
     metadata = json.loads((staging / "setup.json").read_text())
     assert metadata["guidance"] == "control"
-    assert metadata["guidance_revision"] == "7a1d171d11dc2aaad55048e7c863723f5901ab34"
+    assert metadata["guidance_revision"] == "88ba5aa001748d9f62c219f5a01aaf39caf02f50"
     for name in (
         "docs/ai/safety-rules.md",
         "docs/ai/review/core-review.md",
@@ -127,7 +127,7 @@ def test_control_uses_the_prechange_guidance_with_the_same_defect(tmp_path):
     ):
         actual = (staging / "project" / name).read_text()
         expected = _run(
-            ["git", "show", f"7a1d171d11dc2aaad55048e7c863723f5901ab34:starter/{name}"],
+            ["git", "show", f"88ba5aa001748d9f62c219f5a01aaf39caf02f50:starter/{name}"],
             REPO_ROOT,
             staging / "home",
         )

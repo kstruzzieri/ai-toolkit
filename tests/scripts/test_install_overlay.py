@@ -990,7 +990,7 @@ def test_upgrade_diagnoses_a_case_variant_parent_in_an_old_install(tmp_path, dry
     # This committed installer predates the parent spelling check. It writes
     # into Tools/ while recording tools/ in the manifest.
     script.write_text(_git(
-        "show", "f00a3dcefbc45ed6ea1fde6b58f3e7ee3bbf6f6c:tools/install-overlay.sh"
+        "show", "395b15d1b34af4df9075310f1e2189c1776aa424:tools/install-overlay.sh"
     ))
     target = _init_repo(tmp_path / "proj")
     (target / "Tools").mkdir()
