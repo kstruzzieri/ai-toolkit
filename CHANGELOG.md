@@ -20,6 +20,9 @@ are called out explicitly.
   `missing:` line. An absent or unreadable file counts as no answer, and the renderer does
   not open one marked sensitive. A CI gate on an unanswered project goes from exit 0 to
   exit 1 after upgrade, and prints why.
+- Guidance reads pin the resolved target and refuse symlink swaps in any path component.
+  Safe in-repository symlinks still work. Platforms without secure no-follow filesystem
+  opens, including Windows, cannot supply an answer, so report approval stays blocked.
 - The section 7 prompt in `PROJECT-CONTEXT.md` is reworded, because models quoted its
   old `state "none."` back as an answer. An edited copy gets this as a `.kit-new`
   sidecar. If `--upgrade` offers one, merge that line.

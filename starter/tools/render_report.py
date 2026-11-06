@@ -537,13 +537,22 @@ def _answered_sensitivity_section(root: Path, relative: str, heading: str,
 
     A file that cannot be read cannot answer, whatever the reason. That blocks the verdict
     and does not fail the run: unlike a missing manifest, nothing is unsafe to render.
+    The CLI resolves root once; resolving it again could accept a swapped ancestor.
     """
     try:
-        # Also refuses a path resolving outside root. RuntimeError: a symlink loop, pre-3.13.
-        if _is_sensitive(relative, globs, root) or not (root / relative).is_file():
+        resolved = (root / relative).resolve(strict=True).relative_to(root).as_posix()
+        if matches_any(relative, globs) or matches_any(resolved, globs):
             return False
-        text = (root / relative).read_text(encoding="utf-8")
-    except (OSError, RuntimeError, UnicodeError):
+        # Open the classified target without following a swapped leaf or parent symlink.
+        fd = _open_no_follow(root, resolved)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return False
+            with os.fdopen(fd, "r", encoding="utf-8", closefd=False) as handle:
+                text = handle.read()
+        finally:
+            os.close(fd)
+    except (OSError, RuntimeError, ValueError):
         return False
     # Before the heading search and the split: a comment can hold either, or never close.
     text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
@@ -660,7 +669,7 @@ _IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jp
 
 
 def _open_no_follow(root: Path, relative: str) -> int:
-    """Open a root-relative file without traversing a symlink in any component."""
+    """Open beneath an absolute root without traversing a symlink in any component."""
     no_follow = getattr(os, "O_NOFOLLOW", 0)
     directory = getattr(os, "O_DIRECTORY", 0)
     if not no_follow or not directory or os.open not in getattr(os, "supports_dir_fd", ()):
@@ -670,9 +679,9 @@ def _open_no_follow(root: Path, relative: str) -> int:
     file_flags = os.O_RDONLY | no_follow | getattr(os, "O_NONBLOCK", 0)
     parts = relative.split("/")
     with contextlib.ExitStack() as stack:
-        directory_fd = os.open(root, directory_flags)
+        directory_fd = os.open(root.anchor, directory_flags)
         stack.callback(os.close, directory_fd)
-        for part in parts[:-1]:
+        for part in (*root.parts[1:], *parts[:-1]):
             directory_fd = os.open(part, directory_flags, dir_fd=directory_fd)
             stack.callback(os.close, directory_fd)
         return os.open(parts[-1], file_flags, dir_fd=directory_fd)
@@ -1011,6 +1020,10 @@ def main(argv: list[str] | None = None) -> int:
     presumed_output = (args.output if args.output is not None
                        else args.record.with_suffix(".html"))
     try:
+        try:
+            args.root = args.root.resolve()
+        except RuntimeError as exc:
+            raise UsageError(f"cannot resolve repository root {args.root}: {exc}") from exc
         if args.record.suffix != ".txt":
             raise UsageError(f"record must be a .txt file, got {args.record.name}")
         rec = parse_record(args.record.read_text(encoding="utf-8"))

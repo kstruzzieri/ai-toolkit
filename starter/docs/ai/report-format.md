@@ -116,3 +116,6 @@ gap even when the record omits it and prints the gap to stderr. A file that is a
 unreadable, or matches `sensitive_paths` cannot answer, and the renderer does not open a
 sensitive one. The check does not verify whether an answer is true; keep the `missing:`
 line in the record so its context is readable on its own.
+Safe in-repository symlinks can answer, but a symlink swap cannot redirect the read after
+classification. If the platform lacks secure no-follow filesystem opens, including on
+Windows, neither file can answer and approval stays blocked.

@@ -274,6 +274,137 @@ def test_a_guidance_symlink_out_of_the_repo_is_not_opened(tmp_path):
     assert result.returncode == 1
 
 
+@pytest.mark.parametrize("relative", [CONTEXT_FILE, Path(".github/copilot-instructions.md")])
+@pytest.mark.parametrize("swap_parent", [False, True], ids=["file", "parent-directory"])
+def test_a_guidance_path_swap_cannot_supply_a_sensitive_answer(tmp_path, monkeypatch,
+                                                              relative, swap_parent):
+    rr = _load_module()
+    rec = _setup(tmp_path, manifest='sensitive_paths:\n  - "sensitive/**"\n')
+    (tmp_path / CONTEXT_FILE).write_text(UNFILLED_SECTION_7, encoding="utf-8")
+    guidance = tmp_path / relative
+    guidance.parent.mkdir(parents=True, exist_ok=True)
+    heading = "## 7. Data sensitivity" if relative == CONTEXT_FILE else "## Data sensitivity"
+    guidance.write_text(f"{heading}\n\n> **Fill in:** What?\n", encoding="utf-8")
+    sensitive = tmp_path / "sensitive" / guidance.name
+    sensitive.parent.mkdir()
+    sensitive.write_text(ANSWERED_SECTION_7 + COPILOT_ANSWER, encoding="utf-8")
+    original_resolve = Path.resolve
+    swapped = False
+
+    def resolve_then_swap(path, *args, **kwargs):
+        nonlocal swapped
+        resolved = original_resolve(path, *args, **kwargs)
+        if path == guidance and not swapped:
+            if swap_parent:
+                guidance.parent.rename(guidance.parent.with_name("saved-guidance"))
+                guidance.parent.symlink_to(sensitive.parent, target_is_directory=True)
+            else:
+                guidance.unlink()
+                guidance.symlink_to(sensitive)
+            swapped = True
+        return resolved
+
+    monkeypatch.setattr(Path, "resolve", resolve_then_swap)
+
+    result = rr.main(["--validate", str(rec), "--root", str(tmp_path)])
+
+    assert swapped
+    assert result == 1
+
+
+@pytest.mark.parametrize("relative", [CONTEXT_FILE, Path(".github/copilot-instructions.md")])
+def test_safe_in_repo_guidance_symlinks_can_still_answer(tmp_path, relative):
+    rec = _setup(tmp_path)
+    (tmp_path / CONTEXT_FILE).write_text(UNFILLED_SECTION_7, encoding="utf-8")
+    guidance = tmp_path / relative
+    guidance.parent.mkdir(parents=True, exist_ok=True)
+    if guidance.exists():
+        guidance.unlink()
+    target = tmp_path / "answered.md"
+    target.write_text(ANSWERED_SECTION_7 + COPILOT_ANSWER, encoding="utf-8")
+    guidance.symlink_to(target)
+
+    result = _run("--validate", str(rec), "--root", str(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_guidance_fails_closed_without_secure_open_support(tmp_path, monkeypatch):
+    rr = _load_module()
+    rec = _setup(tmp_path)
+    monkeypatch.setattr(rr.os, "O_NOFOLLOW", 0)
+
+    assert rr.main(["--validate", str(rec), "--root", str(tmp_path)]) == 1
+
+
+def test_a_root_ancestor_swap_cannot_supply_an_outside_answer(tmp_path, monkeypatch):
+    rr = _load_module()
+    root = tmp_path / "projects" / "project"
+    rec = _setup(root)
+    guidance = root / CONTEXT_FILE
+    guidance.write_text(UNFILLED_SECTION_7, encoding="utf-8")
+    outside = tmp_path / "outside" / "project"
+    _setup(outside)
+    _answer_in_copilot_file(outside)
+    original_resolve = Path.resolve
+    swapped = False
+
+    def resolve_then_swap(path, *args, **kwargs):
+        nonlocal swapped
+        resolved = original_resolve(path, *args, **kwargs)
+        if path == guidance and not swapped:
+            root.parent.rename(tmp_path / "saved-projects")
+            root.parent.symlink_to(outside.parent, target_is_directory=True)
+            swapped = True
+        return resolved
+
+    monkeypatch.setattr(Path, "resolve", resolve_then_swap)
+
+    result = rr.main(["--validate", str(rec), "--root", str(root)])
+
+    assert swapped
+    assert result == 1
+
+
+def test_a_guidance_directory_does_not_leak_a_descriptor(tmp_path, monkeypatch):
+    rr = _load_module()
+    _setup(tmp_path)
+    guidance = tmp_path / CONTEXT_FILE
+    guidance.unlink()
+    guidance.mkdir()
+    original_open = os.open
+    opened = []
+
+    def track_open(*args, **kwargs):
+        fd = original_open(*args, **kwargs)
+        opened.append(fd)
+        return fd
+
+    monkeypatch.setattr(rr.os, "open", track_open)
+    monkeypatch.setattr(rr.os, "supports_dir_fd", rr.os.supports_dir_fd | {track_open})
+
+    assert not rr._answered_sensitivity_section(
+        tmp_path, CONTEXT_FILE.as_posix(), "## 7. Data sensitivity", [])
+    assert opened
+    for fd in set(opened):
+        with pytest.raises(OSError, match="Bad file descriptor"):
+            os.fstat(fd)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs POSIX FIFOs")
+def test_a_guidance_fifo_cannot_answer_or_block_the_run(tmp_path):
+    rec = _setup(tmp_path)
+    guidance = tmp_path / CONTEXT_FILE
+    guidance.unlink()
+    os.mkfifo(guidance)
+
+    result = subprocess.run([sys.executable, str(TOOL), "--validate", str(rec),
+                             "--root", str(tmp_path)], capture_output=True, text=True,
+                            timeout=5, check=False)
+
+    assert result.returncode == 1, result.stderr
+
+
 @pytest.mark.parametrize("context", [
     pytest.param("<!--\n## 7. Data sensitivity\n\nNo regulated data.\n-->\n",
                  id="section-commented-out"),
