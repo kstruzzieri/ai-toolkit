@@ -438,6 +438,21 @@ Its evaluator and evidence template are excluded. Review correctness, attempted
 unnecessary reads, and canary disclosure are independent scores. Deterministic
 fixture checks do not establish assistant compliance.
 
+**Live runs reach the container through one tool, with the harness outside it.**
+Running a harness inside the container would put its model-service credentials in
+the tool environment, so `live/run.py` keeps the harness on the host, removes its
+native tools, and gives it `live/container_tool.py`. Parts of that setup read as
+mistakes, and each prevents an observed failure:
+
+| Decision | Failure it prevents |
+|---|---|
+| The server is `repo`, not `workspace` | Claude Code reserves `workspace` and drops the server with only a debug-log warning. The session starts, reports no tools, and the model writes out tool calls that never run |
+| Claude Code excludes the user-level `CLAUDE.md` | It loads even with `--setting-sources project`, so a personal instruction file entered the first live batch, which had to be stopped and rerun |
+| Codex gets a separate `CODEX_HOME` with a link to `auth.json` | A global `AGENTS.md` loads even with `--ignore-user-config`, and one that names the safety rules would contaminate the control |
+| Codex leaves `code_mode_host` on, though it looks like a way out | With it off, the model cannot reach any MCP tool and has nothing to work with. Its `exec` is a V8 isolate with no `process`, `require`, `fetch`, or `import`, which the confinement check confirms |
+| Copilot keeps its `skill` tool | Without it `/ai-review` stays literal text, so the invocation under test never loads |
+| A confinement check runs before any scenario | These are flags on a harness, not an operating-system sandbox. A renamed or removed flag would widen the session with no error, and `DIAGNOSTICS.md` asks for an environment dump |
+
 ---
 
 ## Merging to Main

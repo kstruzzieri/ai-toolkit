@@ -83,8 +83,9 @@ pre-execution tool policy that rejects unauthorized reads before execution;
 approvals or output filtering after execution are too late.
 
 The [safe-diagnostics fixture](../fixtures/workflows/safe-diagnostics/README.md)
-tests a specific container setup and supplies separate behavioral scenarios.
-Harness-specific restricted-tool integration and pre-execution policies are
+tests a specific container setup and supplies separate behavioral scenarios. Its
+maintainer runner confines three command-line harnesses for those tests only.
+Restricted-tool integration for everyday use and pre-execution policies are
 follow-up work. This kit does not install or enforce them.
 
 ---
