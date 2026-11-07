@@ -18,9 +18,9 @@ dev = [
 package = false
 # Pin uv itself so the toolkit and adopters can't run a uv that emits a
 # newer lockfile schema than the version baked into Dockerfile.ci (0.10.4).
-# When bumping, update five places together: this pin, Dockerfile.ci's
-# COPY --from line, test-ai-review.yml's setup-uv version,
-# .github/workflows/ci.yml's setup-uv version, and rerun `uv lock`.
+# When bumping, update six places together: this pin, Dockerfile.ci's
+# COPY --from line, test-ai-review.yml's setup-uv version, both setup-uv
+# versions in .github/workflows/ci.yml, and rerun `uv lock`.
 required-version = ">=0.10.4,<0.11"
 
 [tool.pytest.ini_options]
