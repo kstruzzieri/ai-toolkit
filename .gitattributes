@@ -1,0 +1,5 @@
+# LF on checkout everywhere, including Git for Windows with core.autocrlf=true.
+# Scripts with CRLF fail under bash outside Git Bash (WSL, dev containers), and the
+# installer copies starter/ as checked out into the adopter's upgrade baseline.
+# tests/scripts/test_line_endings.py holds this in place.
+* text=auto eol=lf

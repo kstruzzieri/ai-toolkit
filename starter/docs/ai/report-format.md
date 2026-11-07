@@ -118,4 +118,5 @@ sensitive one. The check does not verify whether an answer is true; keep the `mi
 line in the record so its context is readable on its own.
 Safe in-repository symlinks can answer, but a symlink swap cannot redirect the read after
 classification. If the platform lacks secure no-follow filesystem opens, including on
-Windows, neither file can answer and approval stays blocked.
+Windows, neither file can answer and approval stays blocked; run the renderer under WSL or
+in a dev container there.

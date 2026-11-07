@@ -2,6 +2,13 @@
 
 Four steps to install the AI toolkit overlay into an existing project.
 
+## Requirements
+
+- **macOS or Linux:** Git and Bash. The installer runs on the Bash 3.2 that macOS ships.
+- **Windows:** Git for Windows. Run the commands in this guide from Git Bash. The optional
+  report renderer runs under WSL or in a dev container, not on native Windows Python.
+- **Report renderer (optional):** Python 3.11 or newer, standard library only.
+
 ## Step 1: Copy the overlay into your project root
 
 From a Git checkout of this toolkit, run the installer:
@@ -83,6 +90,11 @@ to run while that file has uncommitted changes.
 ## Step 2: Fill in your project context
 
 Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (name, stack, architecture, off-limits paths, etc.). Every AI tool that reads this file will use it as grounding context.
+
+Answer section 7, Data sensitivity, even if the answer is that the project holds no such data.
+Until it is answered, every workflow opens its answer with a `Context gaps:` line naming it, and
+a report cannot pass. `/ai-commit-msg` prints that line above the message; leave it out of the
+commit.
 
 If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`. Answer its `## Data sensitivity` section and keep that heading: the report renderer reads it, and a report cannot pass until one of the two files answers.
 
@@ -263,6 +275,10 @@ To render a record as an HTML view (optional, stdlib Python 3.11+, no install):
 ```bash
 python3 tools/render_report.py docs/ai/state/reports/2026-07-26-ai-review.txt --root .
 ```
+
+On Windows, run it under WSL or in a dev container. Native Windows Python cannot open a file
+without following symlinks, so there the renderer cannot read section 7 or embed screenshots,
+every verdict stays blocked, and its output says so.
 
 The renderer derives the verdict from the findings and from any declared missing context,
 and shows a banner whenever that differs from the assistant's stated verdict. It also blocks

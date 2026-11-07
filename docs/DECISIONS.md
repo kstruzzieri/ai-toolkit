@@ -62,6 +62,15 @@ Rejected: it does not make the check reproducible, because the value carries no
 more authority than the claim it is meant to substantiate. Real commit binding
 requires an externally trusted snapshot or manifest.
 
+**A native Windows fallback for the no-follow opens.** Rejected: Windows Python has
+no `O_NOFOLLOW`, `O_DIRECTORY`, or `dir_fd`. Checking a path before opening it leaves
+the race those primitives close. Verifying the opened handle afterwards closes that
+race but not the open itself, which can already follow a link, to a network share
+for one, and it adds Windows-only code. The standard library draws the same line:
+`shutil.rmtree.avoids_symlink_attacks` is false there rather than emulated. Windows
+users render under WSL or a dev container, and the renderer names that fix instead
+of asking for a section 7 answer that cannot help.
+
 **Dropping the checkout comparison entirely.** Rejected: it discards a useful
 check. The comparison is honest as long as its name says exactly what it covers,
 which is why the state is called `current-checkout-excerpt-matched`.

@@ -310,7 +310,8 @@ def test_screenshot_embedding_fails_visible_without_no_follow_support(tmp_path, 
     monkeypatch.setattr(rr.os, "O_NOFOLLOW", 0)
     rec = _shot_rec(rr, tmp_path)
     assert rec.findings[0].screenshot_data is None
-    assert rec.findings[0].screenshot_note is not None
+    # Names the cause, as on native Windows Python, not "missing or unreadable".
+    assert "cannot open files without following symlinks" in rec.findings[0].screenshot_note
 
 
 def test_embed_refuses_findings_that_never_went_through_classify(tmp_path):
