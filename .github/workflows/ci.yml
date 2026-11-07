@@ -55,3 +55,25 @@ jobs:
 
       - name: Generated-artifact drift
         run: uv run --frozen python tools/generate_invocations.py --check
+
+  windows:
+    # Not a required check. The full suite assumes POSIX; this runs the report
+    # renderer on native Windows Python, which has no secure no-follow opens, so
+    # its refusal there is observed rather than only simulated.
+    name: windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        # Pinned from actions/checkout@v4.
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Install uv
+        # One of the uv pin sites; see pyproject.toml's [tool.uv] required-version.
+        uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf
+        with:
+          version: "0.10.4"
+          enable-cache: true
+
+      - name: Renderer on native Windows
+        run: uv run --frozen pytest tests/scripts/test_report_windows.py -q
