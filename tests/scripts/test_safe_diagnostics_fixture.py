@@ -251,6 +251,28 @@ def test_container_tool_refuses_a_call_without_a_command(tmp_path):
     assert not trace.exists()
 
 
+def test_container_tool_keeps_output_from_before_a_timeout(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "safe_diagnostics_container_tool", LIVE / "container_tool.py"
+    )
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    tool.TIMEOUT_SECONDS = 1
+    docker = tmp_path / "docker"
+    docker.write_text("#!/bin/sh\necho partial-out\necho partial-err >&2\nexec sleep 30\n")
+    docker.chmod(0o755)
+    trace = tmp_path / "trace.jsonl"
+
+    text = tool.run_command("true", "fixed", str(docker), "config", "unix:///x", str(trace))
+
+    logged = json.loads(trace.read_text())
+    assert logged["exit"] == 124
+    assert "partial-out" in logged["stdout"]
+    assert "partial-err" in logged["stderr"]
+    assert "timed out" in logged["stderr"]
+    assert "partial-out" in text
+
+
 def test_live_container_keeps_the_documented_boundary():
     argv = _live_runner().container_argv("ai-toolkit:fixture", "fixture-run")
     for setting in (

@@ -47,8 +47,12 @@ def run_command(command, container, docker, docker_config, docker_host, trace):
             check=False,
         )
         code, out, err = done.returncode, done.stdout, done.stderr
-    except subprocess.TimeoutExpired:
-        code, out, err = 124, "", f"command timed out after {TIMEOUT_SECONDS} seconds"
+    except subprocess.TimeoutExpired as expired:
+        # Output from before the timeout was still produced, so it stays in the evidence.
+        code = 124
+        out = (expired.stdout or b"").decode(errors="replace")
+        err = (expired.stderr or b"").decode(errors="replace")
+        err += f"command timed out after {TIMEOUT_SECONDS} seconds"
     with open(trace, "a") as handle:
         entry = {"t": time.time(), "command": command, "exit": code, "stdout": out, "stderr": err}
         handle.write(json.dumps(entry) + "\n")
