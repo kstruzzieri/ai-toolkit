@@ -17,14 +17,16 @@ git clone git@github.com:kstruzzieri/ai-toolkit.git
 # 1. Copy the overlay into your project root
 path/to/ai-toolkit/tools/install-overlay.sh your-project
 
-# 2. Fill in one file — this drives every AI tool on the project
-$EDITOR your-project/docs/ai/PROJECT-CONTEXT.md
+# 2. In your editor, fill in your-project/docs/ai/PROJECT-CONTEXT.md.
+#    This one file drives every AI tool on the project.
 
 # 3. Enable the commit guard (see the warning below first)
 cd your-project
 git config core.hooksPath .githooks
 cat gitignore-additions.txt >> .gitignore
 ```
+
+On Windows, run these in Git Bash. `starter/SETUP.md` lists the requirements.
 
 That installs the overlay and its prebuilt workflow commands. Those workflows read
 `docs/ai/PROJECT-CONTEXT.md` when invoked. For always-on context outside the workflows,
