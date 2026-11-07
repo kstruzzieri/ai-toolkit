@@ -238,8 +238,16 @@ assert_canonical_rel() {
   assert_not_git_admin "$rel" "$label" "$code"
 }
 
+# Raw bytes: proves a file is the exact one this run staged or claimed.
 hash_landed() {
   git -C "$repo_root" hash-object --no-filters -- "$1"
+}
+
+# What the manifest records and classification compares: the content with CR
+# before LF removed. Git for Windows checks the same commit out as CRLF, and
+# that is no adopter edit. Writes still publish the exact source bytes.
+hash_baseline() {
+  LC_ALL=C sed $'s/\r$//' <"$1" | git -C "$repo_root" hash-object --no-filters --stdin
 }
 
 mode_of() {
@@ -520,7 +528,8 @@ fi
 # at overlay scale that is a few seconds, and batching would complicate the
 # exact code whose clarity the safety argument rests on.
 s_rels=()
-s_oids=()
+s_oids=()  # raw, to verify the staged copy
+s_bases=() # line-ending-blind, to classify and record
 s_modes=()
 source_complete=no
 # Bash 3.2 ignores process-substitution failures. An empty terminal record is
@@ -542,6 +551,7 @@ while IFS= read -r -d '' source_entry; do
   assert_canonical_rel "$rel" "source" 7
   s_rels+=("$rel")
   s_oids+=("$(hash_landed "$repo_root/$tracked")")
+  s_bases+=("$(hash_baseline "$repo_root/$tracked")")
   s_modes+=("$(mode_of "$repo_root/$tracked")")
 done < <(git -C "$repo_root" ls-files -z --stage -- starter/ && printf '\0')
 if [ "$source_complete" != yes ]; then
@@ -609,7 +619,7 @@ if [ "$mode" = install ]; then
       skipped_list="$skipped_list  $rel (its parent $blocking_rel is not a directory)
 "
       skipped_count=$((skipped_count + 1))
-      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_oids[$i]} $toolkit_commit $starter_tree	$rel
+      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree	$rel
 "
       continue
     fi
@@ -622,7 +632,7 @@ if [ "$mode" = install ]; then
       # for a file the kit did not write is a licence for a later upgrade to
       # clobber it. The tuple is only the kit version offered here, so upgrade
       # can tell a later upstream change from adopter bytes.
-      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_oids[$i]} $toolkit_commit $starter_tree	$rel
+      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree	$rel
 "
       continue
     fi
@@ -636,6 +646,7 @@ if [ "$mode" = install ]; then
     cp -p "$repo_root/$tracked" "$copy_tmp" # -p keeps the hook executable
     landed_mode=$(mode_of "$copy_tmp")
     landed_oid=$(hash_landed "$copy_tmp")
+    landed_base=$(hash_baseline "$copy_tmp")
     if ! link "$copy_tmp" "$dest"; then
       rm -f -- "$copy_tmp"
       copy_tmp=""
@@ -643,7 +654,7 @@ if [ "$mode" = install ]; then
         skipped_list="$skipped_list  $rel
 "
         skipped_count=$((skipped_count + 1))
-        entries="${entries}unmanaged ${s_modes[$i]} blob ${s_oids[$i]} $toolkit_commit $starter_tree	$rel
+        entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree	$rel
 "
         continue
       fi
@@ -656,9 +667,9 @@ if [ "$mode" = install ]; then
     created_stages+=("$copy_tmp")
     copy_tmp=""
     copied=$((copied + 1))
-    # The hard link publishes the exact staged inode whose raw bytes were
-    # hashed, so the managed baseline describes what actually landed.
-    entries="${entries}managed $landed_mode blob $landed_oid $toolkit_commit $starter_tree	$rel
+    # The hard link publishes the exact staged inode that was hashed, so the
+    # managed baseline describes what actually landed.
+    entries="${entries}managed $landed_mode blob $landed_base $toolkit_commit $starter_tree	$rel
 "
   done
 
@@ -836,9 +847,10 @@ plan_prior_entry=()
 plan_note=()
 human_action=no
 
-current_state() { # sets cur_type cur_oid cur_mode for target-relative $1
+current_state() { # sets cur_type cur_oid cur_base cur_mode for target-relative $1
   local dest="$target/$1"
   cur_oid=""
+  cur_base=""
   cur_mode=""
   if [ -L "$dest" ]; then
     cur_type=other
@@ -847,7 +859,8 @@ current_state() { # sets cur_type cur_oid cur_mode for target-relative $1
   elif [ -f "$dest" ]; then
     cur_type='file'
     cur_mode=$(mode_of "$dest")
-    cur_oid=$(hash_landed "$dest")
+    cur_oid=$(hash_landed "$dest") # raw: the claim must still be this exact file
+    cur_base=$(hash_baseline "$dest")
   else
     cur_type=other
   fi
@@ -861,10 +874,12 @@ while IFS= read -r p; do
   si=$fs_index
   new_present=no
   new_oid=""
+  new_raw=""
   new_mode=""
   if [ "$si" -ge 0 ]; then
     new_present=yes
-    new_oid=${s_oids[$si]}
+    new_oid=${s_bases[$si]}
+    new_raw=${s_oids[$si]}
     new_mode=${s_modes[$si]}
   fi
   own=none
@@ -880,14 +895,20 @@ while IFS= read -r p; do
     b_tree=${m_tree[$mi]}
   fi
   current_state "$p"
+  # Manifests written before baselines ignored line endings hold raw OIDs. A
+  # file still holding exactly those bytes shows what the baseline described,
+  # so its line-ending-blind OID replaces the raw one from here on.
+  if [ "$cur_type" = file ] && [ "$cur_oid" = "$b_oid" ]; then
+    b_oid=$cur_base
+  fi
 
   cur_matches_baseline=no
-  if [ "$cur_type" = file ] && [ "$cur_oid" = "$b_oid" ] && [ "$cur_mode" = "$b_mode" ]; then
+  if [ "$cur_type" = file ] && [ "$cur_base" = "$b_oid" ] && [ "$cur_mode" = "$b_mode" ]; then
     cur_matches_baseline=yes
   fi
   cur_matches_new=no
   if [ "$cur_type" = file ] && [ "$new_present" = yes ] &&
-    [ "$cur_oid" = "$new_oid" ] && [ "$cur_mode" = "$new_mode" ]; then
+    [ "$cur_base" = "$new_oid" ] && [ "$cur_mode" = "$new_mode" ]; then
     cur_matches_new=yes
   fi
   new_matches_baseline=no
@@ -1076,7 +1097,7 @@ while IFS= read -r p; do
   plan_status+=("$status")
   plan_action+=("$action")
   plan_sidecar+=("$sidecar")
-  plan_new_oid+=("$new_oid")
+  plan_new_oid+=("$new_raw")
   plan_new_mode+=("$new_mode")
   plan_cur_oid+=("$cur_oid")
   plan_cur_mode+=("$cur_mode")

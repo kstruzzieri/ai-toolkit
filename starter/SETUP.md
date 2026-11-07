@@ -49,7 +49,9 @@ After merging a `.kit-new` for `docs/ai/PROJECT-CONTEXT.md`, rerun `tools/genera
 if you use generated adapters.
 
 The upgrade prints one line for each path it changed or that differs from the kit; other paths
-are silent. A `note:` line gives the specifics for a path.
+are silent. A `note:` line gives the specifics for a path. Line endings do not count as an edit,
+so a teammate on Windows, where Git checks files out with CRLF, can upgrade an install made on
+macOS or Linux, and the reverse.
 
 | Line | What happened | What to do |
 |---|---|---|

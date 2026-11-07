@@ -339,6 +339,24 @@ different sources. Hashing uses `--no-filters`: source or global Git clean filte
 may canonicalize distinct byte sequences to the same blob, which cannot prove that
 an adopter file is unchanged.
 
+**Baselines ignore a CR before an LF, and nothing else.** The recorded OID hashes the
+content with every CR that precedes an LF removed. Git for Windows defaults to
+`core.autocrlf=true`, so one committed file is LF on macOS and Linux and CRLF on
+Windows. Raw hashes made an upgrade on the platform that did not install read every
+untouched file as edited: each kit update arrived as a sidecar with exit 9, and a run
+with no kit change reported `ALIGNED` for every file, flipping the manifest between
+LF and CRLF hashes depending on who upgraded last. Line-ending conversion is the one
+canonicalization Git applies by default, so it is the only one ignored; clean filters
+still are not. Writes stay exact: the installer publishes the source's own bytes, and
+the checks that a staged copy, a claimed file, or a rolled-back file is still the
+very file this run handled compare raw hashes. The price is that a change to line
+endings alone is not an edit: such a file is replaced when the kit next changes it,
+and a kit change to line endings alone updates nothing. An entry recorded from a CRLF
+checkout before this rule holds a raw hash. Where the current file still holds exactly
+those bytes, the upgrade records its line-ending-blind hash instead, so the install
+converts on its first upgrade. Where those bytes are gone, the path reads as edited,
+as before, and the kit's version may be offered once more as a sidecar.
+
 **An upgrade rewrites the whole manifest from the classification, never
 incrementally.** Every entry — advanced, retained, flipped to unmanaged, or
 dropped — comes out of the same decision table that chose the file action, so

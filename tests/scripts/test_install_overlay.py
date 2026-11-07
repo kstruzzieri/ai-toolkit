@@ -123,6 +123,24 @@ def _upgrade(target, kit=None, dry_run=False, env=None):
     return subprocess.run(cmd, capture_output=True, text=True, env=env)
 
 
+def _clone(src, dst, autocrlf):
+    """Check src out as Git for Windows does by default (autocrlf) or as macOS/Linux do."""
+    flag = "true" if autocrlf else "false"
+    subprocess.run(
+        ["git", "clone", "-q", "-c", f"core.autocrlf={flag}", str(src), str(dst)], check=True
+    )
+    if (dst / "tools" / SCRIPT.name).exists():
+        # Bash cannot run a CRLF script, so a Windows toolkit checkout keeps it LF.
+        shutil.copy2(SCRIPT, dst / "tools" / SCRIPT.name)
+    return dst
+
+
+def _blob_oid(data):
+    return subprocess.run(
+        ["git", "hash-object", "--stdin"], input=data, capture_output=True, check=True
+    ).stdout.decode().strip()
+
+
 def _plan(res):
     """The STATUS<TAB>path plan lines as {path: status}."""
     lines = [line for line in res.stdout.splitlines() if "\t" in line]
@@ -1417,6 +1435,92 @@ def test_upgrade_aligned_advances_the_baseline_after_a_merge(tmp_path):
     second = _upgrade(target, kit)
     assert second.returncode == 0
     assert _plan(second) == {}, "after aligning, the next upgrade is silent"
+
+
+# Git for Windows defaults to core.autocrlf=true, so one committed kit file is LF on
+# macOS and Linux and CRLF on Windows. Neither form is an adopter edit.
+@pytest.mark.parametrize("crlf", ["target", "toolkit", "both"])
+def test_upgrade_updates_untouched_files_across_line_endings(tmp_path, crlf):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n", "docs/same.md": "same\n"})
+    target = _installed_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+    if crlf in ("toolkit", "both"):
+        kit = _clone(kit, tmp_path / "kit-win", autocrlf=True)
+        assert b"\r\n" in (kit / "starter" / "docs" / "pack.md").read_bytes(), "precondition"
+    if crlf in ("target", "both"):
+        target = _clone(target, tmp_path / "proj-win", autocrlf=True)
+        assert b"\r\n" in (target / "docs" / "same.md").read_bytes(), "precondition"
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert _plan(res) == {"docs/pack.md": "UPDATED"}
+    assert (target / "docs" / "pack.md").read_text() == "v2\n"
+    assert not (target / "docs" / "pack.md.kit-new").exists()
+    entries = _read_manifest(target)
+    assert entries["docs/pack.md"][3] == _blob_oid(b"v2\n"), (
+        "the baseline must not depend on which platform ran the upgrade"
+    )
+    assert entries["docs/same.md"][3] == _blob_oid(b"same\n")
+
+
+@pytest.mark.parametrize("install_crlf", [False, True], ids=["lf-install", "crlf-install"])
+def test_dry_run_on_the_other_platform_is_silent_without_a_kit_change(tmp_path, install_crlf):
+    # ALIGNED here would advance the baseline, flipping the manifest between LF and
+    # CRLF hashes depending on who upgraded last.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    kit_win = _clone(kit, tmp_path / "kit-win", autocrlf=True)
+    target = _init_repo(tmp_path / "proj")
+    if install_crlf:
+        subprocess.run(["git", "config", "core.autocrlf", "true"], cwd=target, check=True)
+    subprocess.run(
+        ["bash", str(_kit_script(kit_win if install_crlf else kit)), str(target)],
+        capture_output=True, text=True, check=True,
+    )
+    _commit_all(target, "install")
+    teammate = _clone(target, tmp_path / "teammate", autocrlf=not install_crlf)
+
+    res = _upgrade(teammate, kit if install_crlf else kit_win, dry_run=True)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert _plan(res) == {}
+
+
+def test_an_edit_in_a_crlf_checkout_is_still_a_conflict(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _clone(_installed_target(tmp_path, kit), tmp_path / "proj-win", autocrlf=True)
+    (target / "docs" / "pack.md").write_bytes(b"ADOPTER EDIT\r\n")
+    _commit_all(target, "edit")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res) == {"docs/pack.md": "CONFLICT"}
+    assert (target / "docs" / "pack.md").read_bytes() == b"ADOPTER EDIT\r\n"
+    assert (target / "docs" / "pack.md.kit-new").read_text() == "v2\n"
+
+
+def test_upgrade_migrates_a_raw_crlf_baseline_from_an_older_install(tmp_path):
+    # Earlier installs from a CRLF toolkit checkout recorded raw CRLF hashes. A file
+    # still holding exactly those bytes is untouched, so its entry is rewritten in the
+    # line-ending-blind form instead of every later kit change arriving as a sidecar.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n", "docs/same.md": "same\n"})
+    target = _clone(_installed_target(tmp_path, kit), tmp_path / "proj-win", autocrlf=True)
+    manifest = target / MANIFEST_REL
+    text = manifest.read_bytes()
+    for rel in ("docs/pack.md", "docs/same.md"):
+        raw = _git("hash-object", "--no-filters", str(target / rel), cwd=target)
+        text = text.replace(_read_manifest(target)[rel][3].encode(), raw.encode())
+    manifest.write_bytes(text)
+    _commit_all(target, "a manifest recorded from CRLF bytes")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert _plan(res) == {"docs/pack.md": "UPDATED"}
+    assert _read_manifest(target)["docs/same.md"][3] == _blob_oid(b"same\n")
 
 
 @pytest.mark.parametrize(

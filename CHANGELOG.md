@@ -33,6 +33,12 @@ are called out explicitly.
   VS Code, Windows, and Linux stay untested. Issue #5 has the results, including one
   unnecessary read in a batch left out of the 60. `fixtures/workflows/safe-diagnostics/live/`
   reruns them, and does not ship to adopters.
+- `--upgrade` ignores line-ending differences. On a team mixing Windows (CRLF checkouts)
+  with macOS or Linux, a file nobody edited is now updated in place instead of reading as
+  edited and arriving as a `.kit-new` sidecar with exit 9, and a no-change run no longer
+  prints `ALIGNED` for every file. The manifest now records line-ending-blind hashes; an
+  install recorded from a CRLF checkout converts on its first upgrade. A change to line
+  endings alone is not an edit, so such a file is replaced when the kit next changes it.
 
 ## v0.2.0 — 2026-11-05
 
