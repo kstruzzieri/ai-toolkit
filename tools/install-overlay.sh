@@ -101,10 +101,9 @@ esac
 
 manifest_rel="docs/ai/install-manifest.txt"
 manifest="$target/$manifest_rel"
-manifest_marker="# ai-toolkit overlay install manifest v2"
+manifest_marker="# ai-toolkit overlay install manifest v3"
+manifest_marker_v2="# ai-toolkit overlay install manifest v2"
 manifest_marker_v1="# ai-toolkit overlay install manifest v1"
-manifest_entry_re="^(managed|unmanaged) (100644|100755) blob [0-9a-f]{$oid_width} [0-9a-f]{$oid_width} [0-9a-f]{$oid_width}"$'\t''.+$'
-manifest_entry_re_other="^(managed|unmanaged) (100644|100755) blob [0-9a-f]{$other_oid_width} [0-9a-f]{$other_oid_width} [0-9a-f]{$other_oid_width}"$'\t''.+$'
 # The generator's marker, verbatim. A copilot-instructions.md carrying it is
 # generated output whose correct refresh is rerunning the generator, not merging.
 generated_copilot_marker='<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; run tools/generate-context.sh -->'
@@ -246,16 +245,20 @@ hash_landed() {
 # What the manifest records and classification compares: the content with CR
 # before LF removed. Git for Windows checks the same commit out as CRLF, and
 # that is no adopter edit. Writes still publish the exact source bytes.
-hash_baseline() {
+normalize_crlf() {
   # Byte values preserve NULs and distinguish an actual LF from EOF.
-  LC_ALL=C od -An -v -tu1 <"$1" | LC_ALL=C awk '
+  LC_ALL=C od -An -v -tu1 | LC_ALL=C awk '
     BEGIN { previous = -1 }
     { for (i = 1; i <= NF; i++) {
         if (previous >= 0 && !(previous == 13 && $i == 10)) printf "%c", previous
         previous = $i + 0
     } }
     END { if (previous >= 0) printf "%c", previous }
-  ' | git -C "$repo_root" hash-object --no-filters --stdin
+  '
+}
+
+hash_baseline() {
+  normalize_crlf <"$1" | git -C "$repo_root" hash-object --no-filters --stdin
 }
 
 mode_of() {
@@ -322,11 +325,12 @@ if [ -f "$manifest" ]; then
   manifest_first=$(head -n 1 "$manifest")
   manifest_first=${manifest_first%$'\r'}
 fi
-if [ -f "$manifest" ] && [ "$manifest_first" != "$manifest_marker" ]; then
+if [ -f "$manifest" ] && [ "$manifest_first" != "$manifest_marker" ] &&
+  [ "$manifest_first" != "$manifest_marker_v2" ]; then
   if [ "$manifest_first" = "$manifest_marker_v1" ]; then
     echo "error: $manifest_rel uses manifest format v1, which predates upgrade support" >&2
     echo "       and cannot prove which skipped paths were adopter-owned. Move it aside" >&2
-    echo "       and reinstall to record a v2 baseline; files already present are then" >&2
+    echo "       and reinstall to record a v3 baseline; files already present are then" >&2
     echo "       recorded as yours, so kit changes to them arrive as .kit-new sidecars." >&2
   else
     echo "error: $manifest_rel exists and was not written by this installer" >&2
@@ -472,10 +476,15 @@ manifest_original_oid=""
 m_own=()
 m_mode=()
 m_oid=()
+m_scheme=()
 m_commit=()
 m_tree=()
 m_path=()
 if [ "$mode" = upgrade ]; then
+  scheme_re=' (raw|crlf)'
+  if [ "$manifest_first" = "$manifest_marker_v2" ]; then scheme_re=''; fi
+  manifest_entry_re="^(managed|unmanaged) (100644|100755) blob [0-9a-f]{$oid_width} [0-9a-f]{$oid_width} [0-9a-f]{$oid_width}${scheme_re}"$'\t''.+$'
+  manifest_entry_re_other="^(managed|unmanaged) (100644|100755) blob [0-9a-f]{$other_oid_width} [0-9a-f]{$other_oid_width} [0-9a-f]{$other_oid_width}${scheme_re}"$'\t''.+$'
   manifest_original_oid=$(hash_landed "$manifest")
   seen_manifest_entry=no
   while IFS= read -r line || [ -n "$line" ]; do
@@ -508,10 +517,11 @@ if [ "$mode" = upgrade ]; then
     fi
     assert_canonical_rel "$entry_path" "manifest" 6
     meta=${line%%$'\t'*}
-    read -r entry_own entry_mode _entry_kind entry_oid entry_commit entry_tree <<<"$meta"
+    read -r entry_own entry_mode _entry_kind entry_oid entry_commit entry_tree entry_scheme <<<"$meta"
     m_own+=("$entry_own")
     m_mode+=("$entry_mode")
     m_oid+=("$entry_oid")
+    m_scheme+=("${entry_scheme:-raw}")
     m_commit+=("$entry_commit")
     m_tree+=("$entry_tree")
     m_path+=("$entry_path")
@@ -627,7 +637,7 @@ if [ "$mode" = install ]; then
       skipped_list="$skipped_list  $rel (its parent $blocking_rel is not a directory)
 "
       skipped_count=$((skipped_count + 1))
-      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree	$rel
+      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree crlf	$rel
 "
       continue
     fi
@@ -640,7 +650,7 @@ if [ "$mode" = install ]; then
       # for a file the kit did not write is a licence for a later upgrade to
       # clobber it. The tuple is only the kit version offered here, so upgrade
       # can tell a later upstream change from adopter bytes.
-      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree	$rel
+      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree crlf	$rel
 "
       continue
     fi
@@ -662,7 +672,7 @@ if [ "$mode" = install ]; then
         skipped_list="$skipped_list  $rel
 "
         skipped_count=$((skipped_count + 1))
-        entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree	$rel
+        entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree crlf	$rel
 "
         continue
       fi
@@ -677,7 +687,7 @@ if [ "$mode" = install ]; then
     copied=$((copied + 1))
     # The hard link publishes the exact staged inode that was hashed, so the
     # managed baseline describes what actually landed.
-    entries="${entries}managed $landed_mode blob $landed_base $toolkit_commit $starter_tree	$rel
+    entries="${entries}managed $landed_mode blob $landed_base $toolkit_commit $starter_tree crlf	$rel
 "
   done
 
@@ -703,7 +713,7 @@ if [ "$mode" = install ]; then
     echo "# AUTO-GENERATED by tools/install-overlay.sh -- do not edit by hand."
     echo "# Commit this file. It is the only baseline an upgrade can trust, and it"
     echo "# cannot be reconstructed from the installed files alone."
-    echo "# <ownership> <mode> <type> <blob-oid> <toolkit-commit> <starter-tree-oid><TAB><path>"
+    echo "# <ownership> <mode> <type> <blob-oid> <toolkit-commit> <starter-tree-oid> <raw|crlf><TAB><path>"
     echo "# managed = published by this tool; eligible for --upgrade while unchanged."
     echo "# unmanaged = adopter-owned pathname; never overwritten. Its tuple is only"
     echo "#             the kit version last offered at that path."
@@ -893,25 +903,50 @@ while IFS= read -r p; do
   own=none
   b_mode=""
   b_oid=""
+  b_scheme=raw
   b_commit=""
   b_tree=""
   if [ "$mi" -ge 0 ]; then
     own=${m_own[$mi]}
     b_mode=${m_mode[$mi]}
     b_oid=${m_oid[$mi]}
+    b_scheme=${m_scheme[$mi]}
     b_commit=${m_commit[$mi]}
     b_tree=${m_tree[$mi]}
   fi
   current_state "$p"
-  # Manifests written before baselines ignored line endings hold raw OIDs. A
-  # file still holding exactly those bytes shows what the baseline described,
-  # so its line-ending-blind OID replaces the raw one from here on.
-  if [ "$cur_type" = file ] && [ "$cur_oid" = "$b_oid" ]; then
-    b_oid=$cur_base
+  # Only raw entries convert. A normalized-hash match proves the baseline was
+  # that normalized stream, which must itself be normalized once, not reused.
+  if [ "$b_scheme" = raw ]; then
+    if [ "$cur_type" = file ] && [ "$cur_oid" = "$b_oid" ]; then
+      b_oid=$cur_base
+      b_scheme=crlf
+    elif [ "$new_present" = yes ] && [ "$new_raw" = "$b_oid" ]; then
+      b_oid=$new_oid
+      b_scheme=crlf
+    else
+      legacy_bytes=""
+      if [ "$cur_type" = file ] && [ "$cur_base" = "$b_oid" ]; then
+        legacy_bytes="$target/$p"
+      elif [ "$new_present" = yes ] && [ "$new_oid" = "$b_oid" ]; then
+        legacy_bytes="$repo_root/starter/$p"
+      fi
+      if [ -n "$legacy_bytes" ]; then
+        b_oid=$(normalize_crlf <"$legacy_bytes" | normalize_crlf |
+          git -C "$repo_root" hash-object --no-filters --stdin)
+        b_scheme=crlf
+      fi
+    fi
   fi
 
+  compare_cur=$cur_oid
+  compare_new=$new_raw
+  if [ "$b_scheme" = crlf ]; then
+    compare_cur=$cur_base
+    compare_new=$new_oid
+  fi
   cur_matches_baseline=no
-  if [ "$cur_type" = file ] && [ "$cur_base" = "$b_oid" ] && [ "$cur_mode" = "$b_mode" ]; then
+  if [ "$cur_type" = file ] && [ "$compare_cur" = "$b_oid" ] && [ "$cur_mode" = "$b_mode" ]; then
     cur_matches_baseline=yes
   fi
   cur_matches_new=no
@@ -920,7 +955,7 @@ while IFS= read -r p; do
     cur_matches_new=yes
   fi
   new_matches_baseline=no
-  if [ "$new_present" = yes ] && [ "$new_oid" = "$b_oid" ] && [ "$new_mode" = "$b_mode" ]; then
+  if [ "$new_present" = yes ] && [ "$compare_new" = "$b_oid" ] && [ "$new_mode" = "$b_mode" ]; then
     new_matches_baseline=yes
   fi
 
@@ -931,10 +966,10 @@ while IFS= read -r p; do
   note=""
   prior_entry=""
   if [ "$mi" -ge 0 ]; then
-    prior_entry="$own $b_mode blob $b_oid $b_commit $b_tree"$'\t'"$p"
+    prior_entry="$own $b_mode blob $b_oid $b_commit $b_tree $b_scheme"$'\t'"$p"
   fi
-  new_managed_entry="managed $new_mode blob $new_oid $toolkit_commit $starter_tree"$'\t'"$p"
-  new_unmanaged_entry="unmanaged $new_mode blob $new_oid $toolkit_commit $starter_tree"$'\t'"$p"
+  new_managed_entry="managed $new_mode blob $new_oid $toolkit_commit $starter_tree crlf"$'\t'"$p"
+  new_unmanaged_entry="unmanaged $new_mode blob $new_oid $toolkit_commit $starter_tree crlf"$'\t'"$p"
 
   case $own in
     managed)
@@ -948,7 +983,7 @@ while IFS= read -r p; do
         if [ "$new_present" = yes ]; then
           entry="$prior_entry"
         else
-          entry="unmanaged $b_mode blob $b_oid $b_commit $b_tree"$'\t'"$p"
+          entry="unmanaged $b_mode blob $b_oid $b_commit $b_tree $b_scheme"$'\t'"$p"
         fi
       elif [ "$cur_matches_baseline" = yes ]; then
         if [ "$new_present" = no ]; then
@@ -967,7 +1002,7 @@ while IFS= read -r p; do
         # directory, a symlink -- any non-matching leaf).
         if [ "$new_present" = no ]; then
           status=ORPHANED
-          entry="unmanaged $b_mode blob $b_oid $b_commit $b_tree"$'\t'"$p"
+          entry="unmanaged $b_mode blob $b_oid $b_commit $b_tree $b_scheme"$'\t'"$p"
         elif [ "$cur_matches_new" = yes ]; then
           # The adopter already holds exactly the new kit tuple (a merged
           # sidecar, say). Advancing the baseline is safe: the pathname was
@@ -990,8 +1025,7 @@ while IFS= read -r p; do
     unmanaged)
       # An unmanaged entry can never authorize a write, chmod, or delete. Its
       # tuple is only the kit version last offered at this pathname.
-      if [ "$new_present" = no ] ||
-        { [ "$new_oid" = "$b_oid" ] && [ "$new_mode" = "$b_mode" ]; }; then
+      if [ "$new_present" = no ] || [ "$new_matches_baseline" = yes ]; then
         entry="$prior_entry" # nothing newer to offer: silent
       elif [ "$cur_type" = absent ]; then
         status=DELETED
@@ -1297,7 +1331,7 @@ chmod 644 "$manifest_tmp"
   echo "# AUTO-GENERATED by tools/install-overlay.sh -- do not edit by hand."
   echo "# Commit this file. It is the only baseline an upgrade can trust, and it"
   echo "# cannot be reconstructed from the installed files alone."
-  echo "# <ownership> <mode> <type> <blob-oid> <toolkit-commit> <starter-tree-oid><TAB><path>"
+  echo "# <ownership> <mode> <type> <blob-oid> <toolkit-commit> <starter-tree-oid> <raw|crlf><TAB><path>"
   echo "# managed = published by this tool; eligible for --upgrade while unchanged."
   echo "# unmanaged = adopter-owned pathname; never overwritten. Its tuple is only"
   echo "#             the kit version last offered at that path."

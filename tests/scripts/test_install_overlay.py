@@ -34,16 +34,31 @@ GIT_ENV = {
 
 
 def _read_manifest(target):
-    """Parse the manifest into {path: (ownership, mode, type, oid, commit, tree)}."""
+    """Parse entries as (ownership, mode, type, oid, commit, tree, scheme)."""
     entries = {}
     for line in (target / MANIFEST_REL).read_text().splitlines():
         if not line or line.startswith("#"):
             continue
         meta, tab, path = line.partition("\t")
         assert tab, f"entry must separate the path with a tab: {line!r}"
-        own, mode, kind, oid, commit, tree = meta.split(" ")
-        entries[path] = (own, mode, kind, oid, commit, tree)
+        own, mode, kind, oid, commit, tree, *scheme = meta.split(" ")
+        entries[path] = (own, mode, kind, oid, commit, tree, scheme[0] if scheme else "raw")
     return entries
+
+
+def _record_legacy_raw_manifest(target):
+    manifest = target / MANIFEST_REL
+    lines = manifest.read_text().splitlines()
+    lines[0] = "# ai-toolkit overlay install manifest v2"
+    for i, line in enumerate(lines):
+        if line.startswith("#"):
+            continue
+        meta, _, path = line.partition("\t")
+        own, mode, kind, _oid, commit, tree, *_scheme = meta.split(" ")
+        raw = _git("hash-object", "--no-filters", str(target / path), cwd=target)
+        lines[i] = f"{own} {mode} {kind} {raw} {commit} {tree}\t{path}"
+    manifest.write_text("\n".join(lines) + "\n")
+    _commit_all(target, "legacy raw baselines")
 
 
 def _install(target):
@@ -375,7 +390,8 @@ def test_manifest_records_the_source_commit_and_starter_tree(tmp_path):
 
     commit = _git("rev-parse", "HEAD")
     tree = _git("rev-parse", "HEAD:starter")
-    for _own, _mode, _kind, _oid, entry_commit, entry_tree in _read_manifest(target).values():
+    for entry in _read_manifest(target).values():
+        entry_commit, entry_tree = entry[4:6]
         assert entry_commit == commit
         assert entry_tree == tree
 
@@ -388,8 +404,9 @@ def test_manifest_records_the_bytes_and_mode_that_landed(tmp_path):
     entries = _read_manifest(target)
 
     for rel in ("docs/ai/PROJECT-CONTEXT.md", ".githooks/pre-commit"):
-        _own, _mode, kind, oid, _commit, _tree = entries[rel]
+        _own, _mode, kind, oid, _commit, _tree, scheme = entries[rel]
         assert kind == "blob"
+        assert scheme == "crlf"
         assert oid == _git("hash-object", "--no-filters", str(target / rel), cwd=target)
 
     assert entries[".githooks/pre-commit"][1] == "100755", "the hook is executable"
@@ -836,8 +853,11 @@ def test_upgrade_refuses_a_manifest_in_another_object_format(tmp_path):
             widened.append(line)
             continue
         meta, tab, path = line.partition("\t")
-        own, mode, kind, *oids = meta.split(" ")
-        widened.append(" ".join([own, mode, kind, *(o + o[:24] for o in oids)]) + tab + path)
+        own, mode, kind, oid, commit, tree, scheme = meta.split(" ")
+        widened.append(
+            " ".join([own, mode, kind, *(o + o[:24] for o in (oid, commit, tree)), scheme])
+            + tab + path
+        )
     manifest.write_text("\n".join(widened) + "\n")
 
     res = _upgrade(target)
@@ -863,13 +883,29 @@ def test_upgrade_refuses_invalid_manifest_metadata(tmp_path, own, mode, oid_widt
     entry_index = next(i for i, line in enumerate(lines) if not line.startswith("#"))
     _meta, _tab, path = lines[entry_index].partition("\t")
     oids = " ".join("a" * width for width in oid_widths)
-    lines[entry_index] = f"{own} {mode} blob {oids}\t{path}"
+    lines[entry_index] = f"{own} {mode} blob {oids} crlf\t{path}"
     manifest.write_text("\n".join(lines) + "\n")
 
     res = _upgrade(target)
 
     assert res.returncode == 6
     assert "malformed entry" in res.stderr
+
+
+@pytest.mark.parametrize("scheme", ["", "lf", "raw crlf"])
+def test_upgrade_refuses_missing_or_unknown_baseline_schemes(tmp_path, scheme):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _installed_target(tmp_path, kit)
+    manifest = target / MANIFEST_REL
+    manifest.write_text(manifest.read_text().replace(" crlf\t", f" {scheme}\t"))
+    _commit_all(target, "invalid baseline scheme")
+    before = _tree_snapshot(target)
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 6, (res.stdout, res.stderr)
+    assert "malformed entry" in res.stderr
+    assert _tree_snapshot(target) == before
 
 
 @pytest.mark.parametrize(
@@ -1545,19 +1581,43 @@ def test_upgrade_preserves_a_bare_cr_edit_at_eof(tmp_path, removed):
         assert (target / "docs" / "pack.md.kit-new").read_bytes() == b"v2"
 
 
+@pytest.mark.parametrize("legacy", [False, True], ids=["normalized", "legacy-raw"])
+@pytest.mark.parametrize("removed", [False, True], ids=["kit-updates", "kit-removes"])
+@pytest.mark.parametrize("dry_run", [False, True], ids=["apply", "dry-run"])
+def test_upgrade_preserves_bare_cr_edits_when_raw_and_normalized_oids_overlap(
+    tmp_path, legacy, removed, dry_run,
+):
+    original, edited = (b"v1\r\n", b"v1\r\r\n") if legacy else (b"v1\r\r\n", b"v1\r\n")
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": original.decode()})
+    target = _installed_target(tmp_path, kit)
+    if legacy:
+        _record_legacy_raw_manifest(target)
+    (target / "docs" / "pack.md").write_bytes(edited)
+    _commit_all(target, "adopter changes a bare CR")
+    if removed:
+        _evolve_kit(kit, remove=["docs/pack.md"])
+    else:
+        _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit, dry_run=dry_run)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res) == {"docs/pack.md": "ORPHANED" if removed else "CONFLICT"}
+    assert (target / "docs" / "pack.md").read_bytes() == edited
+    sidecar = target / "docs" / "pack.md.kit-new"
+    if not removed and not dry_run:
+        assert sidecar.read_bytes() == b"v2\n"
+    else:
+        assert not sidecar.exists()
+
+
 def test_upgrade_migrates_a_raw_crlf_baseline_from_an_older_install(tmp_path):
     # Earlier installs from a CRLF toolkit checkout recorded raw CRLF hashes. A file
     # still holding exactly those bytes is untouched, so its entry is rewritten in the
     # line-ending-blind form instead of every later kit change arriving as a sidecar.
     kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n", "docs/same.md": "same\n"})
     target = _clone(_installed_target(tmp_path, kit), tmp_path / "proj-win", autocrlf=True)
-    manifest = target / MANIFEST_REL
-    text = manifest.read_bytes()
-    for rel in ("docs/pack.md", "docs/same.md"):
-        raw = _git("hash-object", "--no-filters", str(target / rel), cwd=target)
-        text = text.replace(_read_manifest(target)[rel][3].encode(), raw.encode())
-    manifest.write_bytes(text)
-    _commit_all(target, "a manifest recorded from CRLF bytes")
+    _record_legacy_raw_manifest(target)
     _evolve_kit(kit, {"docs/pack.md": "v2\n"})
 
     res = _upgrade(target, kit)
@@ -1565,6 +1625,64 @@ def test_upgrade_migrates_a_raw_crlf_baseline_from_an_older_install(tmp_path):
     assert res.returncode == 0, (res.stdout, res.stderr)
     assert _plan(res) == {"docs/pack.md": "UPDATED"}
     assert _read_manifest(target)["docs/same.md"][3] == _blob_oid(b"same\n")
+    assert all(entry[6] == "crlf" for entry in _read_manifest(target).values())
+
+
+@pytest.mark.parametrize(
+    ("original", "current", "new", "status"),
+    [
+        ("v1\r\n", "v1\r\n", "v2\n", "UPDATED"),
+        ("v1\r\n", "MINE\r\n", "v1\r\n", "LOCAL"),
+        ("v1\n", "v1\r\n", "v2\n", "UPDATED"),
+        ("v1\n", "MINE\r\n", "v1\r\n", "LOCAL"),
+    ],
+    ids=["raw-current", "raw-source", "normalized-current", "normalized-source"],
+)
+def test_legacy_migration_preserves_cross_platform_classification(
+    tmp_path, original, current, new, status,
+):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": original})
+    target = _installed_target(tmp_path, kit)
+    _record_legacy_raw_manifest(target)
+    (target / "docs" / "pack.md").write_bytes(current.encode())
+    if current != original:
+        _commit_all(target, "teammate checkout or edit")
+    if new != original:
+        _evolve_kit(kit, {"docs/pack.md": new})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert _plan(res) == {"docs/pack.md": status}
+    assert (target / "docs" / "pack.md").read_bytes() == (new if status == "UPDATED" else current).encode()
+    assert not (target / "docs" / "pack.md.kit-new").exists()
+    assert _read_manifest(target)["docs/pack.md"][6] == "crlf"
+
+
+def test_v3_round_trips_unproven_raw_baselines_beside_normalized_entries(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\r\n"})
+    target = _installed_target(tmp_path, kit)
+    _record_legacy_raw_manifest(target)
+    old_oid = _read_manifest(target)["docs/pack.md"][3]
+    _git("rm", "docs/pack.md", cwd=target)
+    _commit_all(target, "adopter deletion")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    first = _upgrade(target, kit)
+
+    assert first.returncode == 0, (first.stdout, first.stderr)
+    entries = _read_manifest(target)
+    assert entries["docs/pack.md"][3] == old_oid
+    assert entries["docs/pack.md"][6] == "raw"
+    assert entries["SETUP.md"][6] == "crlf"
+    assert (target / MANIFEST_REL).read_text().startswith("# ai-toolkit overlay install manifest v3\n")
+    _commit_all(target, "v3 mixed baselines")
+
+    second = _upgrade(target, kit)
+
+    assert second.returncode == 0, (second.stdout, second.stderr)
+    assert _read_manifest(target) == entries
+    assert not (target / "docs" / "pack.md").exists()
 
 
 @pytest.mark.parametrize(
@@ -2664,7 +2782,7 @@ def test_embedded_nul_manifest_is_refused_before_any_action(tmp_path, where):
     if where == "path":
         content = content.replace(b"\tdocs/pack.md", b"\tdocs/pa\0ck.md")
     else:
-        content = content.replace(b"manifest v2\n", b"manifest v2\0\n")
+        content = content.replace(b"manifest v3\n", b"manifest v3\0\n")
     manifest.write_bytes(content)
     _commit_all(target, "committed corrupt manifest")
     before = _tree_snapshot(target)

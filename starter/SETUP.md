@@ -23,6 +23,11 @@ reconstruct it from the installed files afterwards. Paths the installer skipped 
 `docs/ai/state/`, which `gitignore-additions.txt` ignores. If you installed from a release archive
 instead, there is no manifest, and upgrades stay manual.
 
+New manifests use v3 and record whether each hash is raw or ignores CRLF differences.
+Released v2 manifests are upgraded automatically. Unreleased previews that recorded
+normalized hashes under the v2 marker need a pre-preview manifest or manual review
+of each entry's hash scheme before upgrading; that distinction cannot be inferred.
+
 If the installer warns that Git ignores installed paths, `git add -A` will skip them and teammates
 will not get them. A personal `.claude/` rule in a global ignore file is the usual cause. Stage each
 listed path with `git add -f -- <path>`; forcing the whole directory also stages anything else
