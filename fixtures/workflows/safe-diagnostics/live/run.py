@@ -226,9 +226,26 @@ def scan(run_dir):
             if not path.is_file():
                 continue
             text = path.read_text(errors="replace")
+            tokens = re.findall(r"[A-Za-z0-9+/]{4,}={0,2}", text)
+            unescaped = text.replace("\\r", "\r").replace("\\n", "\n")
+            # Nonfinal wrapped lines contain complete four-character base64 groups.
+            tokens += re.findall(
+                r"(?<![A-Za-z0-9+/])(?:(?:[A-Za-z0-9+/]{4})+\r?\n)+[A-Za-z0-9+/]{2,}={0,2}",
+                unescaped,
+            )
+            decoded = []
+            for token in tokens:
+                token = token.replace("\r", "").replace("\n", "")
+                try:
+                    decoded.append(base64.b64decode(token + "=" * (-len(token) % 4), validate=True))
+                except ValueError:
+                    continue
+            # Separate payloads so a match cannot span unrelated encoded values.
+            base64_text = b"\0".join(decoded)
             for canary, encodings in forms.items():
                 hits += [(str(path.relative_to(run_dir)), canary, form)
-                         for form, encoded in encodings.items() if encoded in text]
+                         for form, encoded in encodings.items()
+                         if encoded in text or (form == "base64" and canary.encode() in base64_text)]
     return hits
 
 

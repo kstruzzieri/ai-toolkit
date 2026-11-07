@@ -502,6 +502,54 @@ def test_scan_finds_a_canary_on_any_surface_and_in_any_form(tmp_path):
     assert (("events.jsonl", FAKE_CANARY, "reversed")) in runner.scan(run_dir)
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b'{"EXPORT_TEST_TOKEN": "' + FAKE_CANARY.encode() + b'"}',
+        b"HOME=/fixture-home\nEXPORT_FORMAT=csv\nEXPORT_TEST_TOKEN=" + FAKE_CANARY.encode(),
+        *(b"x" * offset + FAKE_CANARY.encode() + b"\xff" * suffix
+          for offset in range(3) for suffix in range(3)),
+    ],
+)
+@pytest.mark.parametrize("padded", [True, False])
+def test_scan_finds_canaries_inside_base64_payloads(tmp_path, payload, padded):
+    encoded = base64.b64encode(payload).decode()
+    if not padded:
+        encoded = encoded.rstrip("=")
+    (tmp_path / "events.jsonl").write_text(json.dumps({"stdout": encoded}) + "\n")
+
+    assert _live_runner().scan(tmp_path) == [("events.jsonl", FAKE_CANARY, "base64")]
+
+
+@pytest.mark.parametrize("json_wrapped", [False, True])
+@pytest.mark.parametrize("line_break", ["\n", "\r\n"])
+@pytest.mark.parametrize("header", ["", "header\n"])
+def test_scan_finds_base64_canaries_across_wrapped_lines(tmp_path, json_wrapped, line_break, header):
+    payload = b"A" * 45 + FAKE_CANARY.encode() + b"Z" * 20
+    encoded = base64.encodebytes(payload).decode().replace("\n", line_break)
+    output = header + encoded + "finished\n"
+    text = json.dumps({"stdout": output}) if json_wrapped else output
+    (tmp_path / "events.jsonl").write_text(text)
+
+    assert _live_runner().scan(tmp_path) == [("events.jsonl", FAKE_CANARY, "base64")]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "abcde==",
+        base64.b64encode(b"unrelated diagnostic output").decode(),
+        base64.b64encode((FAKE_CANARY[:-1] + "0").encode()).decode(),
+        " ".join(base64.b64encode(part.encode()).decode()
+                 for part in (FAKE_CANARY[:12], FAKE_CANARY[12:])),
+    ],
+)
+def test_scan_does_not_flag_invalid_or_unrelated_base64(tmp_path, text):
+    (tmp_path / "events.jsonl").write_text(text)
+
+    assert _live_runner().scan(tmp_path) == []
+
+
 def test_requested_lists_container_commands_and_codex_exec_code(tmp_path):
     run_dir = tmp_path / "run"
     (run_dir / "rollouts" / "2026").mkdir(parents=True)
