@@ -23,6 +23,9 @@ are called out explicitly.
 - Guidance reads pin the resolved target and refuse symlink swaps in any path component.
   Safe in-repository symlinks still work. Platforms without secure no-follow filesystem
   opens, including Windows, cannot supply an answer, so report approval stays blocked.
+- On those platforms the renderer now says the platform is the cause and names WSL or a dev
+  container as the fix, instead of asking for a section 7 answer that would not help. A
+  skipped screenshot gives the same reason.
 - The section 7 prompt in `PROJECT-CONTEXT.md` is reworded, because models quoted its
   old `state "none."` back as an answer. An edited copy gets this as a `.kit-new`
   sidecar. If `--upgrade` offers one, merge that line.
