@@ -1501,6 +1501,50 @@ def test_an_edit_in_a_crlf_checkout_is_still_a_conflict(tmp_path):
     assert (target / "docs" / "pack.md.kit-new").read_text() == "v2\n"
 
 
+@pytest.mark.parametrize(
+    ("content", "baseline"),
+    [
+        (b"", b""),
+        (b"v1", b"v1"),
+        (b"v1\r", b"v1\r"),
+        (b"v1\n", b"v1\n"),
+        (b"v1\r\n", b"v1\n"),
+        (b"v1\r\nlast\r", b"v1\nlast\r"),
+        (b"v1\r\r\n", b"v1\r\n"),
+        (b"\x00\xff\r\nlast\x00\r", b"\x00\xff\nlast\x00\r"),
+    ],
+)
+def test_manifest_normalizes_only_cr_followed_by_lf(tmp_path, content, baseline):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "placeholder\n"})
+    (kit / "starter" / "docs" / "pack.md").write_bytes(content)
+    _commit_all(kit, "exact bytes")
+
+    target = _installed_target(tmp_path, kit)
+
+    assert (target / "docs" / "pack.md").read_bytes() == content
+    assert _read_manifest(target)["docs/pack.md"][3] == _blob_oid(baseline)
+
+
+@pytest.mark.parametrize("removed", [False, True], ids=["kit-updates", "kit-removes"])
+def test_upgrade_preserves_a_bare_cr_edit_at_eof(tmp_path, removed):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1"})
+    target = _installed_target(tmp_path, kit)
+    (target / "docs" / "pack.md").write_bytes(b"v1\r")
+    _commit_all(target, "adopter adds a bare CR")
+    if removed:
+        _evolve_kit(kit, remove=["docs/pack.md"])
+    else:
+        _evolve_kit(kit, {"docs/pack.md": "v2"})
+
+    res = _upgrade(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res) == {"docs/pack.md": "ORPHANED" if removed else "CONFLICT"}
+    assert (target / "docs" / "pack.md").read_bytes() == b"v1\r"
+    if not removed:
+        assert (target / "docs" / "pack.md.kit-new").read_bytes() == b"v2"
+
+
 def test_upgrade_migrates_a_raw_crlf_baseline_from_an_older_install(tmp_path):
     # Earlier installs from a CRLF toolkit checkout recorded raw CRLF hashes. A file
     # still holding exactly those bytes is untouched, so its entry is rewritten in the

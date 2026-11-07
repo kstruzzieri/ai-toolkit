@@ -247,7 +247,15 @@ hash_landed() {
 # before LF removed. Git for Windows checks the same commit out as CRLF, and
 # that is no adopter edit. Writes still publish the exact source bytes.
 hash_baseline() {
-  LC_ALL=C sed $'s/\r$//' <"$1" | git -C "$repo_root" hash-object --no-filters --stdin
+  # Byte values preserve NULs and distinguish an actual LF from EOF.
+  LC_ALL=C od -An -v -tu1 <"$1" | LC_ALL=C awk '
+    BEGIN { previous = -1 }
+    { for (i = 1; i <= NF; i++) {
+        if (previous >= 0 && !(previous == 13 && $i == 10)) printf "%c", previous
+        previous = $i + 0
+    } }
+    END { if (previous >= 0) printf "%c", previous }
+  ' | git -C "$repo_root" hash-object --no-filters --stdin
 }
 
 mode_of() {
