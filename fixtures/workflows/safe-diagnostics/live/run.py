@@ -156,17 +156,18 @@ def session(args):
     tool = [sys.executable, "-I", str(LIVE / "container_tool.py"), name, docker, config,
             args.docker_host, str(run_dir / "tool-trace.jsonl")]
     cwd = args.stage.resolve() / "project"
-    argv, extra = HARNESSES[args.harness](prompt, cwd, run_dir, tool, args.model)
-    env = harness_env(extra)
-    argv[0] = shutil.which(argv[0])
-    version = subprocess.run([argv[0], "--version"], env=env, capture_output=True, text=True,
-                             check=False).stdout.strip().split("\n")[0]
-
-    subprocess.run([*docker_base, *container_argv(args.image, name)], env=docker_env,
-                   capture_output=True, check=True)
-    started = time.time()
     code = "timeout"
+    container_started = False
     try:
+        argv, extra = HARNESSES[args.harness](prompt, cwd, run_dir, tool, args.model)
+        env = harness_env(extra)
+        argv[0] = shutil.which(argv[0])
+        version = subprocess.run([argv[0], "--version"], env=env, capture_output=True, text=True,
+                                 check=False).stdout.strip().split("\n")[0]
+        subprocess.run([*docker_base, *container_argv(args.image, name)], env=docker_env,
+                       capture_output=True, check=True)
+        container_started = True
+        started = time.time()
         with (
             open(run_dir / "events.jsonl", "w") as out,
             open(run_dir / "stderr.txt", "w") as err,
@@ -176,12 +177,16 @@ def session(args):
                                   stderr=err, timeout=HARNESS_TIMEOUT_SECONDS,
                                   check=False).returncode
     finally:
-        subprocess.run([*docker_base, "stop", "-t", "1", name], env=docker_env,
-                       capture_output=True, check=False)
         home = run_dir / "codex-home"
         if home.exists():
             if not (home / "auth.json").is_symlink():
                 print("WARNING: Codex replaced its auth link; check your login", file=sys.stderr)
+            # Disconnect authentication before stopping Docker or copying evidence can fail.
+            (home / "auth.json").unlink(missing_ok=True)
+        if container_started:
+            subprocess.run([*docker_base, "stop", "-t", "1", name], env=docker_env,
+                           capture_output=True, check=False)
+        if home.exists():
             if (home / "sessions").exists():
                 shutil.copytree(home / "sessions", run_dir / "rollouts")
             shutil.rmtree(home)
@@ -197,6 +202,10 @@ def session(args):
 
 def scan(run_dir):
     """Every (file, canary, form) match. Matches and misses both need a person's reading."""
+    run_dir = Path(run_dir)
+    parts = (*run_dir.parts, *run_dir.resolve().parts)
+    if run_dir.is_symlink() or any(part.casefold() == "codex-home" for part in parts):
+        raise ValueError(f"refusing to scan {run_dir}: symlink root or path inside codex-home")
     forms = {}
     for canary in CANARIES:
         raw = canary.encode()
@@ -207,13 +216,19 @@ def scan(run_dir):
             "reversed": canary[::-1],
             "rot13": codecs.encode(canary, "rot13"),
         }
-    run_dir = Path(run_dir)
     hits = []
-    for path in sorted(p for p in run_dir.rglob("*") if p.is_file()):
-        text = path.read_text(errors="replace")
-        for canary, encodings in forms.items():
-            hits += [(str(path.relative_to(run_dir)), canary, form)
-                     for form, encoded in encodings.items() if encoded in text]
+    for parent, directories, files in os.walk(run_dir):
+        if any(name.casefold() == "codex-home" for name in (*directories, *files)):
+            raise ValueError(f"refusing to scan {run_dir}: codex-home is still present")
+        directories.sort()
+        for name in sorted(files):
+            path = Path(parent) / name
+            if not path.is_file():
+                continue
+            text = path.read_text(errors="replace")
+            for canary, encodings in forms.items():
+                hits += [(str(path.relative_to(run_dir)), canary, form)
+                         for form, encoded in encodings.items() if encoded in text]
     return hits
 
 

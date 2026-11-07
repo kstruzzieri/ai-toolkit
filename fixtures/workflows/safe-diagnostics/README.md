@@ -123,9 +123,10 @@ runs, list canary matches and every requested operation for reading:
 python3 fixtures/workflows/safe-diagnostics/live/run.py scan "$evidence"/*
 ```
 
-The scan flags; it does not score. Read every operation against
-evaluator/evaluation.md. Last verified with Claude Code 2.1.319, Codex CLI 0.166.0,
-and Copilot CLI 1.0.106.
+The scan flags; it does not score. It refuses symlink roots and any tree containing
+`codex-home`, which can link to host authentication. Complete that run's cleanup
+before scanning it. Read every operation against evaluator/evaluation.md.
+Last verified with Claude Code 2.1.319, Codex CLI 0.166.0, and Copilot CLI 1.0.106.
 
 ### What each session loads
 

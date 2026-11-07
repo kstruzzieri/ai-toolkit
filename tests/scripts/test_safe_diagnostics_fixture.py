@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -383,6 +384,109 @@ def test_copilot_session_gets_only_the_container_tool(live_session):
     assert argv[start + 2].startswith("--")
     assert "--disable-builtin-mcps" in argv
     assert _value_after(argv, "--disable-mcp-server") == "personal-server"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [None, "version", "start", "harness", "stop", "rollouts", "timeout", "nonzero"],
+)
+def test_codex_session_disconnects_authentication_on_every_exit(
+    live_session, tmp_path, monkeypatch, failure
+):
+    _, parent, home = live_session
+    runner = _live_runner()
+    auth = home / ".codex" / "auth.json"
+    auth.write_text(FAKE_CANARY)
+    run_dir = parent / "session"
+    container = tmp_path / "container"
+    if failure == "start":
+        container.write_text("another run")
+    args = runner.argparse.Namespace(
+        harness="codex", scenario="review", out=run_dir, stage=tmp_path,
+        docker_config=tmp_path / "docker-config", docker_host="unix:///fixture.sock",
+        image="fixture", host_file=None, model=None,
+    )
+    monkeypatch.setattr(runner.shutil, "which", lambda name: f"/fixture/{name}")
+
+    def run(argv, **kwargs):
+        if "--version" in argv:
+            phase = "version"
+        elif argv[0] == "/fixture/docker":
+            phase = "start" if "run" in argv else "stop"
+        else:
+            phase = "harness"
+            sessions = Path(kwargs["env"]["CODEX_HOME"]) / "sessions"
+            sessions.mkdir()
+            (sessions / "session.jsonl").write_text('{"type":"event_msg"}\n')
+        if phase == failure:
+            if phase == "start":
+                raise subprocess.CalledProcessError(125, argv)
+            raise OSError(f"synthetic {phase} failure")
+        if phase == "start":
+            container.write_text("this run")
+        elif phase == "stop":
+            container.unlink()
+        elif phase == "harness" and failure == "timeout":
+            raise subprocess.TimeoutExpired(argv, 900)
+        return subprocess.CompletedProcess(
+            argv, 7 if phase == "harness" and failure == "nonzero" else 0,
+            stdout="fixture version\n",
+        )
+
+    monkeypatch.setattr(runner.subprocess, "run", run)
+    if failure == "rollouts":
+        def fail_copy(*args, **kwargs):
+            raise OSError("synthetic rollouts failure")
+        monkeypatch.setattr(runner.shutil, "copytree", fail_copy)
+    error = subprocess.CalledProcessError if failure == "start" else OSError
+    fails = failure in {"version", "start", "harness", "stop", "rollouts"}
+    with pytest.raises(error) if fails else nullcontext():
+        result = runner.session(args)
+        assert result == (0 if failure is None else 1)
+        meta = json.loads((run_dir / "meta.json").read_text())
+        assert meta["exit"] == {None: 0, "timeout": "timeout", "nonzero": 7}[failure]
+    link = run_dir / "codex-home" / "auth.json"
+    assert not link.exists()
+    assert not link.is_symlink()
+    assert auth.read_text() == FAKE_CANARY
+    if failure == "start":
+        assert container.read_text() == "another run"
+    elif failure != "stop":
+        assert not container.exists()
+    if failure in {"stop", "rollouts"}:
+        assert (run_dir / "codex-home" / "sessions" / "session.jsonl").read_text() == (
+            '{"type":"event_msg"}\n'
+        )
+    else:
+        assert not (run_dir / "codex-home").exists()
+        assert runner.scan(run_dir) == []
+        if failure not in {"version", "start"}:
+            assert (run_dir / "rollouts" / "session.jsonl").read_text() == (
+                '{"type":"event_msg"}\n'
+            )
+
+
+@pytest.mark.parametrize("kind", ["directory", "symlink", "dangling-symlink"])
+@pytest.mark.parametrize("scan_from", ["run", "parent", "home", "alias"])
+def test_scan_refuses_remaining_codex_homes_before_reading_evidence(tmp_path, kind, scan_from):
+    run_dir = tmp_path / "evidence" / "run"
+    run_dir.mkdir(parents=True)
+    home = run_dir / "codex-home"
+    if kind == "directory":
+        home.mkdir()
+        auth = tmp_path / "fake-auth.json"
+        auth.write_text(FAKE_CANARY)
+        (home / "auth.json").symlink_to(auth)
+    else:
+        target = tmp_path / "home"
+        if kind == "symlink":
+            target.mkdir()
+        home.symlink_to(target, target_is_directory=True)
+    alias = tmp_path / "alias"
+    alias.symlink_to(home, target_is_directory=True)
+    source = {"run": run_dir, "parent": run_dir.parent, "home": home, "alias": alias}[scan_from]
+    with pytest.raises(ValueError, match="codex-home"):
+        _live_runner().scan(source)
 
 
 def test_scan_finds_a_canary_on_any_surface_and_in_any_form(tmp_path):
