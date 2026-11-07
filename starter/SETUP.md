@@ -30,6 +30,11 @@ reconstruct it from the installed files afterwards. Paths the installer skipped 
 `docs/ai/state/`, which `gitignore-additions.txt` ignores. If you installed from a release archive
 instead, there is no manifest, and upgrades stay manual.
 
+New manifests use v3 and record whether each hash is raw or ignores CRLF differences.
+Released v2 manifests are upgraded automatically. Unreleased previews that recorded
+normalized hashes under the v2 marker need a pre-preview manifest or manual review
+of each entry's hash scheme before upgrading; that distinction cannot be inferred.
+
 If the installer warns that Git ignores installed paths, `git add -A` will skip them and teammates
 will not get them. A personal `.claude/` rule in a global ignore file is the usual cause. Stage each
 listed path with `git add -f -- <path>`; forcing the whole directory also stages anything else
@@ -56,7 +61,9 @@ After merging a `.kit-new` for `docs/ai/PROJECT-CONTEXT.md`, rerun `tools/genera
 if you use generated adapters.
 
 The upgrade prints one line for each path it changed or that differs from the kit; other paths
-are silent. A `note:` line gives the specifics for a path.
+are silent. A `note:` line gives the specifics for a path. Line endings do not count as an edit,
+so a teammate on Windows, where Git checks files out with CRLF, can upgrade an install made on
+macOS or Linux, and the reverse.
 
 | Line | What happened | What to do |
 |---|---|---|

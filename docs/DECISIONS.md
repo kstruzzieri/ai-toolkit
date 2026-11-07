@@ -282,7 +282,7 @@ reported once per kit version, like any other conflict.
 **A v1 manifest is refused, not migrated.** v1 recorded only installed paths, so
 it cannot prove which skipped paths were adopter-owned collisions. Guessing
 invents ownership. There are no known v1 installs; the safe migration is
-reinstalling to record a v2 baseline. That reinstall records every file already
+reinstalling to record a current-format baseline. That reinstall records every file already
 present as adopter-owned, so later kit changes to those paths arrive as
 `.kit-new` sidecars rather than in-place updates: degraded, never wrong.
 
@@ -347,6 +347,39 @@ newer toolkit commit would otherwise leave one header describing entries from tw
 different sources. Hashing uses `--no-filters`: source or global Git clean filters
 may canonicalize distinct byte sequences to the same blob, which cannot prove that
 an adopter file is unchanged.
+
+**Baselines ignore a CR before an LF, and nothing else.** The recorded OID hashes the
+content with every CR that precedes an LF removed. Git for Windows defaults to
+`core.autocrlf=true`, so one committed file is LF on macOS and Linux and CRLF on
+Windows. Raw hashes made an upgrade on the platform that did not install read every
+untouched file as edited: each kit update arrived as a sidecar with exit 9, and a run
+with no kit change reported `ALIGNED` for every file, flipping the manifest between
+LF and CRLF hashes depending on who upgraded last. Line-ending conversion is the one
+canonicalization Git applies by default, so it is the only one ignored; clean filters
+still are not. Writes stay exact: the installer publishes the source's own bytes, and
+the checks that a staged copy, a claimed file, or a rolled-back file is still the
+very file this run handled compare raw hashes. The price is that a change to line
+endings alone is not an edit: such a file is replaced when the kit next changes it,
+and a kit change to line endings alone updates nothing.
+
+**Manifest v3 records the hash scheme per entry.** The final metadata field is
+`raw` or `crlf`; new baselines use `crlf`. Released v2 manifests contain raw hashes
+and remain readable. Normalization is not idempotent: `v1\r\r\n` becomes
+`v1\r\n`, which becomes `v1\n` on a second pass. A raw current hash equalling an
+already-normalized baseline therefore cannot authorize another conversion: an
+adopter removing a bare CR would otherwise look untouched and be overwritten.
+Only `raw` entries enter migration. A current or source byte stream whose raw hash
+matches proves the baseline bytes; if its normalized hash matches instead, those
+normalized bytes are the baseline, so the migration normalizes that stream once
+more. Without either proof, the entry retains its raw hash and scheme. Mixed
+schemes are required because a deleted or edited file may no longer supply the
+baseline bytes. They survive manifest rewrites without inventing a conversion.
+
+Early, unreleased line-ending-fix previews wrote normalized hashes under the v2
+marker. Those manifests cannot be distinguished from released raw-v2 manifests
+and are not supported for automatic migration: restore a pre-preview manifest or
+review each entry's scheme before upgrading. A toolkit commit is only nominal
+provenance and cannot recover that missing distinction for a dirty source tree.
 
 **An upgrade rewrites the whole manifest from the classification, never
 incrementally.** Every entry — advanced, retained, flipped to unmanaged, or
