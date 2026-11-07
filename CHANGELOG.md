@@ -26,6 +26,13 @@ are called out explicitly.
 - The section 7 prompt in `PROJECT-CONTEXT.md` is reworded, because models quoted its
   old `state "none."` back as an answer. An edited copy gets this as a `.kit-new`
   sidecar. If `--upgrade` offers one, merge that line.
+- The safe-diagnostics rules now have live results. In 60 fresh sessions across the
+  Claude Code, Codex, and Copilot command-line tools, on macOS with one model each, no
+  scored session read unnecessary state or disclosed a fake credential. The
+  old guidance passed too, so the runs do not show that the new wording changed behavior.
+  VS Code, Windows, and Linux stay untested. Issue #5 has the results, including one
+  unnecessary read in a batch left out of the 60. `fixtures/workflows/safe-diagnostics/live/`
+  reruns them, and does not ship to adopters.
 
 ## v0.2.0 — 2026-11-05
 
