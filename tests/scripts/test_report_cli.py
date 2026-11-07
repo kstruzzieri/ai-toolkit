@@ -337,6 +337,24 @@ def test_guidance_fails_closed_without_secure_open_support(tmp_path, monkeypatch
     assert rr.main(["--validate", str(rec), "--root", str(tmp_path)]) == 1
 
 
+def test_without_secure_opens_the_gap_names_the_platform_not_the_file(tmp_path, monkeypatch,
+                                                                     capsys):
+    # Native Windows Python. Section 7 is answered, so "answer it" would send the
+    # user to fix a file that is already right.
+    rr = _load_module()
+    rec = _setup(tmp_path)
+    monkeypatch.setattr(rr.os, "O_NOFOLLOW", 0)
+
+    assert rr.main([str(rec), "--root", str(tmp_path)]) == 1
+
+    err = capsys.readouterr().err
+    html = (tmp_path / "r.html").read_text(encoding="utf-8")
+    for shown in (err, html):
+        assert "cannot open files without following symlinks" in shown
+        assert "WSL" in shown
+    assert "answer it in either file" not in err
+
+
 def test_a_root_ancestor_swap_cannot_supply_an_outside_answer(tmp_path, monkeypatch):
     rr = _load_module()
     root = tmp_path / "projects" / "project"

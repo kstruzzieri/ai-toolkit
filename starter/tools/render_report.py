@@ -529,6 +529,12 @@ def read_sensitive_globs(manifest_text: str) -> list[str]:
 # Added by this tool, so the record may not mention it: the line itself names the fix.
 SENSITIVITY_GAP = ("data sensitivity: this tool found no answer in docs/ai/PROJECT-CONTEXT.md "
                    "section 7 or .github/copilot-instructions.md; answer it in either file")
+# Where _open_no_follow cannot work, as on native Windows Python, no answer can be read and
+# answering would not help, so these name the real fix instead.
+NO_SECURE_OPEN = "this platform cannot open files without following symlinks"
+RUN_ELSEWHERE = "run this tool under WSL, a dev container, macOS, or Linux"
+PLATFORM_GAP = (f"data sensitivity: {NO_SECURE_OPEN}, so this tool cannot read an answer; "
+                f"{RUN_ELSEWHERE}")
 
 
 def _answered_sensitivity_section(root: Path, relative: str, heading: str,
@@ -668,15 +674,19 @@ MAX_SCREENSHOT_BYTES = 4_000_000
 _IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"))
 
 
+def _secure_opens_available() -> bool:
+    """True where _open_no_follow can work. Native Windows Python lacks all three."""
+    return (bool(getattr(os, "O_NOFOLLOW", 0)) and bool(getattr(os, "O_DIRECTORY", 0))
+            and os.open in getattr(os, "supports_dir_fd", ()))
+
+
 def _open_no_follow(root: Path, relative: str) -> int:
     """Open beneath an absolute root without traversing a symlink in any component."""
-    no_follow = getattr(os, "O_NOFOLLOW", 0)
-    directory = getattr(os, "O_DIRECTORY", 0)
-    if not no_follow or not directory or os.open not in getattr(os, "supports_dir_fd", ()):
-        raise OSError("secure no-follow file opens are unavailable on this platform")
+    if not _secure_opens_available():
+        raise OSError(NO_SECURE_OPEN)
 
-    directory_flags = os.O_RDONLY | directory | no_follow
-    file_flags = os.O_RDONLY | no_follow | getattr(os, "O_NONBLOCK", 0)
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    file_flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
     parts = relative.split("/")
     with contextlib.ExitStack() as stack:
         directory_fd = os.open(root.anchor, directory_flags)
@@ -699,8 +709,12 @@ def embed_screenshots(findings: list[Finding], root: Path) -> None:
         raise RuntimeError("classify() must run before embed_screenshots()")
     root_resolved = root.resolve()
     remaining = MAX_SCREENSHOT_BYTES
+    secure = _secure_opens_available()
     for f in findings:
         if not f.screenshot:
+            continue
+        if not secure:
+            f.screenshot_note = f"Screenshot not embedded - {NO_SECURE_OPEN}; {RUN_ELSEWHERE}."
             continue
         try:
             fd = _open_no_follow(root_resolved, f.screenshot)
@@ -1036,9 +1050,10 @@ def main(argv: list[str] | None = None) -> int:
             or _answered_sensitivity_section(args.root, ".github/copilot-instructions.md",
                                              "## Data sensitivity", globs)
         ):
-            rec.context_missing.append(SENSITIVITY_GAP)
+            gap = SENSITIVITY_GAP if _secure_opens_available() else PLATFORM_GAP
+            rec.context_missing.append(gap)
             # --validate shows no `missing:` lines, and the record may not hold this one.
-            print(f"{args.record}: {SENSITIVITY_GAP}", file=sys.stderr)
+            print(f"{args.record}: {gap}", file=sys.stderr)
         observe(rec.findings, root=args.root)
         if not args.validate:   # --validate derives only; it never opens image files
             embed_screenshots(rec.findings, root=args.root)

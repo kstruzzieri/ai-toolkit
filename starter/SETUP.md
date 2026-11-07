@@ -269,6 +269,10 @@ To render a record as an HTML view (optional, stdlib Python 3.11+, no install):
 python3 tools/render_report.py docs/ai/state/reports/2026-07-26-ai-review.txt --root .
 ```
 
+On Windows, run it under WSL or in a dev container. Native Windows Python cannot open a file
+without following symlinks, so there the renderer cannot read section 7 or embed screenshots,
+every verdict stays blocked, and its output says so.
+
 The renderer derives the verdict from the findings and from any declared missing context,
 and shows a banner whenever that differs from the assistant's stated verdict. It also blocks
 the verdict, as missing context does, until `docs/ai/PROJECT-CONTEXT.md` section 7 or
