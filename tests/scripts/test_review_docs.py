@@ -201,3 +201,29 @@ def test_full_safety_guidance_rejects_fabricated_production_data():
         "user-facing message",
     ]:
         assert phrase in text
+
+
+def test_installed_files_point_only_at_docs_the_overlay_ships():
+    # Adopters receive starter/, not the kit's docs/. A bare `docs/X.md` in an
+    # installed file must exist in the overlay, or be called "the kit's".
+    starter = REPO_ROOT / "starter"
+    dangling = []
+    for path in sorted(p for p in starter.rglob("*") if p.is_file() and p.suffix == ".md"):
+        text = path.read_text()
+        for match in re.finditer(r"`(docs/[\w./-]+\.md)`", text):
+            target = match.group(1)
+            if "your-" in target or (starter / target).exists():
+                continue  # a file adopters create, or one the overlay ships
+            if re.search(r"kit's\s*$", text[: match.start()]):
+                continue
+            dangling.append(f"{path.relative_to(REPO_ROOT)}: {target}")
+    assert dangling == []
+
+
+def test_data_sensitivity_asks_which_ai_policy_applies():
+    template = (REPO_ROOT / "starter" / "docs" / "ai" / "PROJECT-CONTEXT.md").read_text()
+    section = _section(template, "7. Data sensitivity")
+    assert "AI policy" in section[section.index("**Fill in:**"):]
+    assert "no organization policy" in section  # the comment: saying so is an answer
+    rules = (REPO_ROOT / "starter" / "docs" / "ai" / "safety-rules.md").read_text()
+    assert "section 7" in rules

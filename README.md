@@ -169,7 +169,7 @@ ai-toolkit/
 |   |-- ARCHITECTURE.md        # contract + adapters design
 |   |-- DECISIONS.md           # choices that look like oversights, and what they prevent
 |   |-- SAFETY.md              # safety rules for humans on the team
-|   |-- AI-POLICY.md           # mandatory policy reference
+|   |-- AI-POLICY.md           # where each project records its AI policy
 |   |-- PITFALLS.md            # common AI failure modes and how to dodge them
 |   |-- CONTEXT-IS-KING.md     # why context drives output quality
 |   +-- ai/PROJECT-CONTEXT.md  # this repo's own contract (maintainers, not adopters)

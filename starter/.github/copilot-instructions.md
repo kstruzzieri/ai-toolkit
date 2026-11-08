@@ -60,8 +60,8 @@
 ## Data sensitivity
 
 <!-- What regulated or client data exists; what Copilot must never suggest,
-     autocomplete, or reproduce. Cross-reference docs/ai/ai-kit.yaml
-     sensitive_paths. -->
+     autocomplete, or reproduce; which AI policy applies. Cross-reference
+     docs/ai/ai-kit.yaml sensitive_paths. -->
 
 > **Fill in:** (copy/condense from PROJECT-CONTEXT.md section 7)
 

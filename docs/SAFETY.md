@@ -98,7 +98,7 @@ This section applies to any data that is regulated (HIPAA, PII, CUI, export-cont
 
 **Never paste regulated or client data into AI tools** — not into chat, not into an AI-powered code editor, not into a cloud IDE that phones home. This applies even if the tool claims not to store data.
 
-**Use approved tools only.** Check your organization's current AI policy (linked in `AI-POLICY.md`) for the current approved-tools list. When in doubt, do not use the tool until you have confirmed approval.
+**Use approved tools only.** Check your organization's current AI policy (linked in your project's `docs/ai/PROJECT-CONTEXT.md` section 7) for the current approved-tools list. When in doubt, do not use the tool until you have confirmed approval.
 
 Violating this rule can trigger regulatory penalties, contract breaches, and client trust failures. It is not a judgment call you make alone in the moment.
 
@@ -173,4 +173,4 @@ For regulated or client data, the rule in Section 3 applies regardless of what y
 
 ## 9. Policy Link
 
-This document is guidance, not policy. See [AI-POLICY.md](AI-POLICY.md) for the mandatory policy reference and the link to your organization's current AI policy.
+This document is guidance, not policy. See [AI-POLICY.md](AI-POLICY.md) for where each project records the AI policy that applies to it.

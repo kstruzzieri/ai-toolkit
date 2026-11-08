@@ -529,6 +529,30 @@ token and inherit the bypass, so `gh pr merge --admin` would merge a red pull
 request. The ruleset cannot tell the two apart; the rule in
 `docs/ai/PROJECT-CONTEXT.md` is what holds that line.
 
+## Distribution
+
+**The repository stays private for 1.0.** Adopters are the people the owner
+gives access to, and the Git checkout stays the only supported upgrade path (see
+Install and Upgrade). A private repository can go public later; a public one
+cannot be recalled once cloned. `LICENSE` lets those people install the overlay
+into any project, client projects included, and lets the installed files stay
+after their access ends, because a project must not break when one contributor
+leaves.
+
+**The license puts no notice requirement on installed files.** The installer
+copies dozens of files into each adopting project. Terms that travel with every
+copy, such as MIT's notice or Apache's change markings, would leave nearly every
+install out of compliance without anyone noticing.
+
+**The kit never ships an AI policy, and the link lives in section 7.** A copied
+policy goes stale and gives false confidence. Each project links its policy in
+`PROJECT-CONTEXT.md` section 7 because every workflow reads that file; before
+1.0 the installed safety rules pointed to `docs/AI-POLICY.md`, which the overlay
+never shipped, so the reference silently led nowhere. "None applies" is a valid
+answer for projects with no organization policy. A missing link does not block
+approval: the kit cannot tell whether a link is current, and a gate would invite
+pasting any link to get past it.
+
 ---
 
 ## Provenance
