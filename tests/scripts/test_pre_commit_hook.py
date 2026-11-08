@@ -8,8 +8,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK_SRC = REPO_ROOT / "starter" / ".githooks" / "pre-commit"
+# Built from fragments, as SETUP.md's smoke test does, so this file holds no whole key.
+FAKE_KEY_LINE = "API_KEY=" + "sk-fake" + "0" * 22 + "\n"
 
 
 def _git(cwd, *args, env=None):
@@ -138,3 +142,78 @@ def test_allows_setup_guide_commit(tmp_path):
     _git(repo, "add", "SETUP.md")
     res = _git(repo, "commit", "-m", "install setup guide")
     assert res.returncode == 0, f"the shipped SETUP guide should pass the guard: {res.stderr}"
+
+
+def _commit_cfg(repo, name="settings.cfg", extra=""):
+    # 30 lines, so appending one keeps Git's rename and copy similarity high.
+    (repo / name).write_text("".join(f"option_{i} = {i}\n" for i in range(30)) + extra)
+    _git(repo, "add", name)
+    res = _git(repo, "commit", "-m", "seed", env={**os.environ, "SKIP_SECRET_SCAN": "1"})
+    assert res.returncode == 0, res.stderr
+
+
+def _staged_statuses(repo, *args):
+    out = _git(repo, "diff", "--cached", "--name-status", *args).stdout
+    return [line.split("\t")[0][0] for line in out.splitlines()]
+
+
+def test_blocks_secret_added_in_a_rename(tmp_path):
+    # Regression (#19): a file moved and edited in one commit is staged as R,
+    # which the old ACM filter skipped, so the added secret was committed.
+    repo = _init_repo(tmp_path)
+    _commit_cfg(repo)
+    _git(repo, "mv", "settings.cfg", "app.cfg")
+    with (repo / "app.cfg").open("a") as f:
+        f.write(FAKE_KEY_LINE)
+    _git(repo, "add", "app.cfg")
+    assert _staged_statuses(repo, "-M") == ["R"], "premise: Git must stage a rename"
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, "a secret added during a rename should be blocked"
+    assert "BLOCKED: possible secret in app.cfg" in res.stderr
+
+
+@pytest.mark.parametrize("renames", ["true", "false"])
+def test_allows_pure_rename_of_file_with_existing_secret(tmp_path, renames):
+    # Only the lines a commit adds are scanned. Diffing the new path alone loses
+    # the rename pairing and reads the whole moved file as added; so does a
+    # diff.renames=false setting, which the guard must not depend on.
+    repo = _init_repo(tmp_path)
+    _git(repo, "config", "diff.renames", renames)
+    _commit_cfg(repo, extra=FAKE_KEY_LINE)
+    _git(repo, "mv", "settings.cfg", "app.cfg")
+    res = _git(repo, "commit", "-m", "move")
+    assert res.returncode == 0, f"a pure rename adds no lines: {res.stderr}"
+
+
+def test_blocks_secret_added_in_a_copy(tmp_path):
+    # diff.renames=copies makes Git stage a copy of a changed file as C.
+    repo = _init_repo(tmp_path)
+    _git(repo, "config", "diff.renames", "copies")
+    _commit_cfg(repo)
+    shutil.copy(repo / "settings.cfg", repo / "app.cfg")
+    with (repo / "app.cfg").open("a") as f:
+        f.write(FAKE_KEY_LINE)
+    with (repo / "settings.cfg").open("a") as f:
+        f.write("option_30 = 30\n")
+    _git(repo, "add", "settings.cfg", "app.cfg")
+    assert sorted(_staged_statuses(repo)) == ["C", "M"], "premise: Git must stage a copy"
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, "a secret added in a copy should be blocked"
+    assert "BLOCKED: possible secret in app.cfg" in res.stderr
+
+
+def test_blocks_secret_in_file_replacing_a_symlink(tmp_path):
+    # A symlink replaced by a regular file is staged as T (type change), which
+    # the old ACM filter also skipped.
+    repo = _init_repo(tmp_path)
+    (repo / "target.cfg").write_text("x = 1\n")
+    os.symlink("target.cfg", repo / "app.cfg")
+    _git(repo, "add", "target.cfg", "app.cfg")
+    assert _git(repo, "commit", "-m", "link").returncode == 0
+    (repo / "app.cfg").unlink()
+    (repo / "app.cfg").write_text(FAKE_KEY_LINE)
+    _git(repo, "add", "app.cfg")
+    assert _staged_statuses(repo) == ["T"], "premise: Git must stage a type change"
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, "a secret in a file replacing a symlink should be blocked"
+    assert "BLOCKED: possible secret in app.cfg" in res.stderr

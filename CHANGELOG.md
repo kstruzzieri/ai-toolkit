@@ -45,6 +45,11 @@ are called out explicitly.
   Manifest v3 records the hash scheme per entry so normalized baselines are never
   converted twice; released raw-v2 baselines remain supported. Bare-CR edits stay
   preserved even when a raw hash equals another version's normalized hash.
+- The commit guard now checks a file that is renamed and edited in the same commit. Git
+  stages that as a rename, which the guard skipped, so a secret added during a move was
+  committed with no warning. Copies, and a file that replaces a symlink, are checked too.
+  A rename is still checked only for the lines it adds, so moving a file does not flag
+  content it already held, whatever your `diff.renames` setting.
 
 ## v0.2.0 — 2026-11-05
 

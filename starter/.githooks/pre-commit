@@ -38,13 +38,22 @@ is_skipped() {
 }
 
 found=0
-while IFS= read -r -d '' file; do
+# Every staged status but deletion (lowercase d excludes): renames, copies and type
+# changes can add lines too. -M fixes rename pairing whatever diff.renames says, and a
+# rename is diffed with its source path so only the lines it adds are scanned; the new
+# path alone would read the whole moved file as added. Copies are scanned whole.
+while IFS= read -r -d '' status && IFS= read -r -d '' file; do
+  paths=( "$file" )
+  if [[ "$status" == R* ]]; then
+    IFS= read -r -d '' file
+    paths+=( "$file" )
+  fi
   is_skipped "$file" && continue
   # binary detection: numstat shows "-\t-" for binary files
-  if git diff --cached --numstat -- "$file" | awk 'NR==1{print $1}' | grep -q '^-$'; then
+  if git diff --cached -M --numstat -- "${paths[@]}" | awk 'NR==1{print $1}' | grep -q '^-$'; then
     continue
   fi
-  added="$(git diff --cached --unified=0 -- "$file" | grep -E '^\+' | grep -Ev '^\+\+\+' || true)"
+  added="$(git diff --cached -M --unified=0 -- "${paths[@]}" | grep -E '^\+' | grep -Ev '^\+\+\+' || true)"
   [ -z "$added" ] && continue
   for pat in "${patterns[@]}"; do
     if printf '%s\n' "$added" | grep -Eq -- "$pat"; then
@@ -69,7 +78,7 @@ while IFS= read -r -d '' file; do
       fi
     done < <(printf '%s\n' "$added" | grep -oE '[A-Za-z0-9/+_=-]{20,}' || true)
   fi
-done < <(git diff --cached --name-only --diff-filter=ACM -z)
+done < <(git diff --cached -M --name-status --diff-filter=d -z)
 
 if [ "$found" -ne 0 ]; then
   {
