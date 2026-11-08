@@ -8,13 +8,30 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK_SRC = REPO_ROOT / "starter" / ".githooks" / "pre-commit"
+# Built from fragments, as SETUP.md's smoke test does, so this file holds no whole key.
+FAKE_KEY_LINE = "API_KEY=" + "sk-fake" + "0" * 22 + "\n"
+# Git, and the hook it runs, must not see the developer's config (commit.gpgsign or
+# color.ui=always fail tests that should pass), Git variables inherited from a hook that
+# runs the suite, or the hook's own switches.
+GIT_ENV = {
+    **{
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("GIT_") and k not in ("SKIP_SECRET_SCAN", "SECRET_SCAN_STRICT")
+    },
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "XDG_CONFIG_HOME": os.devnull,
+}
 
 
 def _git(cwd, *args, env=None):
     return subprocess.run(
-        ["git", *args], cwd=cwd, env=env, capture_output=True, text=True
+        ["git", *args], cwd=cwd, env={**GIT_ENV, **(env or {})}, capture_output=True, text=True
     )
 
 
@@ -55,7 +72,7 @@ def test_bypass_env_var(tmp_path):
     repo = _init_repo(tmp_path)
     (repo / "config.py").write_text('GITHUB_TOKEN = "ghp_' + "a" * 36 + '"\n')
     _git(repo, "add", "config.py")
-    env = {**os.environ, "SKIP_SECRET_SCAN": "1"}
+    env = {"SKIP_SECRET_SCAN": "1"}
     res = _git(repo, "commit", "-m", "bypass", env=env)
     assert res.returncode == 0, "documented bypass should work"
 
@@ -138,3 +155,138 @@ def test_allows_setup_guide_commit(tmp_path):
     _git(repo, "add", "SETUP.md")
     res = _git(repo, "commit", "-m", "install setup guide")
     assert res.returncode == 0, f"the shipped SETUP guide should pass the guard: {res.stderr}"
+
+
+def _commit_cfg(repo, name="settings.cfg", extra=""):
+    # 30 lines, so appending one keeps Git's rename and copy similarity high.
+    (repo / name).write_text("".join(f"option_{i} = {i}\n" for i in range(30)) + extra)
+    _git(repo, "add", name)
+    res = _git(repo, "commit", "-m", "seed", env={"SKIP_SECRET_SCAN": "1"})
+    assert res.returncode == 0, res.stderr
+
+
+def _staged_statuses(repo, *args):
+    out = _git(repo, "diff", "--cached", "--name-status", *args).stdout
+    return [line.split("\t")[0][0] for line in out.splitlines()]
+
+
+def test_blocks_secret_added_in_a_rename(tmp_path):
+    # Regression (#19): a file moved and edited in one commit is staged as R,
+    # which the old ACM filter skipped, so the added secret was committed.
+    repo = _init_repo(tmp_path)
+    _commit_cfg(repo)
+    _git(repo, "mv", "settings.cfg", "app.cfg")
+    with (repo / "app.cfg").open("a") as f:
+        f.write(FAKE_KEY_LINE)
+    _git(repo, "add", "app.cfg")
+    assert _staged_statuses(repo, "-M") == ["R"], "premise: Git must stage a rename"
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, "a secret added during a rename should be blocked"
+    assert "BLOCKED: possible secret in app.cfg" in res.stderr
+
+
+@pytest.mark.parametrize("renames", ["true", "false"])
+def test_allows_pure_rename_of_file_with_existing_secret(tmp_path, renames):
+    # Only the lines a commit adds are scanned. Diffing the new path alone loses
+    # the rename pairing and reads the whole moved file as added; so does a
+    # diff.renames=false setting, which the guard must not depend on.
+    repo = _init_repo(tmp_path)
+    _git(repo, "config", "diff.renames", renames)
+    _commit_cfg(repo, extra=FAKE_KEY_LINE)
+    _git(repo, "mv", "settings.cfg", "app.cfg")
+    res = _git(repo, "commit", "-m", "move")
+    assert res.returncode == 0, f"a pure rename adds no lines: {res.stderr}"
+
+
+def test_blocks_secret_added_in_a_copy(tmp_path):
+    # diff.renames=copies makes Git stage a copy of a changed file as C.
+    repo = _init_repo(tmp_path)
+    _git(repo, "config", "diff.renames", "copies")
+    _commit_cfg(repo)
+    shutil.copy(repo / "settings.cfg", repo / "app.cfg")
+    with (repo / "app.cfg").open("a") as f:
+        f.write(FAKE_KEY_LINE)
+    with (repo / "settings.cfg").open("a") as f:
+        f.write("option_30 = 30\n")
+    _git(repo, "add", "settings.cfg", "app.cfg")
+    assert sorted(_staged_statuses(repo)) == ["C", "M"], "premise: Git must stage a copy"
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, "a secret added in a copy should be blocked"
+    assert "BLOCKED: possible secret in app.cfg" in res.stderr
+
+
+def test_blocks_secret_in_file_replacing_a_symlink(tmp_path):
+    # A symlink replaced by a regular file is staged as T (type change), which
+    # the old ACM filter also skipped.
+    repo = _init_repo(tmp_path)
+    (repo / "target.cfg").write_text("x = 1\n")
+    os.symlink("target.cfg", repo / "app.cfg")
+    _git(repo, "add", "target.cfg", "app.cfg")
+    assert _git(repo, "commit", "-m", "link").returncode == 0
+    (repo / "app.cfg").unlink()
+    (repo / "app.cfg").write_text(FAKE_KEY_LINE)
+    _git(repo, "add", "app.cfg")
+    assert _staged_statuses(repo) == ["T"], "premise: Git must stage a type change"
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, "a secret in a file replacing a symlink should be blocked"
+    assert "BLOCKED: possible secret in app.cfg" in res.stderr
+
+
+@pytest.mark.parametrize(
+    ("first_line", "message"),
+    [
+        ("AWS_KEY=" + "AKIA" + "QRSTUVWXYZABCDEF\n", "BLOCKED: possible secret in"),
+        (
+            'password = "' + "hunter2" * 3 + '"\n',
+            "BLOCKED: possible secret (keyword=value) in",
+        ),
+    ],
+    ids=["structural", "keyword"],
+)
+def test_blocks_secret_near_top_of_large_file(tmp_path, first_line, message):
+    # Regression (#22): grep -q stops reading at its first match. When the additions
+    # outran the pipe buffer, the writer died of SIGPIPE, pipefail turned that into a
+    # failed check, and the file passed. About 1 MB of filler follows the secret.
+    repo = _init_repo(tmp_path)
+    filler = "".join(f"setting_{i:05d} = an ordinary configuration value\n" for i in range(20_000))
+    (repo / "big.cfg").write_text(first_line + filler)
+    _git(repo, "add", "big.cfg")
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, "a secret at the top of a large file should be blocked"
+    assert f"{message} big.cfg" in res.stderr
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "attributes"),
+    [
+        ("diff.external", "true", ""),
+        ("diff.hide.command", "true", "*.cfg diff=hide\n"),
+        ("diff.hide.textconv", "true", "*.cfg diff=hide\n"),
+        ("color.ui", "always", ""),
+    ],
+    ids=["external-diff", "diff-driver", "textconv", "color"],
+)
+def test_scans_staged_bytes_whatever_the_diff_config(tmp_path, key, value, attributes):
+    # The scan reads git diff output. An external diff, a textconv filter or colour
+    # codes would replace the staged bytes and hide every added line.
+    repo = _init_repo(tmp_path)
+    _git(repo, "config", key, value)
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text(attributes)
+    (repo / "app.cfg").write_text(FAKE_KEY_LINE)
+    _git(repo, "add", "app.cfg")
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, f"{key}={value} must not hide a staged secret"
+    assert "BLOCKED: possible secret in app.cfg" in res.stderr
+
+
+def test_strict_mode_blocks_high_entropy_token(tmp_path):
+    # Off by default; SECRET_SCAN_STRICT=1 adds a mixed-case-and-digit token check.
+    repo = _init_repo(tmp_path)
+    (repo / "app.cfg").write_text("blob = " + "Ab1Cd2Ef3Gh4" * 2 + "\n")
+    _git(repo, "add", "app.cfg")
+    res = _git(repo, "commit", "-m", "x", env={"SECRET_SCAN_STRICT": "1"})
+    assert res.returncode != 0, "strict mode should block a high-entropy token"
+    assert "BLOCKED (strict): high-entropy token in app.cfg" in res.stderr
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode == 0, f"the token check is off by default: {res.stderr}"

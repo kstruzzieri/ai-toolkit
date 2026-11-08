@@ -38,22 +38,36 @@ is_skipped() {
 }
 
 found=0
-while IFS= read -r -d '' file; do
+# The staged bytes, whatever the user's config: no colour codes, no external diff or
+# diff driver, no textconv filter. Any of those would replace the added lines.
+staged_diff=( git diff --cached -M --no-color --no-ext-diff --no-textconv )
+# Every staged status but deletion (lowercase d excludes): renames, copies and type
+# changes can add lines too. -M fixes rename pairing whatever diff.renames says, and a
+# rename is diffed with its source path so only the lines it adds are scanned; the new
+# path alone would read the whole moved file as added. Copies are scanned whole.
+while IFS= read -r -d '' status && IFS= read -r -d '' file; do
+  paths=( "$file" )
+  if [[ "$status" == R* ]]; then
+    IFS= read -r -d '' file
+    paths+=( "$file" )
+  fi
   is_skipped "$file" && continue
   # binary detection: numstat shows "-\t-" for binary files
-  if git diff --cached --numstat -- "$file" | awk 'NR==1{print $1}' | grep -q '^-$'; then
+  if "${staged_diff[@]}" --numstat -- "${paths[@]}" | awk 'NR==1{print $1}' | grep -q '^-$'; then
     continue
   fi
-  added="$(git diff --cached --unified=0 -- "$file" | grep -E '^\+' | grep -Ev '^\+\+\+' || true)"
+  added="$("${staged_diff[@]}" --unified=0 -- "${paths[@]}" | grep -E '^\+' | grep -Ev '^\+\+\+' || true)"
   [ -z "$added" ] && continue
+  # Here-strings, not printf | grep: grep -q stops reading at its first match, and on a
+  # large addition the writer's SIGPIPE, under pipefail, would read as no match.
   for pat in "${patterns[@]}"; do
-    if printf '%s\n' "$added" | grep -Eq -- "$pat"; then
+    if grep -Eq -- "$pat" <<< "$added"; then
       echo "BLOCKED: possible secret in $file" >&2
       found=1
     fi
   done
   for pat in "${keyword_patterns[@]}"; do
-    if printf '%s\n' "$added" | grep -Eiq -- "$pat"; then
+    if grep -Eiq -- "$pat" <<< "$added"; then
       echo "BLOCKED: possible secret (keyword=value) in $file" >&2
       found=1
     fi
@@ -61,15 +75,14 @@ while IFS= read -r -d '' file; do
   if [ "${SECRET_SCAN_STRICT:-0}" = "1" ]; then
     while IFS= read -r tok; do
       [ "${#tok}" -ge 20 ] || continue
-      if printf '%s' "$tok" | grep -Eq '[A-Z]' \
-         && printf '%s' "$tok" | grep -Eq '[a-z]' \
-         && printf '%s' "$tok" | grep -Eq '[0-9]'; then
+      if grep -Eq '[A-Z]' <<< "$tok" && grep -Eq '[a-z]' <<< "$tok" \
+         && grep -Eq '[0-9]' <<< "$tok"; then
         echo "BLOCKED (strict): high-entropy token in $file" >&2
         found=1
       fi
-    done < <(printf '%s\n' "$added" | grep -oE '[A-Za-z0-9/+_=-]{20,}' || true)
+    done < <(grep -oE '[A-Za-z0-9/+_=-]{20,}' <<< "$added" || true)
   fi
-done < <(git diff --cached --name-only --diff-filter=ACM -z)
+done < <("${staged_diff[@]}" --name-status --diff-filter=d -z)
 
 if [ "$found" -ne 0 ]; then
   {

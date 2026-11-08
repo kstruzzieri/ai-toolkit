@@ -84,6 +84,17 @@ what may change only in a major version.
 - The generator replaces an untouched Copilot template from any release, including
   v0.1.0's, with either line ending. It used to accept only a byte-for-byte copy of
   the running kit's template.
+- The commit guard now checks a file that is renamed and edited in the same commit. Git
+  stages that as a rename, which the guard skipped, so a secret added during a move was
+  committed with no warning. Copies, and a file that replaces a symlink, are checked too.
+  A rename is still checked only for the lines it adds, so moving a file does not flag
+  content it already held, whatever your `diff.renames` setting.
+- The commit guard no longer lets a secret through in a large file. When a commit added
+  more text than a pipe holds (about 64 KB) and a match came early, the check stopped
+  reading, failed, and counted as "nothing found", so the commit went in.
+- The commit guard now reads the staged bytes whatever your Git config. An external diff
+  tool, a diff driver or textconv filter in `.gitattributes`, or `color.ui=always` used to
+  replace the text it scanned and hide every added line.
 
 ## v0.2.0 — 2026-11-05
 
