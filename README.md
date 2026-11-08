@@ -228,7 +228,7 @@ See `docs/SAFETY.md` Section 7 for the full layered-defense picture.
 
 ---
 
-## Versioning
+## Versioning and compatibility
 
 Semver-style, pre-1.0: releases are tagged `v0.<minor>.<patch>` and published as
 regular GitHub releases, with the `0.` as the warning. Until `v1.0.0`, a minor
@@ -239,3 +239,51 @@ and the first tag, `v0.1.0`. An installer-based
 install records the toolkit commit in `docs/ai/install-manifest.txt`, so "which
 version am I on" is answerable even for installs made between tags; a release
 archive extracted by hand writes no manifest, so it is identified by its tag alone.
+
+### What 1.x promises
+
+From `v1.0.0` until the next major version, each of these holds in every release.
+`tests/scripts/test_compatibility.py` pins them; its opening docstring names the other
+tests that also hold one.
+
+| Surface | Promise | Defined in |
+|---|---|---|
+| Workflow commands | `ai-audit-platform`, `ai-close-merged-work`, `ai-commit-msg`, `ai-debug`, `ai-explain`, `ai-frontend`, `ai-plan-feature`, `ai-refactor`, `ai-review`, and `ai-write-tests` keep their names in all three harnesses: `.claude/skills/<name>/SKILL.md` for Claude Code, `.agents/skills/<name>/SKILL.md` for Codex and Copilot. | `starter/SETUP.md` Step 4 |
+| Installed entry points | These keep their paths: `docs/ai/PROJECT-CONTEXT.md` (section 7 stays `## 7. Data sensitivity`), `docs/ai/ai-kit.yaml` (`sensitive_paths`), `docs/ai/safety-rules.md`, `docs/ai/report-format.md`, `.github/copilot-instructions.md` (`## Data sensitivity`), `.githooks/pre-commit`, `tools/render_report.py`, `gitignore-additions.txt`, the manifest at `docs/ai/install-manifest.txt`, and saved records under `docs/ai/state/reports/`. | `starter/SETUP.md` |
+| Report records | A record written as `starter/docs/ai/report-format.md` describes keeps parsing, and derives the same verdict from the same checkout, in every 1.x renderer. | `starter/docs/ai/report-format.md` |
+| Report renderer | Arguments `record`, `--root` (required), `--output`, and `--validate`. Exit `0` means the derived verdict is `APPROVE`, `1` that it blocks, `2` that the record or tool failed. An unexpected error also exits `1`, with a traceback, so only `0` means approved. | `starter/SETUP.md`, Optional: report records |
+| Install manifest | Every 1.x installer upgrades an install recorded by any release from `v0.1.0` on. A new manifest version arrives only with automatic migration on the first upgrade; an older installer refuses a newer manifest rather than guessing. | `docs/DECISIONS.md`, Install and Upgrade |
+| Installer | `install-overlay.sh <project>`, `--upgrade <project>`, and `--upgrade --dry-run <project>`, in that order. Exit `0` means done, `9` done with a path that needs you, any other status refused or rolled back. Upgrade plan lines are `STATUS<TAB>path`, and each status word keeps its meaning. It never overwrites an edited or adopter-owned file and never restores a deleted one. | `starter/SETUP.md` Step 1 |
+| Commit guard | `.githooks/pre-commit` blocks a commit that adds text matching its secret patterns, and `SKIP_SECRET_SCAN=1` bypasses it for one commit. | `starter/SETUP.md` Step 3 |
+| Adapter generator | `tools/generate-context.sh`, run from the project root, writes `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and `.github/copilot-instructions.md`, replaces only files it generated or the untouched starter template, and refuses anything else before writing. | `starter/SETUP.md` Step 2 |
+
+Not promised: the wording of messages and notes, which nonzero status a particular
+refusal uses (`starter/SETUP.md` lists them for diagnosis), the rendered HTML, the text of
+task packs, review prompts, and skill bodies, the location of overlay files not named
+above (an upgrade moves untouched copies and reports edited ones as `ORPHANED`), records
+the renderer accepts beyond the documented grammar, the secret patterns themselves,
+maintainer tooling (`generate_invocations.py` and the `invocations.yaml` registry it
+compiles), and anything under `archive/`. `docs/DECISIONS.md` (Compatibility) says why.
+
+### Breaking changes
+
+A change is breaking when it makes a promise above false for an adopter who relied on it:
+a command or entry point renamed or removed, a documented record that parses differently
+or derives another verdict, a flag or exit status that changes meaning, a manifest a
+release since v0.1.0 wrote that no longer upgrades, a status word that changes meaning. A
+breaking change:
+
+1. ships only in a new major version;
+2. removes or loosens a test in `tests/scripts/test_compatibility.py`, or one its docstring
+   names, in the same pull request, and updates this table;
+3. is listed first in that release's `CHANGELOG.md` entry, under `### Breaking`, with
+   what an adopter must do. The GitHub release notes are that entry.
+
+Where the old form can keep working, it does for at least one minor release first, and the
+changelog marks it deprecated with its replacement.
+
+Additions are not breaking: a new command, entry point, status word, flag, finding key,
+or optional field ships in a minor release with a changelog line. One exception to the
+major-version rule: a fix that closes a safety gap may make the renderer or commit guard
+stricter in a minor release, for example blocking a record or commit it used to let
+through. It is still listed under `### Breaking`, with what to do.

@@ -148,7 +148,8 @@ def test_source_cited_without_an_excerpt_is_rejected():
 
 
 @pytest.mark.parametrize("claimed",
-                         ["source-matched", "current-checkout-excerpt-matched", "human-confirmed"])
+                         ["source-matched", "current-checkout-excerpt-matched", "human-confirmed",
+                          "withheld-sensitive"])
 def test_a_record_may_not_claim_a_renderer_only_evidence_state(claimed):
     """Reproduced against v2: a record claiming source-matched for a nonexistent file
     survived verification untouched and rendered as a receipt."""

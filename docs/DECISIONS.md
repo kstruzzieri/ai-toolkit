@@ -497,6 +497,44 @@ mistakes, and each prevents an observed failure:
 
 ---
 
+## Compatibility
+
+`README.md` (Versioning and compatibility) lists what 1.x promises adopters. Several of
+the limits on that list read as gaps.
+
+**Only `0` and `9` of the installer's exit statuses are promised.** A script needs three
+answers: done, done but a path needs a person, and failed. The refusal statuses `2` to `8`
+grew with the defects they close (`5` for a case-variant parent arrived in v0.1.0), and a
+newly found refusal has to land somewhere. Freezing the numbers would make each new kind
+of refusal a major version, or push it into an existing status where it names the wrong
+cause. `starter/SETUP.md` lists them for diagnosis.
+
+**The report grammar promise covers the documented form, not every record the renderer
+accepts.** The renderer ignores unknown header keys, accepts sections in any order and
+headings in any case, and does not require the title line. Freezing those would forbid
+tightening them, and tightening is the direction the grammar has moved: v0.1.0 began
+rejecting unknown finding keys because a misspelled key dropped its value silently. A
+record written as documented is unaffected either way.
+
+**The layout promise names entry points, not every overlay file.** Task packs and review
+docs are reached through the skills and the review selector, which ship with them, so
+moving one breaks nothing the kit does not move in the same release. Freezing every path
+would make reorganizing the packs a major version. An adopter who edited a moved file gets
+`ORPHANED` from `--upgrade` and keeps the edit.
+
+**A safety fix may make a gate stricter in a minor release.** Holding a fix to the secret
+scan or the approval gate for a major version ships the hole for longer. The change is
+still listed under Breaking with what to do, so a CI gate that starts failing has its
+reason in the release notes.
+
+**The renderer's Python floor exits `2`.** `SystemExit` with a message exits `1`, which a
+CI gate reads as a blocking verdict that a person should review, when the tool never ran.
+An uncaught exception still exits `1` with a traceback; catching every exception to turn
+it into `2` would hide the stack that diagnoses it, so the docs say to treat only `0` as
+approved.
+
+---
+
 ## Merging to Main
 
 The repository ruleset "main: require green bar" is the source of truth for what

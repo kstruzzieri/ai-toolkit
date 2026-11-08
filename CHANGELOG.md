@@ -2,11 +2,27 @@
 
 Notable changes per release, newest first. Pre-1.0, a minor release may change
 any contract (report grammar, overlay layout, manifest format); breaking changes
-are called out explicitly.
+are called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
+what may change only in a major version.
 
 ## Unreleased
 
 ### Changes
+
+- `README.md` gains a Versioning and compatibility section: what every 1.x release keeps
+  working for adopters (the `ai-*` commands, the installed entry points, the documented
+  report grammar, the renderer's and installer's arguments and exit statuses, upgrades from
+  any release since v0.1.0, the commit guard, and the adapter generator), what it does not
+  promise, and how a breaking change is versioned and announced.
+  `tests/scripts/test_compatibility.py` pins those promises, including an untouched install
+  from every release tag upgrading cleanly.
+- The report renderer exits 2, not 1, on Python older than 3.11, so a CI gate can tell a
+  tool that never ran from a verdict that blocks.
+- `starter/SETUP.md` lists what each installer refusal status means, how to recover from an
+  occupied sidecar or undo an upgrade before committing it, the renderer's `--output`, and
+  why naming a tracked path under a globally ignored directory in `git add` exits 1.
+- `report-format.md` lists the stated verdict values and every evidence state a record may
+  not claim, and says which records the renderer accepts without promising to.
 
 - Unanswered data sensitivity now surfaces. Every generated skill opens its answer
   with a `Context gaps:` line when section 7 of `PROJECT-CONTEXT.md` still holds its
