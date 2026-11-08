@@ -52,11 +52,15 @@ while IFS= read -r -d '' status && IFS= read -r -d '' file; do
     paths+=( "$file" )
   fi
   is_skipped "$file" && continue
-  # binary detection: numstat shows "-\t-" for binary files
-  if "${staged_diff[@]}" --numstat -- "${paths[@]}" | awk 'NR==1{print $1}' | grep -q '^-$'; then
-    continue
-  fi
-  added="$("${staged_diff[@]}" --unified=0 -- "${paths[@]}" | grep -E '^\+' | grep -Ev '^\+\+\+' || true)"
+  # Check staged content regardless of attributes that force binary or text diffs.
+  # head closes early: ignore SIGPIPE and Git for Windows' broken-pipe diagnostic.
+  # A failed read leaves the file scanned.
+  # LC_ALL=C because macOS tr stops at bytes that are not valid UTF-8.
+  nuls="$( { git cat-file blob ":0:$file" 2>/dev/null || true; } | head -c 8000 | LC_ALL=C tr -cd '\000' | wc -c)"
+  [ "$nuls" -eq 0 ] || continue
+  # grep -a: a NUL byte later in the file, or on the old side, would make grep read the
+  # diff as binary and print no lines.
+  added="$("${staged_diff[@]}" --text --unified=0 -- "${paths[@]}" | grep -aE '^\+' | grep -aEv '^\+\+\+' || true)"
   [ -z "$added" ] && continue
   # Here-strings, not printf | grep: grep -q stops reading at its first match, and on a
   # large addition the writer's SIGPIPE, under pipefail, would read as no match.
