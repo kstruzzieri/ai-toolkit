@@ -95,6 +95,13 @@ what may change only in a major version.
 - The commit guard now reads the staged bytes whatever your Git config. An external diff
   tool, a diff driver or textconv filter in `.gitattributes`, or `color.ui=always` used to
   replace the text it scanned and hide every added line.
+- The commit guard now scans a text file that Git reports as binary because of a
+  `.gitattributes` line (`binary`, `-diff`) or a diff driver set to binary. It used to skip
+  every file Git called binary, so a key added to one was committed with no warning. It
+  also scans text with a NUL byte further down, and text replacing binary content, which
+  grep had read as binary. It still skips content with a NUL byte in its first 8000 bytes,
+  Git's own test for binary, so a key in text saved as UTF-16 is not caught. A file you
+  marked `-diff` that now trips a false positive can be committed with `SKIP_SECRET_SCAN=1`.
 
 ## v0.2.0 — 2026-11-05
 

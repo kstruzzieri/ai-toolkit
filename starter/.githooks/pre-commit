@@ -52,11 +52,19 @@ while IFS= read -r -d '' status && IFS= read -r -d '' file; do
     paths+=( "$file" )
   fi
   is_skipped "$file" && continue
-  # binary detection: numstat shows "-\t-" for binary files
+  # numstat shows "-" for a binary file. To Git that is content with a NUL byte in its
+  # first 8000 bytes, but also a text file that a .gitattributes line (-diff, binary) or a
+  # binary diff driver marks, or whose old side was binary. Skip only the first, by Git's
+  # own content rule; the rest is diffed with --text below. head stops reading early, so
+  # the read's SIGPIPE is ignored: a failed read counts as no NUL, and the file is scanned.
+  # LC_ALL=C because macOS tr stops at bytes that are not valid UTF-8.
   if "${staged_diff[@]}" --numstat -- "${paths[@]}" | awk 'NR==1{print $1}' | grep -q '^-$'; then
-    continue
+    nuls="$( { git cat-file blob ":0:$file" || true; } | head -c 8000 | LC_ALL=C tr -cd '\000' | wc -c)"
+    [ "$nuls" -eq 0 ] || continue
   fi
-  added="$("${staged_diff[@]}" --unified=0 -- "${paths[@]}" | grep -E '^\+' | grep -Ev '^\+\+\+' || true)"
+  # grep -a: a NUL byte later in the file, or on the old side, would make grep read the
+  # diff as binary and print no lines.
+  added="$("${staged_diff[@]}" --text --unified=0 -- "${paths[@]}" | grep -aE '^\+' | grep -aEv '^\+\+\+' || true)"
   [ -z "$added" ] && continue
   # Here-strings, not printf | grep: grep -q stops reading at its first match, and on a
   # large addition the writer's SIGPIPE, under pipefail, would read as no match.

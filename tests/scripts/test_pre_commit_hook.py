@@ -170,10 +170,12 @@ def _staged_statuses(repo, *args):
     return [line.split("\t")[0][0] for line in out.splitlines()]
 
 
-def test_blocks_secret_added_in_a_rename(tmp_path):
+@pytest.mark.parametrize("attributes", ["", "*.cfg -diff\n"], ids=["text", "marked-binary"])
+def test_blocks_secret_added_in_a_rename(tmp_path, attributes):
     # Regression (#19): a file moved and edited in one commit is staged as R,
     # which the old ACM filter skipped, so the added secret was committed.
     repo = _init_repo(tmp_path)
+    (repo / ".gitattributes").write_text(attributes)
     _commit_cfg(repo)
     _git(repo, "mv", "settings.cfg", "app.cfg")
     with (repo / "app.cfg").open("a") as f:
@@ -185,13 +187,15 @@ def test_blocks_secret_added_in_a_rename(tmp_path):
     assert "BLOCKED: possible secret in app.cfg" in res.stderr
 
 
+@pytest.mark.parametrize("attributes", ["", "*.cfg -diff\n"], ids=["text", "marked-binary"])
 @pytest.mark.parametrize("renames", ["true", "false"])
-def test_allows_pure_rename_of_file_with_existing_secret(tmp_path, renames):
+def test_allows_pure_rename_of_file_with_existing_secret(tmp_path, renames, attributes):
     # Only the lines a commit adds are scanned. Diffing the new path alone loses
     # the rename pairing and reads the whole moved file as added; so does a
     # diff.renames=false setting, which the guard must not depend on.
     repo = _init_repo(tmp_path)
     _git(repo, "config", "diff.renames", renames)
+    (repo / ".gitattributes").write_text(attributes)
     _commit_cfg(repo, extra=FAKE_KEY_LINE)
     _git(repo, "mv", "settings.cfg", "app.cfg")
     res = _git(repo, "commit", "-m", "move")
@@ -278,6 +282,77 @@ def test_scans_staged_bytes_whatever_the_diff_config(tmp_path, key, value, attri
     res = _git(repo, "commit", "-m", "x")
     assert res.returncode != 0, f"{key}={value} must not hide a staged secret"
     assert "BLOCKED: possible secret in app.cfg" in res.stderr
+
+
+@pytest.mark.parametrize(
+    ("name", "attributes", "config"),
+    [
+        ("a.cfg", "", {}),
+        ("b.cfg", "*.cfg -diff\n", {}),
+        ("c.env", "*.env binary\n", {}),
+        ("e.cfg", "*.cfg diff=opaque\n", {"diff.opaque.binary": "true"}),
+    ],
+    ids=["plain", "minus-diff", "binary-macro", "binary-driver"],
+)
+def test_blocks_secret_in_text_that_git_calls_binary(tmp_path, name, attributes, config):
+    # Regression (#26): one .gitattributes line, or a diff driver set to binary, makes
+    # Git report a text file as binary, and the guard skipped every such file.
+    repo = _init_repo(tmp_path)
+    for key, value in config.items():
+        _git(repo, "config", key, value)
+    (repo / ".gitattributes").write_text(attributes)
+    (repo / name).write_text(FAKE_KEY_LINE)
+    _git(repo, "add", name)
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, f"{attributes or 'no attribute'} must not hide a staged secret"
+    assert f"BLOCKED: possible secret in {name}" in res.stderr
+
+
+@pytest.mark.parametrize("attributes", ["", "*.txt binary\n"], ids=["unmarked", "marked-binary"])
+@pytest.mark.parametrize(
+    ("padding", "blocked"),
+    [("", False), ("x" * 8100 + "\n", True)],
+    ids=["nul-in-first-8000-bytes", "nul-after-8000-bytes"],
+)
+def test_scans_text_unless_a_nul_byte_is_in_its_first_8000_bytes(
+    tmp_path, attributes, padding, blocked
+):
+    # Git calls content binary only when a NUL byte falls in its first 8000 bytes, and
+    # the guard follows that rule whatever the attributes say. An early NUL is a known
+    # limit (#26): that file is not scanned. A later NUL must not hide the file either,
+    # from Git or from grep, which reads a NUL in its input as binary and prints nothing.
+    repo = _init_repo(tmp_path)
+    (repo / ".gitattributes").write_text(attributes)
+    (repo / "notes.txt").write_text(FAKE_KEY_LINE + padding + "\0\n")
+    _git(repo, "add", "notes.txt")
+    res = _git(repo, "commit", "-m", "x")
+    assert (res.returncode != 0) is blocked, res.stderr
+    assert ("BLOCKED: possible secret in notes.txt" in res.stderr) is blocked
+
+
+def test_blocks_secret_replacing_binary_content(tmp_path):
+    # Git calls a change binary when either side is. The new text is scanned, and the
+    # old side's NUL bytes, now in the diff, must not make grep read it as binary.
+    repo = _init_repo(tmp_path)
+    (repo / "app.cfg").write_text("legacy\0\n")
+    _git(repo, "add", "app.cfg")
+    assert _git(repo, "commit", "-m", "seed").returncode == 0
+    (repo / "app.cfg").write_text(FAKE_KEY_LINE)
+    _git(repo, "add", "app.cfg")
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, "a secret replacing binary content should be blocked"
+    assert "BLOCKED: possible secret in app.cfg" in res.stderr
+
+
+def test_allows_large_binary_with_key_like_bytes(tmp_path):
+    # A real binary is not scanned, so key-like bytes after its first NUL are no false
+    # positive. The guard reads only its first 8000 bytes: the rest of a 1 MB blob must
+    # not fail the read, and bytes that are not valid UTF-8 must not stop the check.
+    repo = _init_repo(tmp_path)
+    (repo / "blob.dat").write_bytes(bytes(range(256)) * 4096 + FAKE_KEY_LINE.encode())
+    _git(repo, "add", "blob.dat")
+    res = _git(repo, "commit", "-m", "x", env={"LC_ALL": "en_US.UTF-8"})
+    assert res.returncode == 0, f"a binary file should pass: {res.stderr}"
 
 
 def test_strict_mode_blocks_high_entropy_token(tmp_path):

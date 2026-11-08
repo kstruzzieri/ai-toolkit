@@ -548,6 +548,20 @@ approved.
 
 ---
 
+## Commit Guard
+
+**Binary content is skipped by Git's own test, not scanned with `--text`.** The guard skips
+a file only when its staged content has a NUL byte in the first 8000 bytes, the rule Git
+applies to a file no attribute marks. Scanning every file as text would feed each image and
+archive through Bash, which drops NUL bytes (with a warning on Bash 4.4 and later), holds a
+large file in one variable, and lets strict mode flag random byte runs. Trusting Git's
+binary report instead let one `.gitattributes` line hide a key: a text file marked `binary`
+or `-diff` was committed unscanned (#26). Reading 8000 bytes keeps the check cheap on any
+file. The cost is text with an early NUL, UTF-16 included, which stays unscanned and is
+documented in `starter/SETUP.md`.
+
+---
+
 ## Merging to Main
 
 The repository ruleset "main: require green bar" is the source of truth for what
