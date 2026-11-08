@@ -20,10 +20,43 @@ if [ ! -f "$STANDARDS" ]; then
   exit 1
 fi
 
-GENERATED_MARKER="<!-- AUTO-GENERATED from $STANDARDS — do not edit; run tools/generate-context.sh -->"
+# The generator lives in the kit checkout, not in the project it writes to.
+GENERATED_MARKER="<!-- AUTO-GENERATED from $STANDARDS — do not edit; run path/to/ai-toolkit/tools/generate-context.sh -->"
+# The marker through v0.2.0. Adapters that carry it are still this generator's output.
+LEGACY_GENERATED_MARKER="<!-- AUTO-GENERATED from $STANDARDS — do not edit; run tools/generate-context.sh -->"
 ADAPTERS=("CLAUDE.md" "AGENTS.md" "GEMINI.md" ".github/copilot-instructions.md")
 TOOLKIT_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 STARTER_COPILOT="$TOOLKIT_ROOT/starter/.github/copilot-instructions.md"
+# Untouched Copilot templates of released kit versions, as Git blob IDs of their LF
+# form: a project keeps the one it installed until it first generates. When
+# starter/.github/copilot-instructions.md changes after a release, add that release's
+# blob here; the test over every release tag fails until you do.
+RELEASED_COPILOT_TEMPLATES="9ccd409c76db6e621364429b9a311a409728fa4c 7ebc8610509d3869342af17edaf51d090f74d533"
+
+# A marker on a line of its own makes a file generated output; a CR before the LF is a
+# Windows checkout, not an edit. install-overlay.sh applies the same rule, so its
+# "rerun the generator" note never sends someone here to be refused.
+is_generated() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    if [ "$line" = "$GENERATED_MARKER" ] || [ "$line" = "$LEGACY_GENERATED_MARKER" ]; then
+      return 0
+    fi
+  done <"$1"
+  return 1
+}
+
+lf_blob() {
+  sed $'s/\r$//' "$1" | git -C "$TOOLKIT_ROOT" hash-object --stdin
+}
+
+is_untouched_copilot_template() {
+  local blob
+  blob=$(lf_blob "$1") || return 1
+  case " $RELEASED_COPILOT_TEMPLATES " in *" $blob "*) return 0 ;; esac
+  [ -f "$STARTER_COPILOT" ] && [ "$blob" = "$(lf_blob "$STARTER_COPILOT")" ]
+}
 
 # Preflight every output before writing any of them. Generated adapters are disposable;
 # hand-written files and symlinks are not.
@@ -35,12 +68,11 @@ for adapter in "${ADAPTERS[@]}"; do
     if [ ! -e "$adapter" ]; then
       continue
     fi
-    if [ "$adapter" = ".github/copilot-instructions.md" ] &&
-       [ -f "$STARTER_COPILOT" ] &&
-       cmp -s "$STARTER_COPILOT" "$adapter"; then
+    if [ "$adapter" = ".github/copilot-instructions.md" ] && [ -f "$adapter" ] &&
+       is_untouched_copilot_template "$adapter"; then
       continue
     fi
-    if [ -f "$adapter" ] && grep -Fqx "$GENERATED_MARKER" "$adapter"; then
+    if [ -f "$adapter" ] && is_generated "$adapter"; then
       continue
     fi
   fi
