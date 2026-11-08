@@ -45,6 +45,16 @@ are called out explicitly.
   Manifest v3 records the hash scheme per entry so normalized baselines are never
   converted twice; released raw-v2 baselines remain supported. Bare-CR edits stay
   preserved even when a raw hash equals another version's normalized hash.
+- The repository has a `LICENSE`. It stays private: people given access may install the
+  overlay into any project, client projects included, and installed files may stay after
+  their access ends. `docs/DECISIONS.md` records why, under Distribution.
+- The installed safety rules no longer point at `docs/AI-POLICY.md`, which the overlay
+  never shipped. Section 7 of `PROJECT-CONTEXT.md` now asks which AI policy applies (a
+  link, or that none applies), and `docs/ai/safety-rules.md` points there. With no
+  link, the safety rules treat the policy as unknown; that does not block approval.
+  Edited copies of
+  `PROJECT-CONTEXT.md` and the Copilot adapter get the new prompt as a `.kit-new` sidecar
+  on upgrade; merge that line.
 
 ## v0.2.0 — 2026-11-05
 

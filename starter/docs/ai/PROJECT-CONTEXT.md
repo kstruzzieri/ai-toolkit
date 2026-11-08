@@ -106,12 +106,18 @@
      data, proprietary algorithms, licensed third-party datasets.
 
      If no regulated data is present, state that explicitly so reviewers know
-     the question was considered. -->
+     the question was considered.
+
+     Name the AI policy that governs AI use on this project. Link it rather
+     than copying it, since policies change. If no organization policy
+     applies, say that explicitly too. -->
 
 > **Fill in:** What regulated or client data exists? Where does it live?
 > What must AI tools never access or reproduce?
 > Then list the matching paths in `docs/ai/ai-kit.yaml` `sensitive_paths`, or write here that this
 > project holds no such data.
+> Which AI policy applies to this project? Link it, or write here that the project has no
+> organization AI policy.
 
 ---
 

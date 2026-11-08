@@ -92,6 +92,7 @@ to run while that file has uncommitted changes.
 Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (name, stack, architecture, off-limits paths, etc.). Every AI tool that reads this file will use it as grounding context.
 
 Answer section 7, Data sensitivity, even if the answer is that the project holds no such data.
+Section 7 also names the AI policy that applies to the project: link it, or say none applies.
 Until it is answered, every workflow opens its answer with a `Context gaps:` line naming it, and
 a report cannot pass. `/ai-commit-msg` prints that line above the message; leave it out of the
 commit.
