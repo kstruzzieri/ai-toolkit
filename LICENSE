@@ -1,0 +1,20 @@
+Copyright (c) 2026 Keith Struzzieri. All rights reserved.
+
+This repository is private. Permission is granted, free of charge, to each
+person the copyright holder has given access to this repository to use it to
+install the overlay in `starter/` into any project they work on, including
+client and other third-party projects, and to copy and modify the installed
+files there. The installed files may remain in those projects after that
+person's access ends, and the projects' owners and recipients may keep, use
+and modify them as part of the project.
+
+No other permission is granted. In particular, this repository and the kit as
+a whole may not be redistributed to anyone who has not been given access.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
