@@ -45,6 +45,19 @@ are called out explicitly.
   Manifest v3 records the hash scheme per entry so normalized baselines are never
   converted twice; released raw-v2 baselines remain supported. Bare-CR edits stay
   preserved even when a raw hash equals another version's normalized hash.
+- Instructions to rerun the adapter generator give a path that exists. `--upgrade` notes
+  print the kit checkout's own `tools/generate-context.sh` and say to run it from the
+  project root. `starter/SETUP.md` and the marker in generated adapters say
+  `path/to/ai-toolkit/tools/generate-context.sh`, so regenerating changes that one line
+  in each adapter. Adapters with the old marker are still recognized as generated.
+- The installer and the generator agree on which `.github/copilot-instructions.md` is
+  generated: one carrying the marker on a line of its own, with either line ending. A
+  file that only quotes the marker now gets a `.kit-new` sidecar, not a note to rerun a
+  generator that refuses it, and the generator no longer refuses a CRLF checkout of its
+  own output.
+- The generator replaces an untouched Copilot template from any release, including
+  v0.1.0's, with either line ending. It used to accept only a byte-for-byte copy of
+  the running kit's template.
 
 ## v0.2.0 — 2026-11-05
 

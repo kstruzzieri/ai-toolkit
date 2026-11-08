@@ -10,6 +10,13 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "tools" / "install-overlay.sh"
 MANIFEST_REL = "docs/ai/install-manifest.txt"
+GENERATOR = REPO_ROOT / "tools" / "generate-context.sh"
+# The marker generate-context.sh wrote through v0.2.0. Adapters already carrying it
+# must stay generated output for both tools, whatever the marker says now.
+LEGACY_MARKER = (
+    "<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; "
+    "run tools/generate-context.sh -->"
+)
 
 
 def _init_repo(path):
@@ -102,6 +109,16 @@ def _evolve_kit(kit, files=None, remove=()):
 
 def _kit_script(kit):
     return kit / "tools" / SCRIPT.name
+
+
+def _generator(kit):
+    """The generator as a note must name it: in the kit checkout, not the project."""
+    return f"{kit.resolve()}/tools/generate-context.sh"
+
+
+def _copilot_file(marker, eol="\n", quoted=False):
+    line = f"Our old adapter said {marker} at the top." if quoted else marker
+    return eol.join(["# Copilot Instructions", "", line, "", "generated body", ""]).encode()
 
 
 def _installed_target(tmp_path, kit, pre=None):
@@ -2036,7 +2053,7 @@ def test_upgrade_reports_template_divergence_as_template_not_conflict(tmp_path):
     assert _plan(res)["docs/ai/PROJECT-CONTEXT.md"] == "TEMPLATE"
     assert (target / "docs" / "ai" / "PROJECT-CONTEXT.md").read_text() == "my filled contract\n"
     assert (target / "docs" / "ai" / "PROJECT-CONTEXT.md.kit-new").read_text() == "template v2\n"
-    assert "rerun tools/generate-context.sh after you merge" in res.stdout
+    assert f"rerun {_generator(kit)} from the project root after you merge" in res.stdout
 
 
 def test_upgrade_notes_adapter_regeneration_on_a_direct_context_update(tmp_path):
@@ -2048,19 +2065,13 @@ def test_upgrade_notes_adapter_regeneration_on_a_direct_context_update(tmp_path)
 
     assert res.returncode == 0, res.stderr
     assert _plan(res)["docs/ai/PROJECT-CONTEXT.md"] == "UPDATED"
-    assert "rerun tools/generate-context.sh now" in res.stdout
+    assert f"rerun {_generator(kit)} from the project root now" in res.stdout
 
 
 def test_upgrade_reports_a_generated_copilot_file_once_without_a_sidecar(tmp_path):
-    marker = (
-        "<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; "
-        "run tools/generate-context.sh -->"
-    )
     kit = _make_kit(tmp_path / "kit", {".github/copilot-instructions.md": "kit v1\n"})
     target = _installed_target(tmp_path, kit)
-    (target / ".github" / "copilot-instructions.md").write_text(
-        f"# Copilot Instructions\n\n{marker}\n\ngenerated body\n"
-    )
+    (target / ".github" / "copilot-instructions.md").write_bytes(_copilot_file(LEGACY_MARKER))
     _commit_all(target, "generated adapter")
     _evolve_kit(kit, {".github/copilot-instructions.md": "kit v2\n"})
 
@@ -2071,14 +2082,14 @@ def test_upgrade_reports_a_generated_copilot_file_once_without_a_sidecar(tmp_pat
     assert not (target / ".github" / "copilot-instructions.md.kit-new").exists(), (
         "the correct refresh is rerunning the generator, not merging a sidecar"
     )
-    assert "rerun tools/generate-context.sh" in res.stdout
+    assert f"rerun {_generator(kit)} from the project root instead of merging" in res.stdout
     _commit_all(target, "record the report")
 
     second = _upgrade(target, kit)
 
     assert second.returncode == 0, (second.stdout, second.stderr)
     assert _plan(second)[".github/copilot-instructions.md"] == "LOCAL"
-    assert "rerun tools/generate-context.sh" not in second.stdout, (
+    assert _generator(kit) not in second.stdout, (
         "the generator's output never equals the template, so repeating this is permanent"
     )
 
@@ -2595,26 +2606,53 @@ def test_upgrade_refuses_a_missing_indexed_source_file(tmp_path):
     assert "not a regular file" in res.stderr
 
 
-def test_installer_marker_matches_the_generator(tmp_path):
-    # install-overlay.sh embeds generate-context.sh's AUTO-GENERATED marker to
-    # recognize a generated copilot-instructions.md. If the generator's wording
-    # ever changes, the special case would silently degrade; this pins them.
-    installer = SCRIPT.read_text()
-    generator = (REPO_ROOT / "tools" / "generate-context.sh").read_text()
-    marker_line = next(
-        line for line in installer.splitlines()
-        if line.startswith("generated_copilot_marker=")
+def _current_marker(tmp_path):
+    project = tmp_path / "marker-probe"
+    (project / "docs" / "ai").mkdir(parents=True)
+    (project / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text("# context\n")
+    subprocess.run(["bash", str(GENERATOR)], cwd=project, capture_output=True, check=True)
+    lines = (project / "CLAUDE.md").read_text().splitlines()
+    return next(line for line in lines if line.startswith("<!-- AUTO-GENERATED"))
+
+
+@pytest.mark.parametrize(
+    ("shape", "generated"),
+    [
+        ("current", True),
+        ("current, CRLF checkout", True),
+        ("written by v0.2.0 or earlier", True),
+        ("marker quoted inside a line", False),
+    ],
+)
+def test_installer_marker_matches_the_generator(tmp_path, shape, generated):
+    # For a generated copilot-instructions.md the installer offers no sidecar and
+    # says to rerun the generator, so the generator must accept every file the
+    # installer calls generated, and refuse every file it offers a sidecar for.
+    # Otherwise the upgrade sends someone to a generator that refuses the file.
+    marker = LEGACY_MARKER if shape.startswith("written by") else _current_marker(tmp_path)
+    content = _copilot_file(
+        marker, eol="\r\n" if "CRLF" in shape else "\n", quoted=shape.startswith("marker quoted")
     )
-    marker = marker_line.split("=", 1)[1].strip("'")
-    assert marker.startswith("<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md")
-    generator_template = 'GENERATED_MARKER="<!-- AUTO-GENERATED from $STANDARDS'
-    assert generator_template in generator, (
-        "generate-context.sh no longer builds the marker the installer expects"
-    )
-    rendered = marker.replace("docs/ai/PROJECT-CONTEXT.md", "$STANDARDS")
-    assert f'GENERATED_MARKER="{rendered}"' in generator, (
-        "the installer's embedded marker drifted from generate-context.sh"
-    )
+
+    project = tmp_path / "generator-run"
+    (project / "docs" / "ai").mkdir(parents=True)
+    (project / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text("# context\n")
+    (project / ".github").mkdir()
+    (project / ".github" / "copilot-instructions.md").write_bytes(content)
+    gen = subprocess.run(["bash", str(GENERATOR)], cwd=project, capture_output=True, text=True)
+
+    kit = _make_kit(tmp_path / "kit", {".github/copilot-instructions.md": "kit v1\n"})
+    target = _installed_target(tmp_path, kit)
+    (target / ".github" / "copilot-instructions.md").write_bytes(content)
+    _commit_all(target, "adapter")
+    _evolve_kit(kit, {".github/copilot-instructions.md": "kit v2\n"})
+    res = _upgrade(target, kit)
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)[".github/copilot-instructions.md"] == "TEMPLATE"
+    installer_says_generated = not (target / ".github" / "copilot-instructions.md.kit-new").exists()
+
+    assert (gen.returncode == 0) == generated, gen.stderr
+    assert installer_says_generated == generated, res.stdout
 
 
 def test_starter_paths_never_differ_only_by_case():

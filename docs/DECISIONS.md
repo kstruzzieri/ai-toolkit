@@ -279,6 +279,19 @@ no sidecar at all: its correct refresh is rerunning `generate-context.sh`, and a
 sidecar would only invite merging into a file the generator overwrites. It is
 reported once per kit version, like any other conflict.
 
+**The generator accepts its old marker and every released Copilot template.** Both
+tools call a file generated only when a whole line, ignoring a CR before the LF,
+equals a marker the generator writes now or wrote before. The installer once matched
+a substring, so a file that merely quoted the marker was sent to a generator that
+refused it. The marker used to name `tools/generate-context.sh`, a path that exists
+only in the kit checkout; it now says `path/to/ai-toolkit/`, and dropping the old
+wording would make the generator refuse its own earlier output. An untouched template
+is recognized by the blob ID of its LF form against a list of released templates,
+not by comparison with the running kit's file: the template carries the generated
+invocation index, so it changes between releases, and a project keeps the one it
+installed until it first generates. The list costs a line whenever the template
+changes after a release; a test over every release tag fails until it is added.
+
 **A v1 manifest is refused, not migrated.** v1 recorded only installed paths, so
 it cannot prove which skipped paths were adopter-owned collisions. Guessing
 invents ownership. There are no known v1 installs; the safe migration is

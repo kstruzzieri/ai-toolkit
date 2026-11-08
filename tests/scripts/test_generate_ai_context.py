@@ -1,3 +1,4 @@
+import re
 import subprocess
 from pathlib import Path
 
@@ -8,6 +9,16 @@ SCRIPT = REPO_ROOT / "tools" / "generate-context.sh"
 ADAPTERS = ["CLAUDE.md", "AGENTS.md", "GEMINI.md", ".github/copilot-instructions.md"]
 BEGIN = "<!-- BEGIN GENERATED REVIEW CYCLE -->"
 END = "<!-- END GENERATED REVIEW CYCLE -->"
+STARTER_COPILOT = REPO_ROOT / "starter" / ".github" / "copilot-instructions.md"
+# The generator lives in the kit checkout, never in the adopter's project.
+BARE_GENERATOR = re.compile(r"(?<!path/to/ai-toolkit/)tools/generate-context\.sh")
+
+
+def _release_tags():
+    tags = subprocess.run(
+        ["git", "tag", "--list", "v*"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+    ).stdout.split()
+    return sorted(t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+", t)) or ["(no tags)"]
 
 
 def _seed_and_run(tmp_path):
@@ -157,6 +168,64 @@ def test_replaces_unmodified_starter_copilot_template(tmp_path):
     _seed_and_run(tmp_path)
 
     assert "AUTO-GENERATED" in target.read_text()
+
+
+@pytest.mark.parametrize("release", _release_tags())
+def test_replaces_the_untouched_copilot_template_of_every_release(tmp_path, release):
+    # A project holds the template of the kit version it installed until it first
+    # generates, and the template changes between releases. If this fails for a
+    # new tag, add that tag's template blob to generate-context.sh.
+    if release == "(no tags)":
+        pytest.fail("this clone has no release tags; run git fetch --tags")
+    template = subprocess.run(
+        ["git", "show", f"{release}:starter/.github/copilot-instructions.md"],
+        cwd=REPO_ROOT, capture_output=True, check=True,
+    ).stdout
+    target = tmp_path / ".github" / "copilot-instructions.md"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(template)
+
+    _seed_and_run(tmp_path)
+
+    assert "AUTO-GENERATED" in target.read_text()
+
+
+def test_replaces_a_crlf_checkout_of_the_copilot_template(tmp_path):
+    # Git for Windows checks the template out with CRLF; that is not an edit.
+    target = tmp_path / ".github" / "copilot-instructions.md"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(STARTER_COPILOT.read_bytes().replace(b"\n", b"\r\n"))
+
+    _seed_and_run(tmp_path)
+
+    assert "AUTO-GENERATED" in target.read_text()
+
+
+def test_refuses_an_edited_copilot_template(tmp_path):
+    (tmp_path / "docs" / "ai").mkdir(parents=True)
+    (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text("# context\n")
+    target = tmp_path / ".github" / "copilot-instructions.md"
+    target.parent.mkdir(parents=True)
+    edited = STARTER_COPILOT.read_bytes() + b"\nOur own rule.\n"
+    target.write_bytes(edited)
+
+    res = subprocess.run(["bash", str(SCRIPT)], cwd=tmp_path, capture_output=True, text=True)
+
+    assert res.returncode == 1
+    assert ".github/copilot-instructions.md" in res.stderr
+    assert target.read_bytes() == edited
+
+
+def test_adopter_facing_text_names_the_generator_by_its_kit_path(tmp_path):
+    # Adopters run the generator from their project root, where a bare
+    # tools/generate-context.sh does not exist.
+    root = _seed_and_run(tmp_path)
+    for name, text in (
+        ("starter/SETUP.md", (REPO_ROOT / "starter" / "SETUP.md").read_text()),
+        ("the generated marker", (root / "CLAUDE.md").read_text()),
+    ):
+        bare = [line for line in text.splitlines() if BARE_GENERATOR.search(line)]
+        assert not bare, f"{name} names the generator by a path the project lacks: {bare}"
 
 
 def test_errors_without_contract(tmp_path):

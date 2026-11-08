@@ -57,8 +57,8 @@ Each version is offered once: deleting the sidecar dismisses it until the kit ch
 again.
 Commit or stash changes to installed files first — the upgrade refuses to run over uncommitted
 changes to the paths it manages, so that afterwards `git status` shows exactly what it did.
-After merging a `.kit-new` for `docs/ai/PROJECT-CONTEXT.md`, rerun `tools/generate-context.sh`
-if you use generated adapters.
+After merging a `.kit-new` for `docs/ai/PROJECT-CONTEXT.md`, rerun
+`path/to/ai-toolkit/tools/generate-context.sh` from your project root if you use generated adapters.
 
 The upgrade prints one line for each path it changed or that differs from the kit; other paths
 are silent. A `note:` line gives the specifics for a path. Line endings do not count as an edit,
@@ -74,7 +74,7 @@ macOS or Linux, and the reverse.
 | `LOCAL` | Your version stands, and the kit has nothing newer to offer. | Nothing. |
 | `DELETED` | You deleted it, and it stays deleted. | Nothing. |
 | `CONFLICT` | You edited it and the kit changed it. Yours is kept, with the kit's version beside it as `<path>.kit-new`. | Merge what you want, delete the sidecar, commit. |
-| `TEMPLATE` | Same as `CONFLICT`, for a file you are expected to fill in: `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, or `.github/copilot-instructions.md`. A generated `.github/copilot-instructions.md` gets no sidecar. | Merge what you want, delete the sidecar, commit. For a generated file, rerun `tools/generate-context.sh` instead. |
+| `TEMPLATE` | Same as `CONFLICT`, for a file you are expected to fill in: `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, or `.github/copilot-instructions.md`. A generated `.github/copilot-instructions.md` gets no sidecar. | Merge what you want, delete the sidecar, commit. For a generated file, rerun `path/to/ai-toolkit/tools/generate-context.sh` instead. |
 | `COLLISION` | The kit now ships a path you already have, or cannot install one because of a file of yours. Yours is kept and stays yours, and a differing kit version is offered as `<path>.kit-new`. | Merge what you want from any sidecar, delete it, commit. |
 | `ORPHANED` | The kit dropped a file you edited. Yours is kept and is now yours. | Move what you still need (Step 4 says where for a prompt file), then delete it, or keep it. |
 
@@ -116,7 +116,8 @@ path/to/ai-toolkit/tools/generate-context.sh
 
 It updates `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and
 `.github/copilot-instructions.md`. Previously generated adapters are disposable and may be
-replaced even if edited directly; the unchanged starter Copilot template may also be replaced.
+replaced even if edited directly; an unchanged starter Copilot template from any kit release may
+also be replaced, whatever its line endings.
 Any other existing destination or symlink makes the script exit before changing anything;
 merge or remove that file deliberately, then rerun. Every generated adapter is built from
 `docs/ai/PROJECT-CONTEXT.md`, so merging a hand-written `AGENTS.md` or `CLAUDE.md` means moving
