@@ -134,7 +134,7 @@ def _project(path):
 
 def _commit_all(repo, msg):
     _git("add", "-A", cwd=repo)
-    _git("commit", "-qm", msg, cwd=repo)
+    _git("commit", "--allow-empty", "-qm", msg, cwd=repo)
 
 
 def _final_releases():
@@ -218,7 +218,8 @@ def test_a_manifest_from_a_newer_installer_is_refused(tmp_path):
     assert sorted(p.name for p in target.iterdir()) == [".git", "docs"]
 
 
-@pytest.mark.parametrize("release", RECORDED_RELEASES)
+# HEAD also exercises an unchanged upgrade, as happens on a release checkout.
+@pytest.mark.parametrize("release", [*RECORDED_RELEASES, "HEAD"])
 def test_an_untouched_install_from_a_release_upgrades_cleanly(tmp_path, release):
     if release == "(no tags)":
         pytest.fail("this clone has no release tags; run git fetch --tags")
