@@ -308,7 +308,11 @@ def test_blocks_secret_in_text_that_git_calls_binary(tmp_path, name, attributes,
     assert f"BLOCKED: possible secret in {name}" in res.stderr
 
 
-@pytest.mark.parametrize("attributes", ["", "*.txt binary\n"], ids=["unmarked", "marked-binary"])
+@pytest.mark.parametrize(
+    "attributes",
+    ["", "*.txt binary\n", "*.txt diff\n"],
+    ids=["unmarked", "marked-binary", "forced-text"],
+)
 @pytest.mark.parametrize(
     ("padding", "blocked"),
     [("", False), ("x" * 8100 + "\n", True)],
@@ -344,12 +348,14 @@ def test_blocks_secret_replacing_binary_content(tmp_path):
     assert "BLOCKED: possible secret in app.cfg" in res.stderr
 
 
-def test_allows_large_binary_with_key_like_bytes(tmp_path):
+@pytest.mark.parametrize("attributes", ["", "*.dat diff\n"], ids=["unmarked", "forced-text"])
+def test_allows_large_binary_with_key_like_bytes(tmp_path, attributes):
     # A real binary is not scanned, so key-like bytes after its first NUL are no false
     # positive. The guard reads only its first 8000 bytes: the rest of a 1 MB blob must
     # not fail the read, and bytes that are not valid UTF-8 must not stop the check.
     repo = _init_repo(tmp_path)
-    (repo / "blob.dat").write_bytes(bytes(range(256)) * 4096 + FAKE_KEY_LINE.encode())
+    (repo / ".gitattributes").write_text(attributes)
+    (repo / "blob.dat").write_bytes(b"\0\n" + FAKE_KEY_LINE.encode() + bytes(range(256)) * 4096)
     _git(repo, "add", "blob.dat")
     res = _git(repo, "commit", "-m", "x", env={"LC_ALL": "en_US.UTF-8"})
     assert res.returncode == 0, f"a binary file should pass: {res.stderr}"
