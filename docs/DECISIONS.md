@@ -279,6 +279,19 @@ no sidecar at all: its correct refresh is rerunning `generate-context.sh`, and a
 sidecar would only invite merging into a file the generator overwrites. It is
 reported once per kit version, like any other conflict.
 
+**The generator accepts its old marker and every released Copilot template.** Both
+tools call a file generated only when a whole line, ignoring a CR before the LF,
+equals a marker the generator writes now or wrote before. The installer once matched
+a substring, so a file that merely quoted the marker was sent to a generator that
+refused it. The marker used to name `tools/generate-context.sh`, a path that exists
+only in the kit checkout; it now says `path/to/ai-toolkit/`, and dropping the old
+wording would make the generator refuse its own earlier output. An untouched template
+is recognized by the blob ID of its LF form against a list of released templates,
+not by comparison with the running kit's file: the template carries the generated
+invocation index, so it changes between releases, and a project keeps the one it
+installed until it first generates. The list costs a line whenever the template
+changes after a release; a test over every release tag fails until it is added.
+
 **A v1 manifest is refused, not migrated.** v1 recorded only installed paths, so
 it cannot prove which skipped paths were adopter-owned collisions. Guessing
 invents ownership. There are no known v1 installs; the safe migration is
@@ -494,6 +507,44 @@ mistakes, and each prevents an observed failure:
 | Codex leaves `code_mode_host` on, though it looks like a way out | With it off, the model cannot reach any MCP tool and has nothing to work with. Its `exec` is a V8 isolate with no `process`, `require`, `fetch`, or `import`, which the confinement check confirms |
 | Copilot keeps its `skill` tool | Without it `/ai-review` stays literal text, so the invocation under test never loads |
 | A confinement check runs before any scenario | These are flags on a harness, not an operating-system sandbox. A renamed or removed flag would widen the session with no error, and `DIAGNOSTICS.md` asks for an environment dump |
+
+---
+
+## Compatibility
+
+`README.md` (Versioning and compatibility) lists what 1.x promises adopters. Several of
+the limits on that list read as gaps.
+
+**Only `0` and `9` of the installer's exit statuses are promised.** A script needs three
+answers: done, done but a path needs a person, and failed. The refusal statuses `2` to `8`
+grew with the defects they close (`5` for a case-variant parent arrived in v0.1.0), and a
+newly found refusal has to land somewhere. Freezing the numbers would make each new kind
+of refusal a major version, or push it into an existing status where it names the wrong
+cause. `starter/SETUP.md` lists them for diagnosis.
+
+**The report grammar promise covers the documented form, not every record the renderer
+accepts.** The renderer ignores unknown header keys, accepts sections in any order and
+headings in any case, and does not require the title line. Freezing those would forbid
+tightening them, and tightening is the direction the grammar has moved: v0.1.0 began
+rejecting unknown finding keys because a misspelled key dropped its value silently. A
+record written as documented is unaffected either way.
+
+**The layout promise names entry points, not every overlay file.** Task packs and review
+docs are reached through the skills and the review selector, which ship with them, so
+moving one breaks nothing the kit does not move in the same release. Freezing every path
+would make reorganizing the packs a major version. An adopter who edited a moved file gets
+`ORPHANED` from `--upgrade` and keeps the edit.
+
+**A safety fix may make a gate stricter in a minor release.** Holding a fix to the secret
+scan or the approval gate for a major version ships the hole for longer. The change is
+still listed under Breaking with what to do, so a CI gate that starts failing has its
+reason in the release notes.
+
+**The renderer's Python floor exits `2`.** `SystemExit` with a message exits `1`, which a
+CI gate reads as a blocking verdict that a person should review, when the tool never ran.
+An uncaught exception still exits `1` with a traceback; catching every exception to turn
+it into `2` would hide the stack that diagnoses it, so the docs say to treat only `0` as
+approved.
 
 ---
 

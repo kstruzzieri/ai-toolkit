@@ -74,6 +74,9 @@ evidence: unresolved
 
 ## Field rules
 
+- `ai_stated_verdict` is one of `APPROVE`, `NEEDS_HUMAN_REVIEW`, `REQUEST_CHANGES`, or
+  `CRITICAL_FINDINGS_PRESENT`. The renderer derives its own verdict and flags any
+  difference; a value outside this list is flagged as unrecognised.
 - `severity` is one of `Critical High Medium Low`.
 - `location` is `path` or `path:line`, repo-relative. Absolute paths and `..` are errors.
 - `evidence` is one of:
@@ -81,7 +84,8 @@ evidence: unresolved
   - `command-observed` — you ran something and are reporting its output.
   - `human-reference-cited` — a human approved this; requires `reference`.
   - `unresolved` — you could not check it. **This is the default and the honest answer.**
-- You may **not** write `source-matched` or `human-confirmed`. Those name states only the
+- You may **not** write `source-matched`, `human-confirmed`,
+  `current-checkout-excerpt-matched`, or `withheld-sensitive`. Those name states only the
   renderer may assign, and a record claiming one is rejected.
 - Omit `excerpt` for any path matching a `sensitive_paths` glob. The renderer withholds it
   regardless and will not open the file, but do not write it down in the first place.
@@ -120,3 +124,12 @@ Safe in-repository symlinks can answer, but a symlink swap cannot redirect the r
 classification. If the platform lacks secure no-follow filesystem opens, including on
 Windows, neither file can answer and approval stays blocked; run the renderer under WSL or
 in a dev container there.
+
+## Compatibility
+
+From v1.0.0, a record written as this file describes keeps parsing, and derives the same
+verdict from the same checkout, in every 1.x renderer. The renderer currently accepts some
+records this file does not describe: sections in another order, headings in other letter
+case, header keys beyond the six shown, and a record without the `# Report:` title line.
+Those are not part of that promise, and a later release may reject them. Write records
+exactly as shown above.

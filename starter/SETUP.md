@@ -38,7 +38,9 @@ of each entry's hash scheme before upgrading; that distinction cannot be inferre
 If the installer warns that Git ignores installed paths, `git add -A` will skip them and teammates
 will not get them. A personal `.claude/` rule in a global ignore file is the usual cause. Stage each
 listed path with `git add -f -- <path>`; forcing the whole directory also stages anything else
-ignored in it, such as personal settings.
+ignored in it, such as personal settings. Once tracked, those paths upgrade like any other, but
+naming one in `git add` still prints the ignore warning and exits 1 even though it staged the
+file, so `git add ... && git commit` stops there. `git add -u` or `git commit -a` does not.
 
 **To pick up a newer toolkit, run the upgrade — a plain re-run refuses once a manifest exists**
 (it would restore paths you deliberately deleted). Update your toolkit checkout first: `git pull`,
@@ -57,8 +59,8 @@ Each version is offered once: deleting the sidecar dismisses it until the kit ch
 again.
 Commit or stash changes to installed files first — the upgrade refuses to run over uncommitted
 changes to the paths it manages, so that afterwards `git status` shows exactly what it did.
-After merging a `.kit-new` for `docs/ai/PROJECT-CONTEXT.md`, rerun `tools/generate-context.sh`
-if you use generated adapters.
+After merging a `.kit-new` for `docs/ai/PROJECT-CONTEXT.md`, rerun
+`path/to/ai-toolkit/tools/generate-context.sh` from your project root if you use generated adapters.
 
 The upgrade prints one line for each path it changed or that differs from the kit; other paths
 are silent. A `note:` line gives the specifics for a path. Line endings do not count as an edit,
@@ -74,7 +76,7 @@ macOS or Linux, and the reverse.
 | `LOCAL` | Your version stands, and the kit has nothing newer to offer. | Nothing. |
 | `DELETED` | You deleted it, and it stays deleted. | Nothing. |
 | `CONFLICT` | You edited it and the kit changed it. Yours is kept, with the kit's version beside it as `<path>.kit-new`. | Merge what you want, delete the sidecar, commit. |
-| `TEMPLATE` | Same as `CONFLICT`, for a file you are expected to fill in: `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, or `.github/copilot-instructions.md`. A generated `.github/copilot-instructions.md` gets no sidecar. | Merge what you want, delete the sidecar, commit. For a generated file, rerun `tools/generate-context.sh` instead. |
+| `TEMPLATE` | Same as `CONFLICT`, for a file you are expected to fill in: `docs/ai/PROJECT-CONTEXT.md`, `docs/ai/ai-kit.yaml`, or `.github/copilot-instructions.md`. A generated `.github/copilot-instructions.md` gets no sidecar. | Merge what you want, delete the sidecar, commit. For a generated file, rerun `path/to/ai-toolkit/tools/generate-context.sh` instead. |
 | `COLLISION` | The kit now ships a path you already have, or cannot install one because of a file of yours. Yours is kept and stays yours, and a differing kit version is offered as `<path>.kit-new`. | Merge what you want from any sidecar, delete it, commit. |
 | `ORPHANED` | The kit dropped a file you edited. Yours is kept and is now yours. | Move what you still need (Step 4 says where for a prompt file), then delete it, or keep it. |
 
@@ -83,6 +85,28 @@ needs your decision before you commit: one of the last four lines in the table, 
 could not be written or is still on disk, a new file Git ignores, or a preserved recovery path. `0` means nothing needs
 you; any other nonzero status means the upgrade was refused or rolled back. In a script, accept 9
 explicitly: `... --upgrade your-project || [ $? -eq 9 ]`.
+
+If a sidecar could not be written because something already sits at `<path>.kit-new`, move that
+file away and rerun the upgrade to get the kit's version. Merging by hand from the kit's
+`starter/` works too, but the next upgrade then offers that same version once more; delete that
+sidecar and commit the manifest.
+
+To undo an upgrade before committing it, `git restore` the paths it changed (the manifest
+included), delete the sidecars and any `ADDED` files, and the next run plans the same changes again.
+
+The other statuses help diagnose a refusal. Treat every status except `0` and `9` as a failure;
+the specific number may be refined in a minor release, and a failed system command can exit with
+its own status.
+
+| Status | Refused because |
+|---|---|
+| `2` | The arguments are not `<project>`, `--upgrade <project>`, or `--upgrade --dry-run <project>`. |
+| `3` | The target is not the root of a Git repository. |
+| `4` | The toolkit is not usable as a source: not the root of a Git checkout with a commit and a tracked `starter/`, or the POSIX `link` utility is missing. |
+| `5` | A destination directory is a symlink, or exists spelled differently from the kit's (`Docs/` for `docs/`). |
+| `6` | The manifest or the project is not in a state the run can trust: no manifest for `--upgrade`, a manifest already there for a plain install, a manifest this installer did not write (v1 included), one from another Git object format or malformed, uncommitted changes to managed paths, or another run holding the lock. |
+| `7` | The kit's `starter/` holds something the installer cannot record exactly, such as a symlink, an unmerged path, or a name with a tab or line break. |
+| `8` | A file in the project or the kit changed while the run was writing; it rolled back what it had written. |
 
 Commit the result, including `docs/ai/install-manifest.txt`, before the next upgrade; it refuses
 to run while that file has uncommitted changes.
@@ -117,7 +141,8 @@ path/to/ai-toolkit/tools/generate-context.sh
 
 It updates `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and
 `.github/copilot-instructions.md`. Previously generated adapters are disposable and may be
-replaced even if edited directly; the unchanged starter Copilot template may also be replaced.
+replaced even if edited directly; an unchanged starter Copilot template from any kit release may
+also be replaced, whatever its line endings.
 Any other existing destination or symlink makes the script exit before changing anything;
 merge or remove that file deliberately, then rerun. Every generated adapter is built from
 `docs/ai/PROJECT-CONTEXT.md`, so merging a hand-written `AGENTS.md` or `CLAUDE.md` means moving
@@ -199,7 +224,7 @@ deleted the file), then recheck the hook setup above.
 
 ### Important limitation
 
-The hook is **local-only** and **bypassable** (`git commit --no-verify`). To enforce secret scanning across all contributors and pushes, turn on server-side push protection in your repository host settings (GitHub: Settings > Code security > Push protection).
+The hook is **local-only** and **bypassable** (`git commit --no-verify`, or `SKIP_SECRET_SCAN=1 git commit` for one commit it flags by mistake). To enforce secret scanning across all contributors and pushes, turn on server-side push protection in your repository host settings (GitHub: Settings > Code security > Push protection).
 
 ## Step 4: Use the workflow commands
 
@@ -288,10 +313,13 @@ the verdict, as missing context does, until `docs/ai/PROJECT-CONTEXT.md` section
 derives **no** escalation triggers — it cannot see which files the run touched, so it makes no
 claim about what did or did not fire. Apply the pack's escalation triggers yourself.
 
-Use `--validate` to check a record without writing anything.
+Use `--validate` to check a record without writing anything. The HTML goes beside the record
+with an `.html` extension unless `--output PATH` names another file. The renderer refuses to
+write through a symlink, over the record itself, or over a file it did not generate.
 
 Exit codes, whether run as `--validate` or a normal render, so either can gate CI:
 `0` the derived verdict is `APPROVE`, `1` the derived verdict blocks
 (`NEEDS_HUMAN_REVIEW`, `REQUEST_CHANGES`, or `CRITICAL_FINDINGS_PRESENT`; a normal render
 still writes the HTML), `2` the record or tool failed (malformed record, unreadable
-manifest, unsafe output path, or write error).
+manifest, unsafe output path, write error, wrong arguments, or Python older than 3.11).
+An unexpected error exits 1 with a Python traceback on stderr, so treat only `0` as approved.

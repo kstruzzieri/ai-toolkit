@@ -2,11 +2,27 @@
 
 Notable changes per release, newest first. Pre-1.0, a minor release may change
 any contract (report grammar, overlay layout, manifest format); breaking changes
-are called out explicitly.
+are called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
+what may change only in a major version.
 
 ## Unreleased
 
 ### Changes
+
+- `README.md` gains a Versioning and compatibility section: what every 1.x release keeps
+  working for adopters (the `ai-*` commands, the installed entry points, the documented
+  report grammar, the renderer's and installer's arguments and exit statuses, upgrades from
+  any release since v0.1.0, the commit guard, and the adapter generator), what it does not
+  promise, and how a breaking change is versioned and announced.
+  `tests/scripts/test_compatibility.py` pins those promises, including an untouched install
+  from every release tag upgrading cleanly.
+- The report renderer exits 2, not 1, on Python older than 3.11, so a CI gate can tell a
+  tool that never ran from a verdict that blocks.
+- `starter/SETUP.md` lists what each installer refusal status means, how to recover from an
+  occupied sidecar or undo an upgrade before committing it, the renderer's `--output`, and
+  why naming a tracked path under a globally ignored directory in `git add` exits 1.
+- `report-format.md` lists the stated verdict values and every evidence state a record may
+  not claim, and says which records the renderer accepts without promising to.
 
 - Unanswered data sensitivity now surfaces. Every generated skill opens its answer
   with a `Context gaps:` line when section 7 of `PROJECT-CONTEXT.md` still holds its
@@ -55,6 +71,19 @@ are called out explicitly.
   Edited copies of
   `PROJECT-CONTEXT.md` and the Copilot adapter get the new prompt as a `.kit-new` sidecar
   on upgrade; merge that line.
+- Instructions to rerun the adapter generator give a path that exists. `--upgrade` notes
+  print the kit checkout's own `tools/generate-context.sh` and say to run it from the
+  project root. `starter/SETUP.md` and the marker in generated adapters say
+  `path/to/ai-toolkit/tools/generate-context.sh`, so regenerating changes that one line
+  in each adapter. Adapters with the old marker are still recognized as generated.
+- The installer and the generator agree on which `.github/copilot-instructions.md` is
+  generated: one carrying the marker on a line of its own, with either line ending. A
+  file that only quotes the marker now gets a `.kit-new` sidecar, not a note to rerun a
+  generator that refuses it, and the generator no longer refuses a CRLF checkout of its
+  own output.
+- The generator replaces an untouched Copilot template from any release, including
+  v0.1.0's, with either line ending. It used to accept only a byte-for-byte copy of
+  the running kit's template.
 - The commit guard now checks a file that is renamed and edited in the same commit. Git
   stages that as a rename, which the guard skipped, so a secret added during a move was
   committed with no warning. Copies, and a file that replaces a symlink, are checked too.

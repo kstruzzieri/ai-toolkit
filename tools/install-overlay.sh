@@ -104,9 +104,26 @@ manifest="$target/$manifest_rel"
 manifest_marker="# ai-toolkit overlay install manifest v3"
 manifest_marker_v2="# ai-toolkit overlay install manifest v2"
 manifest_marker_v1="# ai-toolkit overlay install manifest v1"
-# The generator's marker, verbatim. A copilot-instructions.md carrying it is
-# generated output whose correct refresh is rerunning the generator, not merging.
-generated_copilot_marker='<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; run tools/generate-context.sh -->'
+# The generator's markers, current and through v0.2.0, verbatim. A
+# copilot-instructions.md carrying one is generated output whose correct refresh is
+# rerunning the generator, not merging.
+generated_marker='<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; run path/to/ai-toolkit/tools/generate-context.sh -->'
+legacy_generated_marker='<!-- AUTO-GENERATED from docs/ai/PROJECT-CONTEXT.md — do not edit; run tools/generate-context.sh -->'
+generator="$repo_root/tools/generate-context.sh"
+
+# The generator's own rule, is_generated in tools/generate-context.sh: a marker on a
+# line of its own, ignoring a CR before the LF. A looser match here sends someone
+# to a generator that then refuses the file.
+is_generated_adapter() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    if [ "$line" = "$generated_marker" ] || [ "$line" = "$legacy_generated_marker" ]; then
+      return 0
+    fi
+  done <"$1"
+  return 1
+}
 
 # Writing through a symlinked destination directory lands overlay files outside
 # the target repo entirely. A case-variant one (the kit's docs/ resolving to an
@@ -1081,11 +1098,11 @@ while IFS= read -r p; do
       CONFLICT | COLLISION) status=TEMPLATE ;;
     esac
     if [ "$status" = TEMPLATE ] && [ "$p" = ".github/copilot-instructions.md" ] &&
-      [ "$cur_type" = file ] && grep -Fq "$generated_copilot_marker" "$target/$p" 2>/dev/null; then
+      [ "$cur_type" = file ] && is_generated_adapter "$target/$p" 2>/dev/null; then
       # Generated output: the correct refresh is rerunning the generator, and a
       # sidecar would only invite merging into a file the generator overwrites.
       sidecar=""
-      note="generated file; rerun tools/generate-context.sh instead of merging"
+      note="generated file; rerun $generator from the project root instead of merging"
     fi
   fi
 
@@ -1413,11 +1430,11 @@ fi
 for ((i = 0; i < ${#plan_path[@]}; i++)); do
   if [ "${plan_path[$i]}" = "docs/ai/PROJECT-CONTEXT.md" ]; then
     if [ "${plan_status[$i]}" = UPDATED ]; then
-      echo "note: docs/ai/PROJECT-CONTEXT.md changed; rerun tools/generate-context.sh now if you use generated adapters"
+      echo "note: docs/ai/PROJECT-CONTEXT.md changed; rerun $generator from the project root now if you use generated adapters"
     elif [ "${plan_sidecar[$i]}" = offer ] && [ -n "$sidecars_written" ]; then
       case "$sidecars_written" in
         *"docs/ai/PROJECT-CONTEXT.md.kit-new"*)
-          echo "note: rerun tools/generate-context.sh after you merge docs/ai/PROJECT-CONTEXT.md.kit-new"
+          echo "note: rerun $generator from the project root after you merge docs/ai/PROJECT-CONTEXT.md.kit-new"
           ;;
       esac
     fi
