@@ -117,6 +117,9 @@ the debug demo needs.
   a file carrying an `AUTO-GENERATED` marker.
 - Decisions that would read as oversights go in `docs/DECISIONS.md`, with the
   concrete failure each one prevents.
+- **Compatibility is pinned.** A change that removes or loosens a test in
+  `tests/scripts/test_compatibility.py`, or one its docstring names, is breaking:
+  follow "Breaking changes" in `README.md`. Adding to a frozen list is not.
 - **Only files the repo needs in order to work.** One-off records, such as dated
   check or trial write-ups and plans, stay out of the repo. A live run's results
   go in the issue or pull request it settles.

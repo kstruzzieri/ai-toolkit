@@ -2,11 +2,27 @@
 
 Notable changes per release, newest first. Pre-1.0, a minor release may change
 any contract (report grammar, overlay layout, manifest format); breaking changes
-are called out explicitly.
+are called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
+what may change only in a major version.
 
 ## Unreleased
 
 ### Changes
+
+- `README.md` gains a Versioning and compatibility section: what every 1.x release keeps
+  working for adopters (the `ai-*` commands, the installed entry points, the documented
+  report grammar, the renderer's and installer's arguments and exit statuses, upgrades from
+  any release since v0.1.0, the commit guard, and the adapter generator), what it does not
+  promise, and how a breaking change is versioned and announced.
+  `tests/scripts/test_compatibility.py` pins those promises, including an untouched install
+  from every release tag upgrading cleanly.
+- The report renderer exits 2, not 1, on Python older than 3.11, so a CI gate can tell a
+  tool that never ran from a verdict that blocks.
+- `starter/SETUP.md` lists what each installer refusal status means, how to recover from an
+  occupied sidecar or undo an upgrade before committing it, the renderer's `--output`, and
+  why naming a tracked path under a globally ignored directory in `git add` exits 1.
+- `report-format.md` lists the stated verdict values and every evidence state a record may
+  not claim, and says which records the renderer accepts without promising to.
 
 - Unanswered data sensitivity now surfaces. Every generated skill opens its answer
   with a `Context gaps:` line when section 7 of `PROJECT-CONTEXT.md` still holds its
@@ -45,6 +61,16 @@ are called out explicitly.
   Manifest v3 records the hash scheme per entry so normalized baselines are never
   converted twice; released raw-v2 baselines remain supported. Bare-CR edits stay
   preserved even when a raw hash equals another version's normalized hash.
+- The repository has a `LICENSE`. It stays private: people given access may install the
+  overlay into any project, client projects included, and installed files may stay after
+  their access ends. `docs/DECISIONS.md` records why, under Distribution.
+- The installed safety rules no longer point at `docs/AI-POLICY.md`, which the overlay
+  never shipped. Section 7 of `PROJECT-CONTEXT.md` now asks which AI policy applies (a
+  link, or that none applies), and `docs/ai/safety-rules.md` points there. With no
+  link, the safety rules treat the policy as unknown; that does not block approval.
+  Edited copies of
+  `PROJECT-CONTEXT.md` and the Copilot adapter get the new prompt as a `.kit-new` sidecar
+  on upgrade; merge that line.
 - Instructions to rerun the adapter generator give a path that exists. `--upgrade` notes
   print the kit checkout's own `tools/generate-context.sh` and say to run it from the
   project root. `starter/SETUP.md` and the marker in generated adapters say

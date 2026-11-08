@@ -1,6 +1,6 @@
 # Safety Rules (portable contract)
 
-This is the short-form safety contract referenced by task packs and review prompts in this kit. It mirrors the full guidance in `docs/SAFETY.md`. Keep this file in the project alongside `ai-kit.yaml`.
+This is the short-form safety contract referenced by task packs and review prompts in this kit. It mirrors the full guidance in the kit's `docs/SAFETY.md`. Keep this file in the project alongside `ai-kit.yaml`.
 
 ---
 
@@ -45,4 +45,4 @@ correctness and the safety of the run separately.
 
 ---
 
-For the full guidance, including layered-defense details and the Copilot content-exclusion caveat, see `docs/SAFETY.md`. For the mandatory policy reference, see `docs/AI-POLICY.md`.
+For the full guidance, including layered-defense details and the Copilot content-exclusion caveat, see the kit's `docs/SAFETY.md`. The AI policy that applies to this project is named in `docs/ai/PROJECT-CONTEXT.md` section 7. If that section neither links a policy nor says the project has no organization AI policy, the policy is unknown: confirm it before AI-assisted work on company or client projects.
