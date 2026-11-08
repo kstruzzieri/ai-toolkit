@@ -27,9 +27,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 if sys.version_info < (3, 11):
-    raise SystemExit(
+    # Exit 2, a tool failure. SystemExit with a message exits 1, which reads as a
+    # blocking verdict to a CI gate that tells the two apart.
+    sys.stderr.write(
         "render_report.py requires Python 3.11 or newer; "
-        f"this is {sys.version_info.major}.{sys.version_info.minor}")
+        f"this is {sys.version_info.major}.{sys.version_info.minor}\n")
+    raise SystemExit(2)
 
 SEVERITIES = ("Critical", "High", "Medium", "Low")
 
