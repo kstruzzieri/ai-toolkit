@@ -359,6 +359,7 @@ def test_allows_large_binary_with_key_like_bytes(tmp_path, attributes):
     _git(repo, "add", "blob.dat")
     res = _git(repo, "commit", "-m", "x", env={"LC_ALL": "en_US.UTF-8"})
     assert res.returncode == 0, f"a binary file should pass: {res.stderr}"
+    assert not res.stderr, f"a binary scan should be quiet: {res.stderr}"
 
 
 def test_strict_mode_blocks_high_entropy_token(tmp_path):

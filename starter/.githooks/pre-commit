@@ -53,9 +53,10 @@ while IFS= read -r -d '' status && IFS= read -r -d '' file; do
   fi
   is_skipped "$file" && continue
   # Check staged content regardless of attributes that force binary or text diffs.
-  # head closes early, so ignore the read's SIGPIPE; a failed read leaves the file scanned.
+  # head closes early: ignore SIGPIPE and Git for Windows' broken-pipe diagnostic.
+  # A failed read leaves the file scanned.
   # LC_ALL=C because macOS tr stops at bytes that are not valid UTF-8.
-  nuls="$( { git cat-file blob ":0:$file" || true; } | head -c 8000 | LC_ALL=C tr -cd '\000' | wc -c)"
+  nuls="$( { git cat-file blob ":0:$file" 2>/dev/null || true; } | head -c 8000 | LC_ALL=C tr -cd '\000' | wc -c)"
   [ "$nuls" -eq 0 ] || continue
   # grep -a: a NUL byte later in the file, or on the old side, would make grep read the
   # diff as binary and print no lines.
