@@ -102,7 +102,8 @@ path/to/ai-toolkit/tools/generate-context.sh
 
 It updates `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and
 `.github/copilot-instructions.md`. Previously generated adapters are disposable and may be
-replaced even if edited directly; the unchanged starter Copilot template may also be replaced.
+replaced even if edited directly; an unchanged starter Copilot template from any kit release may
+also be replaced, whatever its line endings.
 Any other existing destination or symlink makes the script refuse before changing anything.
 
 The script also refuses to run at this repository's root: its pointer files are hand-written,
@@ -116,8 +117,8 @@ See `starter/SETUP.md` for full instructions including the commit-guard smoke-te
 ## Which Review Path?
 
 Before starting an AI-assisted review, answer five questions about the change.
-Any single "High" triggers deep review; all Low/Medium with adequate test coverage
-means the lean core review is sufficient.
+Any single "High" triggers deep review; all Low/Medium with adequate test coverage,
+and no escalator matched, means the lean core review is sufficient.
 
 | # | Question | Low | Medium | High |
 |---|----------|-----|--------|------|
@@ -130,7 +131,8 @@ means the lean core review is sufficient.
 **Routing:**
 - Any High on questions 1, 2, 3, or 5 -> **deep review** (`starter/docs/ai/review/deep-review.md`)
 - Low testability (question 4) -> **deep review** regardless of other answers
-- All Low/Medium, testability not Low -> **core review** (`starter/docs/ai/review/core-review.md`)
+- A path in the diff matches `review_escalators` in `docs/ai/ai-kit.yaml` -> **deep review** regardless of other answers
+- All Low/Medium, testability not Low, no escalator matched -> **core review** (`starter/docs/ai/review/core-review.md`)
 
 Full selector text and escalation rules: `starter/docs/ai/review/README.md`
 
@@ -158,11 +160,13 @@ What it deliberately does not claim, and why, is in `docs/ARCHITECTURE.md` and
 ai-toolkit/
 |-- README.md                  # this file
 |-- CHANGELOG.md               # notable changes per release
+|-- LICENSE                    # private: who may install the overlay (see License below)
 |-- CLAUDE.md                  # hand-written pointer to docs/ai/ (this repo, not generated)
 |-- AGENTS.md                  # same, for Codex
 |-- .github/
 |   |-- copilot-instructions.md   # same, for Copilot
-|   +-- workflows/ci.yml          # the green bar, on Linux and macOS
+|   +-- workflows/ci.yml          # the green bar on Linux and macOS; renderer refusal on Windows
+|-- .gitattributes             # LF checkouts everywhere, so the scripts run on every platform
 |-- pyproject.toml             # deps, ruff and pytest config
 |
 |-- docs/                      # kit guides (read these before adopting)
@@ -225,6 +229,15 @@ this kit.
 The pre-commit hook in `starter/.githooks/pre-commit` is a local, pattern-based
 guard. It is not a substitute for server-side push protection or human review.
 See `docs/SAFETY.md` Section 7 for the full layered-defense picture.
+
+---
+
+## License
+
+This repository is private. `LICENSE` lets each person given access install the overlay into
+any project they work on, client projects included, and lets the installed files stay in those
+projects after that access ends. The kit itself may not be passed on to anyone without access.
+`docs/DECISIONS.md` (Distribution) says why.
 
 ---
 
