@@ -5,6 +5,15 @@ any contract (report grammar, overlay layout, manifest format); breaking changes
 are called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
+## Unreleased
+
+### Changes
+
+- CI on Windows runs the commit guard tests as well as the renderer's refusal tests, so the
+  hook runs under Git for Windows' Bash on every pull request. The v1.0.0-rc.1 known limit
+  that CI on Windows runs only the renderer's tests no longer holds. The `windows` job is
+  still not a required check.
+
 ## v1.0.0-rc.1 — 2026-11-08 (pre-release)
 
 Release candidate for 1.0. The promises in `README.md` (Versioning and compatibility) hold

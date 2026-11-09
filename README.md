@@ -165,7 +165,7 @@ ai-toolkit/
 |-- AGENTS.md                  # same, for Codex
 |-- .github/
 |   |-- copilot-instructions.md   # same, for Copilot
-|   +-- workflows/ci.yml          # the green bar on Linux and macOS; renderer refusal on Windows
+|   +-- workflows/ci.yml          # the green bar on Linux and macOS; renderer and commit guard on Windows
 |-- .gitattributes             # LF checkouts everywhere, so the scripts run on every platform
 |-- pyproject.toml             # deps, ruff and pytest config
 |
