@@ -5,7 +5,55 @@ any contract (report grammar, overlay layout, manifest format); breaking changes
 are called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## Unreleased
+## v1.0.0-rc.1 — 2026-11-08 (pre-release)
+
+Release candidate for 1.0. The promises in `README.md` (Versioning and compatibility) hold
+from `v1.0.0`; this candidate is for checking them before they do. "Breaking" here is
+relative to v0.2.0.
+
+### Breaking
+
+- `/ai-review` no longer treats `sensitive_paths: []` as "none apply". A report record
+  lists an unanswered section 7 as `missing:`, so it reads `NEEDS_HUMAN_REVIEW` until
+  section 7 names the sensitive data or says none exists. To clear it, fill in section 7.
+- The report renderer also checks the current section 7 (or an answered Copilot-only
+  adapter). With neither answer present, it blocks approval even if a model omits the
+  `missing:` line. An absent or unreadable file counts as no answer, and the renderer does
+  not open one marked sensitive. A CI gate on an unanswered project goes from exit 0 to
+  exit 1 after upgrade, and prints why. Answer section 7 before upgrading a project whose CI
+  gates on the renderer.
+- Guidance reads pin the resolved target and refuse symlink swaps in any path component.
+  Safe in-repository symlinks still work. Platforms without secure no-follow filesystem
+  opens, including Windows, cannot supply an answer, so report approval stays blocked.
+- On those platforms the renderer now says the platform is the cause and names WSL or a dev
+  container as the fix, instead of asking for a section 7 answer that would not help. A
+  skipped screenshot gives the same reason.
+- The install manifest moves to v3. The first `--upgrade` with this release converts a v2
+  manifest; commit it. From then on, a v0.2.0 or older installer refuses the project with
+  exit 6 and says to move the manifest aside. Do not: it is the only baseline an upgrade can
+  trust. Upgrade from a checkout of this release or later instead.
+- The report renderer exits 2, not 1, on Python older than 3.11, so a CI gate can tell a
+  tool that never ran from a verdict that blocks. A gate that treats only 0 as approved
+  needs no change.
+- The commit guard now checks a file that is renamed and edited in the same commit. Git
+  stages that as a rename, which the guard skipped, so a secret added during a move was
+  committed with no warning. Copies, and a file that replaces a symlink, are checked too.
+  A rename is still checked only for the lines it adds, so moving a file does not flag
+  content it already held, whatever your `diff.renames` setting.
+- The commit guard no longer lets a secret through in a large file. When a commit added
+  more text than a pipe holds (about 64 KB) and a match came early, the check stopped
+  reading, failed, and counted as "nothing found", so the commit went in.
+- The commit guard now reads the staged bytes whatever your Git config. An external diff
+  tool, a diff driver or textconv filter in `.gitattributes`, or `color.ui=always` used to
+  replace the text it scanned and hide every added line.
+- The commit guard now scans a text file that Git reports as binary because of a
+  `.gitattributes` line (`binary`, `-diff`) or a diff driver set to binary. It used to skip
+  every file Git called binary, so a key added to one was committed with no warning. It
+  also scans text with a NUL byte further down, and text replacing binary content, which
+  grep had read as binary. It still skips content with a NUL byte in its first 8000 bytes,
+  Git's own test for binary, so a key in text saved as UTF-16 is not caught. A commit that
+  any of these four checks now blocks by mistake can go in with `SKIP_SECRET_SCAN=1`; a file
+  you marked `-diff` is the likeliest case.
 
 ### Changes
 
@@ -16,32 +64,15 @@ what may change only in a major version.
   promise, and how a breaking change is versioned and announced.
   `tests/scripts/test_compatibility.py` pins those promises, including an untouched install
   from every release tag upgrading cleanly.
-- The report renderer exits 2, not 1, on Python older than 3.11, so a CI gate can tell a
-  tool that never ran from a verdict that blocks.
 - `starter/SETUP.md` lists what each installer refusal status means, how to recover from an
   occupied sidecar or undo an upgrade before committing it, the renderer's `--output`, and
   why naming a tracked path under a globally ignored directory in `git add` exits 1.
 - `report-format.md` lists the stated verdict values and every evidence state a record may
   not claim, and says which records the renderer accepts without promising to.
-
 - Unanswered data sensitivity now surfaces. Every generated skill opens its answer
   with a `Context gaps:` line when section 7 of `PROJECT-CONTEXT.md` still holds its
   prompt, including for models that used to omit it, and reads the workflow source
   after the context rules instead of before them.
-- `/ai-review` no longer treats `sensitive_paths: []` as "none apply". A report record
-  lists an unanswered section 7 as `missing:`, so it reads `NEEDS_HUMAN_REVIEW` until
-  section 7 names the sensitive data or says none exists. To clear it, fill in section 7.
-- The report renderer also checks the current section 7 (or an answered Copilot-only
-  adapter). With neither answer present, it blocks approval even if a model omits the
-  `missing:` line. An absent or unreadable file counts as no answer, and the renderer does
-  not open one marked sensitive. A CI gate on an unanswered project goes from exit 0 to
-  exit 1 after upgrade, and prints why.
-- Guidance reads pin the resolved target and refuse symlink swaps in any path component.
-  Safe in-repository symlinks still work. Platforms without secure no-follow filesystem
-  opens, including Windows, cannot supply an answer, so report approval stays blocked.
-- On those platforms the renderer now says the platform is the cause and names WSL or a dev
-  container as the fix, instead of asking for a section 7 answer that would not help. A
-  skipped screenshot gives the same reason.
 - The section 7 prompt in `PROJECT-CONTEXT.md` is reworded, because models quoted its
   old `state "none."` back as an answer. An edited copy gets this as a `.kit-new`
   sidecar. If `--upgrade` offers one, merge that line.
@@ -84,24 +115,19 @@ what may change only in a major version.
 - The generator replaces an untouched Copilot template from any release, including
   v0.1.0's, with either line ending. It used to accept only a byte-for-byte copy of
   the running kit's template.
-- The commit guard now checks a file that is renamed and edited in the same commit. Git
-  stages that as a rename, which the guard skipped, so a secret added during a move was
-  committed with no warning. Copies, and a file that replaces a symlink, are checked too.
-  A rename is still checked only for the lines it adds, so moving a file does not flag
-  content it already held, whatever your `diff.renames` setting.
-- The commit guard no longer lets a secret through in a large file. When a commit added
-  more text than a pipe holds (about 64 KB) and a match came early, the check stopped
-  reading, failed, and counted as "nothing found", so the commit went in.
-- The commit guard now reads the staged bytes whatever your Git config. An external diff
-  tool, a diff driver or textconv filter in `.gitattributes`, or `color.ui=always` used to
-  replace the text it scanned and hide every added line.
-- The commit guard now scans a text file that Git reports as binary because of a
-  `.gitattributes` line (`binary`, `-diff`) or a diff driver set to binary. It used to skip
-  every file Git called binary, so a key added to one was committed with no warning. It
-  also scans text with a NUL byte further down, and text replacing binary content, which
-  grep had read as binary. It still skips content with a NUL byte in its first 8000 bytes,
-  Git's own test for binary, so a key in text saved as UTF-16 is not caught. A file you
-  marked `-diff` that now trips a false positive can be committed with `SKIP_SECRET_SCAN=1`.
+
+### Known limits
+
+- Windows was checked by hand on one machine, Windows 11 on ARM64 with Git for Windows 2.55
+  in Git Bash: the README quick start, `starter/SETUP.md` Steps 1 to 3, an upgrade from
+  v0.2.0, and the commit guard's binary-file cases. CI on Windows runs only the renderer's
+  refusal tests. `/ai-*` from the Copilot menu in VS Code on Windows, and the renderer under
+  WSL, are unchecked.
+- The commit guard does not scan text with a NUL byte in its first 8000 bytes (UTF-16
+  included), lockfiles by name, or the content of files stored with Git LFS.
+  `starter/SETUP.md` Step 3 lists these.
+- The safe-diagnostics rules have live results only from the command-line tools on macOS.
+- Release archives stay manual: no manifest and no `--upgrade`.
 
 ## v0.2.0 — 2026-11-05
 
