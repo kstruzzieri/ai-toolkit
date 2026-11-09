@@ -139,8 +139,13 @@ def test_blocks_setup_smoke_test_value(tmp_path):
     match = re.search(r'^(.+) > /tmp/fake_secret\.txt$', setup, re.M)
     assert match, "SETUP.md smoke-test command not found"
     repo = _init_repo(tmp_path)
+    # On Windows a bare "bash" can resolve to System32's WSL launcher, which is searched
+    # before PATH. Use the Bash next to the shell Git for Windows runs hooks with.
+    bash = "bash"
+    if os.name == "nt":
+        bash = str(Path(_git(repo, "var", "GIT_SHELL_PATH").stdout.strip()).with_name("bash.exe"))
     value = subprocess.run(
-        ["bash", "-c", match.group(1)], cwd=repo, capture_output=True, text=True, check=True
+        [bash, "-c", match.group(1)], cwd=repo, capture_output=True, text=True, check=True
     )
     (repo / "fake_secret.txt").write_text(value.stdout)
     _git(repo, "add", "fake_secret.txt")
@@ -223,8 +228,14 @@ def test_blocks_secret_in_file_replacing_a_symlink(tmp_path):
     # A symlink replaced by a regular file is staged as T (type change), which
     # the old ACM filter also skipped.
     repo = _init_repo(tmp_path)
+    # Git for Windows runs with core.symlinks false, and Git then keeps a symlink's mode
+    # for the regular file that replaces it, so nothing is staged as a type change.
+    _git(repo, "config", "core.symlinks", "true")
     (repo / "target.cfg").write_text("x = 1\n")
-    os.symlink("target.cfg", repo / "app.cfg")
+    try:
+        os.symlink("target.cfg", repo / "app.cfg")
+    except OSError as e:
+        pytest.skip(f"Windows creates symlinks only with Developer Mode or admin rights: {e}")
     _git(repo, "add", "target.cfg", "app.cfg")
     assert _git(repo, "commit", "-m", "link").returncode == 0
     (repo / "app.cfg").unlink()
