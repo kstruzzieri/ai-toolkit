@@ -59,7 +59,8 @@ jobs:
   windows:
     # Not a required check. The full suite assumes POSIX; this runs the report
     # renderer on native Windows Python, which has no secure no-follow opens, so
-    # its refusal there is observed rather than only simulated.
+    # its refusal there is observed rather than only simulated. It also runs the
+    # commit guard tests, so the hook runs under Git for Windows' own Bash.
     name: windows
     runs-on: windows-latest
     timeout-minutes: 10
@@ -77,3 +78,6 @@ jobs:
 
       - name: Renderer on native Windows
         run: uv run --frozen pytest tests/scripts/test_report_windows.py -q
+
+      - name: Commit guard under Git Bash
+        run: uv run --frozen pytest tests/scripts/test_pre_commit_hook.py -q -rs
