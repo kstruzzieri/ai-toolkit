@@ -102,7 +102,6 @@ the debug demo needs.
 
 - **No emojis anywhere.** Not in code, docs, commit messages, PR bodies, or
   trailers.
-- Commit trailer: `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`.
 - **Path-specific `git add` only.** Never `git add -A` or `git add .` —
   `.scratch/` and `drafts/` must never be committed, and a blanket add is the
   way they get in.
