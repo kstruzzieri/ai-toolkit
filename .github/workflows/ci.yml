@@ -1,5 +1,6 @@
 # The green bar, enforced. The same three commands docs/ai/PROJECT-CONTEXT.md
-# section 4 defines for maintainer machines, run on every push and PR to main.
+# section 4 defines for maintainer machines, run on Linux on every push and PR
+# to main, and on macOS as well when the workflow is started by hand.
 name: CI
 
 on:
@@ -7,6 +8,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Starts every job, the macOS one included: from the Actions tab, or with
+  # `gh workflow run ci.yml --ref <branch>`.
+  workflow_dispatch:
 
 # The job only reads the checkout; never grant the default token more.
 permissions:
@@ -14,21 +18,9 @@ permissions:
 
 jobs:
   green-bar:
-    # Each name is a required status check on main, so it must stay fixed: a
-    # matrix job without an explicit name reports as "green-bar (<os>)", the
-    # required "green-bar" check then never arrives, and every PR blocks.
-    # macOS runs the case-variant install test that skips on Linux's
-    # case-sensitive filesystem, and the installer under BSD userland.
-    name: ${{ matrix.check }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - check: green-bar
-            os: ubuntu-latest
-          - check: green-bar-macos
-            os: macos-latest
-    runs-on: ${{ matrix.os }}
+    # The required status check on main, so the name must stay fixed.
+    name: green-bar
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -42,6 +34,42 @@ jobs:
         # Pinned from astral-sh/setup-uv@v3. The uv version below is one of
         # the pin sites listed in the comment at pyproject.toml's
         # [tool.uv] required-version -- bump all of them together.
+        uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf
+        with:
+          version: "0.10.4"
+          enable-cache: true
+
+      - name: Tests
+        run: uv run --frozen pytest tests/ -q
+
+      - name: Lint
+        run: uv run --frozen ruff check .
+
+      - name: Generated-artifact drift
+        run: uv run --frozen python tools/generate_invocations.py --check
+
+  green-bar-macos:
+    # Started by hand only, and not a required check: docs/DECISIONS.md
+    # (Merging to Main) has the reason. macOS runs the case-variant install
+    # test that skips on Linux's case-sensitive filesystem, and the installer
+    # under BSD userland. On a push or a pull request the job is skipped rather
+    # than absent: a skipped job reports as passing, while a required check
+    # that never reports blocks every PR. Keep the steps the same as
+    # green-bar's.
+    name: green-bar-macos
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        # Pinned from actions/checkout@v4.
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          # The diagnostics control fixture reads its recorded prechange commit.
+          fetch-depth: 0
+
+      - name: Install uv
+        # One of the uv pin sites; see pyproject.toml's [tool.uv] required-version.
         uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf
         with:
           version: "0.10.4"

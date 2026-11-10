@@ -566,8 +566,22 @@ documented in `starter/SETUP.md`.
 
 The repository ruleset "main: require green bar" is the source of truth for what
 a merge needs: a pull request, squash only, resolved review threads, and the CI
-checks passing on a branch that is up to date with `main`. Both CI jobs,
-`green-bar` and `green-bar-macos`, are meant to be required.
+check passing on a branch that is up to date with `main`. One CI job,
+`green-bar` on Linux, is meant to be required.
+
+**The macOS job runs only when started by hand, and is not required.** It ran
+on every push and pull request, as a required check, until it took most of the
+account's included Actions minutes within a week: a macOS runner minute is
+billed at about ten times a Linux one. Once the allowance and then the spending
+limit were used up, GitHub started no job at all, so `green-bar` stopped
+reporting too and every pull request was blocked. What macOS adds over Linux is narrow: the
+case-variant install tests, which skip on a case-sensitive filesystem, and the
+installer under BSD userland. A maintainer whose machine runs macOS covers both
+with the local green bar. The job is for a change to the installer made on a
+machine that is not macOS, and for a last check before a release:
+`gh workflow run ci.yml --ref <branch>`. On a push or pull request it is
+skipped rather than removed, because a skipped job reports as passing, while a
+required check that never reports blocks every pull request.
 
 **No approving review is required.** A sole maintainer cannot approve their own
 pull request, so a required approval would force a bypass on every merge, and a
@@ -576,8 +590,8 @@ bypass used every time stops meaning anything.
 **The branch must be up to date before merging.** What CI tested is then what
 lands on `main`. It costs an update and a CI rerun whenever `main` has moved.
 
-**The required checks are pinned to the GitHub Actions app.** A status with the
-same name posted from anywhere else cannot satisfy them.
+**The required check is pinned to the GitHub Actions app.** A status with the
+same name posted from anywhere else cannot satisfy it.
 
 **The admin bypass exists, works only from a pull request, and is an exception.**
 The repository-admin role may bypass in pull-request mode: from the merge box,

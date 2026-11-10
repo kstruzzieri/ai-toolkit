@@ -13,6 +13,10 @@ what may change only in a major version.
   hook runs under Git for Windows' Bash on every pull request. The v1.0.0-rc.1 known limit
   that CI on Windows runs only the renderer's tests no longer holds. The `windows` job is
   still not a required check.
+- CI on macOS runs only when the workflow is started by hand, no longer on every push and
+  pull request, and `green-bar-macos` is no longer a required check on `main`. The v0.2.0
+  note that both checks are required no longer holds: `green-bar`, on Linux, is the one
+  required check. `docs/DECISIONS.md` (Merging to Main) has the reason.
 
 ## v1.0.0-rc.1 — 2026-11-08 (pre-release)
 
