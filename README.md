@@ -243,12 +243,13 @@ projects after that access ends. The kit itself may not be passed on to anyone w
 
 ## Versioning and compatibility
 
-Semver-style, pre-1.0: releases are tagged `v0.<minor>.<patch>` and published as
-regular GitHub releases, with the `0.` as the warning. Until `v1.0.0`, a minor
-release may change any contract — the report grammar, the overlay layout, the
-manifest format — and `CHANGELOG.md` calls out anything breaking. Patch releases
-are fixes only. GitHub's pre-release flag marks candidates such as `v1.0.0-rc.1`,
-and the first tag, `v0.1.0`. An installer-based
+Semantic versioning: releases are tagged `v<major>.<minor>.<patch>` and published as
+regular GitHub releases. From `v1.0.0`, a breaking change ships only in a new major
+version; Breaking changes, below, says what counts and names the one exception. Minor
+releases add features; patch releases are fixes only. GitHub's pre-release flag marks
+candidates such as `v1.0.0-rc.1`, and the first tag, `v0.1.0`. Before 1.0, a minor
+release could change any contract — the report grammar, the overlay layout, the
+manifest format — and `CHANGELOG.md` called out each break. An installer-based
 install records the toolkit commit in `docs/ai/install-manifest.txt`, so "which
 version am I on" is answerable even for installs made between tags; a release
 archive extracted by hand writes no manifest, so it is identified by its tag alone.
