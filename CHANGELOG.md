@@ -5,6 +5,23 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
+## v1.0.1 — 2026-11-11
+
+A documentation fix. Nothing the installer copies into a project changed, and every
+promise in `README.md` (Versioning and compatibility) holds as in v1.0.0.
+
+### Changes
+
+- The README quick start said where to run its commands only for Windows, so it read as
+  Windows-only. It now names a terminal on macOS or Linux, and Git Bash on Windows.
+- `pyproject.toml` gives the version as `1.0.1`. v1.0.0 shipped with `0.2.0` there; the
+  tag was correct, and nothing in the kit reads that field.
+
+### Known limits
+
+- The known limits listed for
+  [v1.0.0](https://github.com/kstruzzieri/ai-toolkit/releases/tag/v1.0.0) still hold.
+
 ## v1.0.0 — 2026-11-10
 
 First stable release. From this tag, every 1.x release keeps the promises in `README.md`
