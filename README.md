@@ -26,7 +26,8 @@ git config core.hooksPath .githooks
 cat gitignore-additions.txt >> .gitignore
 ```
 
-On Windows, run these in Git Bash. `starter/SETUP.md` lists the requirements.
+Run these in a terminal on macOS or Linux, or in Git Bash on Windows. `starter/SETUP.md` lists
+the requirements.
 
 That installs the overlay and its prebuilt workflow commands. Those workflows read
 `docs/ai/PROJECT-CONTEXT.md` when invoked. For always-on context outside the workflows,
