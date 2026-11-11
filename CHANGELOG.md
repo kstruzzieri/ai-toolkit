@@ -8,7 +8,7 @@ what may change only in a major version.
 ## v1.0.0 — 2026-11-10
 
 First stable release. From this tag, every 1.x release keeps the promises in `README.md`
-(Versioning and compatibility). It is `v1.0.0-rc.1` plus the last two changes below; no
+(Versioning and compatibility). It is `v1.0.0-rc.1` plus the last three changes below; no
 promise changed after the candidate. "Breaking" here is relative to v0.2.0, the last
 regular release.
 
@@ -63,6 +63,10 @@ regular release.
 - CI on Windows runs the commit guard tests as well as the renderer's refusal tests, so the
   hook runs under Git for Windows' Bash on every pull request. The `windows` job is still
   not a required check.
+- CI on macOS runs only when the workflow is started by hand, no longer on every push and
+  pull request, and `green-bar-macos` is no longer a required check on `main`. The v0.2.0
+  note that both checks are required no longer holds: `green-bar`, on Linux, is the one
+  required check. `docs/DECISIONS.md` (Merging to Main) has the reason.
 - `README.md` (Versioning and compatibility) describes 1.x releases instead of 0.x.
 
 ### Known limits
