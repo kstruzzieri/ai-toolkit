@@ -557,8 +557,25 @@ archive through Bash, which drops NUL bytes (with a warning on Bash 4.4 and late
 large file in one variable, and lets strict mode flag random byte runs. Trusting Git's
 binary report instead let one `.gitattributes` line hide a key: a text file marked `binary`
 or `-diff` was committed unscanned (#26). Reading 8000 bytes keeps the check cheap on any
-file. The cost is text with an early NUL, UTF-16 included, which stays unscanned and is
-documented in `starter/SETUP.md`.
+file. The cost is text with an early NUL, which stays unscanned and is documented in
+`starter/SETUP.md`: a stray NUL near the top, or UTF-16 saved without a byte-order mark.
+
+**UTF-16 that starts with a byte-order mark is scanned, and is not converted.** Windows
+PowerShell 5.1 writes UTF-16 LE with the mark from `>` and `Out-File`, so a key redirected
+into a file there failed Git's binary test and was committed with no warning (#35). Content
+whose first two bytes are `FF FE` or `FE FF` is now text to the guard whatever NUL bytes
+follow. Every secret pattern is ASCII, and an ASCII character in UTF-16 is its own byte
+beside a NUL, so deleting the NUL bytes from the added lines leaves text the patterns match
+in either byte order. Converting with `iconv` would give the hook a dependency it does not
+otherwise have. What the deletion leaves of the mark, and of each character outside ASCII,
+is not valid UTF-8, and in a UTF-8 locale macOS grep matches nothing on a line that holds
+such a byte. The mark shares its line with the key in a one-line file, which is what a
+redirect writes. Each such byte becomes a newline, in these files only; no pattern spans a
+line, so that can neither hide a match nor make one, where deleting the bytes would join
+their neighbours. UTF-16 without the mark stays skipped, because nothing cheap tells it from
+binary and a guess would send images through the scan. The cost is a binary file that
+happens to start with those two bytes: it is scanned, and a chance match blocks the commit
+until `SKIP_SECRET_SCAN=1`.
 
 ---
 

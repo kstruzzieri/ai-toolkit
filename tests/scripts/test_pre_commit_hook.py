@@ -2,6 +2,7 @@
 
 Drives a throwaway git repo with core.hooksPath pointed at the kit's .githooks.
 """
+import codecs
 import os
 import re
 import shutil
@@ -329,13 +330,14 @@ def test_blocks_secret_in_text_that_git_calls_binary(tmp_path, name, attributes,
     [("", False), ("x" * 8100 + "\n", True)],
     ids=["nul-in-first-8000-bytes", "nul-after-8000-bytes"],
 )
-def test_scans_text_unless_a_nul_byte_is_in_its_first_8000_bytes(
+def test_scans_text_unless_it_has_an_early_nul_byte_and_no_byte_order_mark(
     tmp_path, attributes, padding, blocked
 ):
     # Git calls content binary only when a NUL byte falls in its first 8000 bytes, and
     # the guard follows that rule whatever the attributes say. An early NUL is a known
-    # limit (#26): that file is not scanned. A later NUL must not hide the file either,
-    # from Git or from grep, which reads a NUL in its input as binary and prints nothing.
+    # limit (#26): that file is not scanned, unless it starts with a UTF-16 byte-order
+    # mark (#35). A later NUL must not hide the file either, from Git or from grep,
+    # which reads a NUL in its input as binary and prints nothing.
     repo = _init_repo(tmp_path)
     (repo / ".gitattributes").write_text(attributes)
     (repo / "notes.txt").write_text(FAKE_KEY_LINE + padding + "\0\n")
@@ -343,6 +345,78 @@ def test_scans_text_unless_a_nul_byte_is_in_its_first_8000_bytes(
     res = _git(repo, "commit", "-m", "x")
     assert (res.returncode != 0) is blocked, res.stderr
     assert ("BLOCKED: possible secret in notes.txt" in res.stderr) is blocked
+
+
+UTF16 = {"le": (codecs.BOM_UTF16_LE, "utf-16-le"), "be": (codecs.BOM_UTF16_BE, "utf-16-be")}
+# The hard case: with the NUL bytes gone, the mark and every character outside ASCII are
+# left as bytes that are not valid UTF-8, and macOS grep then matches nothing on that line.
+UTF8_LOCALE = {"LC_ALL": "en_US.UTF-8"}
+
+
+def _utf16(text, order, mark=True):
+    # CRLF line endings, as Windows PowerShell 5.1 writes with > and Out-File.
+    bom, codec = UTF16[order]
+    return (bom if mark else b"") + text.replace("\n", "\r\n").encode(codec)
+
+
+@pytest.mark.parametrize("order", ["le", "be"])
+@pytest.mark.parametrize(
+    "before",
+    ["", "name = demo\n", "Schlüssel für 日本: "],
+    ids=["on-the-first-line", "on-a-later-line", "after-non-ascii-text"],
+)
+def test_blocks_secret_in_utf16_text_with_a_byte_order_mark(tmp_path, order, before):
+    # Regression (#35): UTF-16 has a NUL beside every ASCII character, so the guard read
+    # it as binary and skipped it. Windows PowerShell 5.1 writes UTF-16 LE with a
+    # byte-order mark by default, so a key redirected into a file was committed unseen.
+    repo = _init_repo(tmp_path)
+    (repo / "notes.txt").write_bytes(_utf16(before + FAKE_KEY_LINE, order))
+    _git(repo, "add", "notes.txt")
+    res = _git(repo, "commit", "-m", "x", env=UTF8_LOCALE)
+    assert res.returncode != 0, "a secret in UTF-16 text with a mark should be blocked"
+    assert "BLOCKED: possible secret in notes.txt" in res.stderr
+    assert "BLOCKED: possible secret (keyword=value) in notes.txt" in res.stderr
+
+
+@pytest.mark.parametrize("order", ["le", "be"])
+def test_strict_mode_reads_tokens_in_utf16_text(tmp_path, order):
+    # The token check reads the tokens grep prints, and macOS grep prints none from a
+    # line that holds the mark's bytes.
+    repo = _init_repo(tmp_path)
+    (repo / "app.cfg").write_bytes(_utf16("blob = " + "Ab1Cd2Ef3Gh4" * 2 + "\n", order))
+    _git(repo, "add", "app.cfg")
+    res = _git(repo, "commit", "-m", "x", env={**UTF8_LOCALE, "SECRET_SCAN_STRICT": "1"})
+    assert res.returncode != 0, "strict mode should block a token in UTF-16 text"
+    assert "BLOCKED (strict): high-entropy token in app.cfg" in res.stderr
+
+
+@pytest.mark.parametrize("order", ["le", "be"])
+def test_allows_edit_of_utf16_file_with_existing_secret(tmp_path, order):
+    # Only the lines a commit adds are scanned, in UTF-16 as in any other text. The
+    # seed commit is also the bypass: it holds a key and passes on SKIP_SECRET_SCAN=1.
+    repo = _init_repo(tmp_path)
+    held = "".join(f"option_{i} = {i}\n" for i in range(30)) + FAKE_KEY_LINE
+    (repo / "notes.txt").write_bytes(_utf16(held, order))
+    _git(repo, "add", "notes.txt")
+    res = _git(repo, "commit", "-m", "seed", env={**UTF8_LOCALE, "SKIP_SECRET_SCAN": "1"})
+    assert res.returncode == 0, f"the documented bypass should work: {res.stderr}"
+    (repo / "notes.txt").write_bytes(_utf16(held + "option_30 = 30\n", order))
+    _git(repo, "add", "notes.txt")
+    res = _git(repo, "commit", "-m", "edit", env=UTF8_LOCALE)
+    assert res.returncode == 0, f"the edit adds no key: {res.stderr}"
+    assert not res.stderr, f"a clean scan should be quiet: {res.stderr}"
+
+
+@pytest.mark.parametrize("order", ["le", "be"])
+def test_skips_utf16_text_without_a_byte_order_mark(tmp_path, order):
+    # Known limit: without the mark nothing cheap tells UTF-16 from binary, so it is
+    # skipped as binary is, and SETUP.md says so.
+    repo = _init_repo(tmp_path)
+    (repo / "notes.txt").write_bytes(_utf16(FAKE_KEY_LINE, order, mark=False))
+    _git(repo, "add", "notes.txt")
+    res = _git(repo, "commit", "-m", "x", env=UTF8_LOCALE)
+    assert res.returncode == 0, f"UTF-16 without a mark is not scanned: {res.stderr}"
+    assert not res.stderr, f"a skipped file should be quiet: {res.stderr}"
 
 
 def test_blocks_secret_replacing_binary_content(tmp_path):
