@@ -66,10 +66,13 @@ while IFS= read -r -d '' status && IFS= read -r -d '' file; do
   fi
   # grep -a: a NUL byte later in the file, or on the old side, would make grep read the
   # diff as binary and print no lines.
+  # LC_ALL=C on the first grep: it picks a line by the "+" the diff puts in front, and in
+  # a UTF-8 locale macOS grep cannot match that "+" when the byte after it is not valid
+  # UTF-8, so a line that starts with such a byte would be dropped here, unscanned.
   # tr: every pattern is ASCII, and an ASCII character in UTF-16 is its own byte beside a
   # NUL, so with the NUL bytes gone the patterns match in either byte order. Bash drops
   # them from a substitution anyway, with a warning from 4.4 on.
-  added="$("${staged_diff[@]}" --text --unified=0 -- "${paths[@]}" | grep -aE '^\+' | grep -aEv '^\+\+\+' | LC_ALL=C tr -d '\000' || true)"
+  added="$("${staged_diff[@]}" --text --unified=0 -- "${paths[@]}" | LC_ALL=C grep -aE '^\+' | grep -aEv '^\+\+\+' | LC_ALL=C tr -d '\000' || true)"
   [ -z "$added" ] && continue
   # In a UTF-8 locale macOS grep stops reading a line at a byte that is not valid UTF-8:
   # an accented letter in Latin-1 text, or what is left of a UTF-16 mark or character.

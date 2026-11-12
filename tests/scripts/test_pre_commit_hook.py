@@ -432,6 +432,20 @@ def test_blocks_secret_after_a_byte_that_is_not_valid_utf8(tmp_path):
     assert "BLOCKED: possible secret (keyword=value) in notes.txt" in res.stderr
 
 
+def test_blocks_secret_on_a_line_that_starts_with_a_byte_that_is_not_valid_utf8(tmp_path):
+    # Regression (#39): the diff puts "+" in front of an added line, and in a UTF-8 locale
+    # macOS grep cannot match that "+" when the byte after it is not valid UTF-8. The filter
+    # that picks the added lines dropped the line before anything looked for a key. An
+    # accented capital in Latin-1 text, or a bullet in Windows-1252, starts a line this way.
+    repo = _init_repo(tmp_path)
+    (repo / "notes.txt").write_bytes(("École: " + FAKE_KEY_LINE).encode("latin-1"))
+    _git(repo, "add", "notes.txt")
+    res = _git(repo, "commit", "-m", "x", env=UTF8_LOCALE)
+    assert res.returncode != 0, "a secret on a line that starts with such a byte should be blocked"
+    assert "BLOCKED: possible secret in notes.txt" in res.stderr
+    assert "BLOCKED: possible secret (keyword=value) in notes.txt" in res.stderr
+
+
 def test_strict_mode_reads_tokens_after_a_byte_that_is_not_valid_utf8(tmp_path):
     # The token check reads the tokens grep prints, and macOS grep prints none from such
     # a byte to the end of its line.
