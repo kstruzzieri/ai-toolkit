@@ -419,6 +419,46 @@ def test_skips_utf16_text_without_a_byte_order_mark(tmp_path, order):
     assert not res.stderr, f"a skipped file should be quiet: {res.stderr}"
 
 
+def test_blocks_secret_after_a_byte_that_is_not_valid_utf8(tmp_path):
+    # Regression (#39): in a UTF-8 locale macOS grep stops reading a line at a byte that is
+    # not valid UTF-8, so a key after an accented letter in Latin-1 text was committed
+    # unseen. The same commit was blocked on Linux, and on macOS in the C locale.
+    repo = _init_repo(tmp_path)
+    (repo / "notes.txt").write_bytes(("clé: " + FAKE_KEY_LINE).encode("latin-1"))
+    _git(repo, "add", "notes.txt")
+    res = _git(repo, "commit", "-m", "x", env=UTF8_LOCALE)
+    assert res.returncode != 0, "a secret after a byte that is not valid UTF-8 should be blocked"
+    assert "BLOCKED: possible secret in notes.txt" in res.stderr
+    assert "BLOCKED: possible secret (keyword=value) in notes.txt" in res.stderr
+
+
+def test_strict_mode_reads_tokens_after_a_byte_that_is_not_valid_utf8(tmp_path):
+    # The token check reads the tokens grep prints, and macOS grep prints none from such
+    # a byte to the end of its line.
+    repo = _init_repo(tmp_path)
+    (repo / "app.cfg").write_bytes(("clé = " + "Ab1Cd2Ef3Gh4" * 2 + "\n").encode("latin-1"))
+    _git(repo, "add", "app.cfg")
+    res = _git(repo, "commit", "-m", "x", env={**UTF8_LOCALE, "SECRET_SCAN_STRICT": "1"})
+    assert res.returncode != 0, "strict mode should block a token after such a byte"
+    assert "BLOCKED (strict): high-entropy token in app.cfg" in res.stderr
+
+
+def test_allows_edit_of_latin1_file_with_existing_secret(tmp_path):
+    # Only the lines a commit adds are scanned, and a line that is not valid UTF-8 and
+    # holds no key passes without a word from grep, tr or Bash.
+    repo = _init_repo(tmp_path)
+    held = "".join(f"réglage_{i} = {i}\n" for i in range(30)) + "clé: " + FAKE_KEY_LINE
+    (repo / "notes.txt").write_bytes(held.encode("latin-1"))
+    _git(repo, "add", "notes.txt")
+    res = _git(repo, "commit", "-m", "seed", env={**UTF8_LOCALE, "SKIP_SECRET_SCAN": "1"})
+    assert res.returncode == 0, f"the documented bypass should work: {res.stderr}"
+    (repo / "notes.txt").write_bytes((held + "réglage_30 = 30\n").encode("latin-1"))
+    _git(repo, "add", "notes.txt")
+    res = _git(repo, "commit", "-m", "edit", env=UTF8_LOCALE)
+    assert res.returncode == 0, f"the edit adds no key: {res.stderr}"
+    assert not res.stderr, f"a clean scan should be quiet: {res.stderr}"
+
+
 def test_blocks_secret_replacing_binary_content(tmp_path):
     # Git calls a change binary when either side is. The new text is scanned, and the
     # old side's NUL bytes, now in the diff, must not make grep read it as binary.
