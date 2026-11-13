@@ -362,8 +362,15 @@ def _utf16(text, order, mark=True):
 @pytest.mark.parametrize("order", ["le", "be"])
 @pytest.mark.parametrize(
     "before",
-    ["", "name = demo\n", "Schlüssel für 日本: "],
-    ids=["on-the-first-line", "on-a-later-line", "after-non-ascii-text"],
+    # 日 has no NUL byte in UTF-16; these lengths straddle the 8000-byte NUL sample.
+    ["", "name = demo\n", "Schlüssel für 日本: ", "日" * 3998, "日" * 3999],
+    ids=[
+        "on-the-first-line",
+        "on-a-later-line",
+        "after-non-ascii-text",
+        "first-nul-inside-sample",
+        "first-nul-outside-sample",
+    ],
 )
 def test_blocks_secret_in_utf16_text_with_a_byte_order_mark(tmp_path, order, before):
     # Regression (#35): UTF-16 has a NUL beside every ASCII character, so the guard read
