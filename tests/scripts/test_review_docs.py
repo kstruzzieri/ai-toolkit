@@ -248,3 +248,24 @@ def test_plan_feature_states_the_whole_unreviewed_condition():
             and "`sensitive_paths` is not empty" in p
             for p in paragraphs
         ), path
+
+
+def test_core_review_records_an_unreviewed_baseline_as_loaded():
+    # The shipped section 7 is unreviewed, not unanswered: a `missing:` line would
+    # block a verdict the renderer lets stand.
+    record = _section(CORE_REVIEW.read_text(), "Report record")
+    paragraph = next(p for p in record.split("\n\n") if "as a `loaded:` line" in p)
+    assert "unreviewed" in paragraph
+    assert "not a `missing:` line" in paragraph
+
+
+def test_report_format_describes_the_unreviewed_outcome():
+    text = (REPO_ROOT / "starter" / "docs" / "ai" / "report-format.md").read_text()
+    assert "Sensitivity status: unreviewed" in text
+    assert "does not block" in text
+
+
+def test_setup_says_an_untouched_install_can_pass():
+    text = (REPO_ROOT / "starter" / "SETUP.md").read_text()
+    assert "Sensitivity status: unreviewed" in text
+    assert "a report cannot pass" not in text

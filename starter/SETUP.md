@@ -117,11 +117,14 @@ Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (nam
 
 Answer section 7, Data sensitivity, even if the answer is that the project holds no such data.
 Section 7 also names the AI policy that applies to the project: link it, or say none applies.
-Until it is answered, every workflow opens its answer with a `Context gaps:` line naming it, and
-a report cannot pass. `/ai-commit-msg` prints that line above the message; leave it out of the
-commit.
+The shipped section 7 holds the line `Sensitivity status: unreviewed`, so an untouched install
+still works: the configured `sensitive_paths` and `review_escalators` apply, a report can pass, and
+it carries a notice that data sensitivity is unreviewed and does not establish that sensitive data is
+absent. Every workflow opens its answer with a `Context gaps:` line saying so. To clear the notice,
+write your answer in section 7 and delete the status line and the `Fill in:` prompt.
+`/ai-commit-msg` prints that line above the message; leave it out of the commit.
 
-If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`. Answer its `## Data sensitivity` section and keep that heading: the report renderer reads it, and a report cannot pass until one of the two files answers.
+If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`. Answer its `## Data sensitivity` section and keep that heading: the report renderer reads it. Its template also holds `Sensitivity status: unreviewed`; until one of the two files answers, reports carry the unreviewed notice, and an answer in either file clears it.
 
 VS Code applies `.github/copilot-instructions.md` to Copilot Chat only while the setting
 `github.copilot.chat.codeGeneration.useInstructionFiles` is enabled (it is by default).
@@ -318,9 +321,12 @@ without following symlinks, so there the renderer cannot read section 7 or embed
 every verdict stays blocked, and its output says so.
 
 The renderer derives the verdict from the findings and from any declared missing context,
-and shows a banner whenever that differs from the assistant's stated verdict. It also blocks
-the verdict, as missing context does, until `docs/ai/PROJECT-CONTEXT.md` section 7 or
-`.github/copilot-instructions.md` says what data here is sensitive, or that none exists. It
+and shows a banner whenever that differs from the assistant's stated verdict. It also reads
+`docs/ai/PROJECT-CONTEXT.md` section 7 and `.github/copilot-instructions.md`. An answer in either
+lets the verdict stand; while the shipped `Sensitivity status: unreviewed` line stands and
+`sensitive_paths` lists at least one glob, the verdict also stands but the page and stderr carry a
+notice that data sensitivity is unreviewed. Anything else blocks the verdict, as missing context
+does. It
 derives **no** escalation triggers — it cannot see which files the run touched, so it makes no
 claim about what did or did not fire. Apply the pack's escalation triggers yourself.
 

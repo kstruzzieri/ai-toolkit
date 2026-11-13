@@ -89,6 +89,8 @@ disagreement when the two differ. Anything the reviewer could not evaluate belon
 the same floor while `PROJECT-CONTEXT.md` section 7, or the Copilot file used in its place,
 does not answer what data is sensitive, even if the record omits it.
 
+There are three outcomes, in this order. An answer in section 7, or in the Copilot file, lets the verdict stand with no notice. Otherwise, while `Sensitivity status: unreviewed` stands in either file and `sensitive_paths` lists at least one glob, the verdict is derived as usual and the page and stderr carry a notice that data sensitivity is unreviewed and that the verdict does not establish that sensitive data is absent. In that state write a `loaded:` line for the baseline, not a `missing:` line. Anything else, including a status line beside `sensitive_paths: []`, is unanswered and blocks as above.
+
 The renderer derives **no escalation triggers** — it cannot see which files the run
 touched, so the triggers in this directory and in `ai-kit.yaml` remain yours to apply.
 

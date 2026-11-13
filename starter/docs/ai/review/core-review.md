@@ -13,6 +13,7 @@ Also provide `docs/ai/safety-rules.md`, `docs/ai/ai-kit.yaml`, and section 7 of 
 - Review is read-only by default. Do not edit files or update external systems while reviewing.
 - Read-only operations can disclose secrets. Apply the safe-diagnostics rule in `docs/ai/safety-rules.md` before every tool call: do not dump the process environment or credential stores. Use only necessary, named, safe checks; a necessary credential check returns presence or absence only. Synthetic data and empty `sensitive_paths` do not authorize host-secret access.
 - `sensitive_paths: []` only says no globs are configured. Whether none apply is answered in `docs/ai/PROJECT-CONTEXT.md` section 7, or the guidance used in its place. If that section still holds its `Fill in:` prompt or was not provided, data sensitivity is unknown: say so, and do not conclude that none apply.
+- One exception to the previous bullet. If section 7, or the guidance used in its place, holds the line `Sensitivity status: unreviewed`, and `sensitive_paths` lists at least one glob, nobody has assessed what data is sensitive but safeguards are configured. Call data sensitivity unreviewed, apply the configured safeguards, and do not conclude that sensitive data is absent. The order is: an answer in section 7 or the guidance used in its place first, then unreviewed with a populated list, then unknown. A status line beside `sensitive_paths: []` is unknown, not unreviewed.
 - Declare the review target and fixed point. For a branch or pull request, compare against its merge base. For a working tree, inspect staged, unstaged, and untracked changes.
 - Read the stated specification and the repository's documented standards before judging the implementation. If either is unavailable, say so instead of inventing requirements.
 - Report only actionable findings backed by the code. Give the exact file path and line number or tight symbol location.
@@ -154,6 +155,8 @@ missing context floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Cri
 findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
 The renderer also checks the current section 7 independently; still declare the gap in
 the record so a reader knows what was missing during the review.
+
+While section 7 holds `Sensitivity status: unreviewed` and `sensitive_paths` lists at least one glob, record the baseline as a `loaded:` line that names section 7 and says it is unreviewed, not a `missing:` line. A `missing:` line for data sensitivity would block a verdict the renderer lets stand. Keep `missing:` for guidance that is unavailable and for anything that stopped you evaluating a finding. The renderer then prints a notice beside the verdict that data sensitivity is unreviewed; it does not say that sensitive data is absent.
 
 ### Screenshots for UI/UX findings
 
