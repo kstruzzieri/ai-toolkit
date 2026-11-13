@@ -394,6 +394,133 @@ def test_a_root_ancestor_swap_cannot_supply_an_outside_answer(tmp_path, monkeypa
     assert result == 1
 
 
+UNREVIEWED_SECTION_7 = ("## 7. Data sensitivity\n\nSensitivity status: unreviewed\n\n"
+                        "> **Fill in:** What data is sensitive?\n")
+COPILOT_UNREVIEWED = ("## Data sensitivity\n\nSensitivity status: unreviewed\n\n"
+                      "> **Fill in:** What data is sensitive?\n")
+SOME_GLOBS = 'sensitive_paths:\n  - "**/.env"\n'
+NO_GLOBS = "sensitive_paths: []\n"
+
+
+@pytest.mark.parametrize(("body", "state"), [
+    ("Sensitivity status: unreviewed\n\n> **Fill in:** What?\n", "unreviewed"),
+    ("Sensitivity status: unreviewed\n\nWe hold client survey data.\n", "unreviewed"),
+    ("> **Fill in:** What?\n", "unanswered"),
+    ("We hold client survey data.\n", "answered"),
+    ("", "unanswered"),
+    ("<!-- Sensitivity status: unreviewed -->\n\n> **Fill in:** What?\n", "unanswered"),
+    # Reformatted by a person: still a status line, with the prompt gone too.
+    ("**sensitivity status: UNREVIEWED.**\n", "unreviewed"),
+    ("**Sensitivity status:** unreviewed\n", "unreviewed"),
+    ("- _Sensitivity status_: unreviewed\n", "unreviewed"),
+    ("> Sensitivity status: unreviewed\r\n\r\n> **Fill in:** What?\r\n", "unreviewed"),
+    # The value deleted and the prompt gone: a damaged status line is not an answer.
+    ("Sensitivity status:\n", "unanswered"),
+    ("**Sensitivity status:**\n", "unanswered"),
+    ("Sensitivity status:\n\nWe hold client survey data.\n", "answered"),
+    # Only a complete line is a status line. Prose that mentions it stays an answer.
+    ('Survey data lives in data/clients/. The note calls the first state '
+     '"Sensitivity status: unreviewed".\n', "answered"),
+    ("Sensitivity status: reviewed 2026-11-12, no regulated data.\n", "answered"),
+])
+def test_one_guidance_file_reads_as_one_of_three_states(tmp_path, body, state):
+    rr = _load_module()
+    _setup(tmp_path)
+    (tmp_path / CONTEXT_FILE).write_bytes(f"## 7. Data sensitivity\n\n{body}".encode())
+    assert rr._sensitivity_section_state(
+        tmp_path, CONTEXT_FILE.as_posix(), "## 7. Data sensitivity", []) == state
+
+
+@pytest.mark.parametrize(("main_file", "copilot", "manifest", "state"), [
+    (UNREVIEWED_SECTION_7, None, SOME_GLOBS, "unreviewed"),
+    (UNREVIEWED_SECTION_7, COPILOT_ANSWER, SOME_GLOBS, "answered"),
+    (ANSWERED_SECTION_7, COPILOT_UNREVIEWED, SOME_GLOBS, "answered"),
+    (None, COPILOT_UNREVIEWED, SOME_GLOBS, "unreviewed"),
+    (UNFILLED_SECTION_7, COPILOT_UNREVIEWED, SOME_GLOBS, "unreviewed"),
+    (UNFILLED_SECTION_7, None, SOME_GLOBS, "unanswered"),
+    (UNREVIEWED_SECTION_7, None, NO_GLOBS, "unguarded"),
+    (UNREVIEWED_SECTION_7, COPILOT_ANSWER, NO_GLOBS, "answered"),
+])
+def test_two_guidance_files_combine_in_one_order(tmp_path, main_file, copilot, manifest, state):
+    # main_file None means the file is deleted; copilot None means it was never created.
+    rr = _load_module()
+    _setup(tmp_path, manifest=manifest)
+    if main_file is None:
+        (tmp_path / CONTEXT_FILE).unlink()
+    else:
+        (tmp_path / CONTEXT_FILE).write_text(main_file, encoding="utf-8")
+    if copilot is not None:
+        adapter = tmp_path / ".github" / "copilot-instructions.md"
+        adapter.parent.mkdir()
+        adapter.write_text(copilot, encoding="utf-8")
+    assert rr.sensitivity_state(tmp_path, rr.read_sensitive_globs(manifest)) == state
+
+
+def _unreviewed_project(tmp_path, body=GOOD, manifest=SOME_GLOBS):
+    rec = _setup(tmp_path, body=body, manifest=manifest)
+    (tmp_path / CONTEXT_FILE).write_text(UNREVIEWED_SECTION_7, encoding="utf-8")
+    return rec
+
+
+@pytest.mark.parametrize("mode", [["--validate"], []], ids=["validate", "render"])
+def test_an_unreviewed_project_approves_and_says_so(tmp_path, mode):
+    rr = _load_module()
+    rec = _unreviewed_project(tmp_path)
+
+    result = _run(*mode, str(rec), "--root", str(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    assert rr.UNREVIEWED_NOTICE in result.stderr
+
+
+def test_the_unreviewed_notice_leaves_validate_stdout_unchanged(tmp_path):
+    answered = tmp_path / "answered"
+    unreviewed = tmp_path / "unreviewed"
+    answered.mkdir()
+    unreviewed.mkdir()
+    rec_a = _setup(answered, manifest=SOME_GLOBS)
+    rec_u = _unreviewed_project(unreviewed)
+
+    out_a = _run("--validate", str(rec_a), "--root", str(answered)).stdout
+    out_u = _run("--validate", str(rec_u), "--root", str(unreviewed)).stdout
+
+    assert out_u == out_a.replace(str(rec_a), str(rec_u))
+
+
+def test_unreviewed_with_an_empty_list_blocks_and_names_the_list(tmp_path):
+    rr = _load_module()
+    rec = _unreviewed_project(tmp_path, manifest=NO_GLOBS)
+
+    result = _run("--validate", str(rec), "--root", str(tmp_path))
+
+    assert result.returncode == 1
+    assert "derived verdict NEEDS_HUMAN_REVIEW" in result.stdout
+    assert "sensitive_paths" in result.stderr
+    assert rr.UNREVIEWED_NOTICE not in result.stderr
+
+
+def test_a_declared_gap_still_blocks_an_unreviewed_project(tmp_path):
+    rr = _load_module()
+    rec = _unreviewed_project(tmp_path, body=MISSING_CONTEXT)
+
+    result = _run("--validate", str(rec), "--root", str(tmp_path))
+
+    assert result.returncode == 1
+    assert rr.UNREVIEWED_NOTICE in result.stderr
+
+
+def test_unreviewed_without_secure_opens_still_names_the_platform(tmp_path, monkeypatch, capsys):
+    rr = _load_module()
+    rec = _unreviewed_project(tmp_path)
+    monkeypatch.setattr(rr.os, "O_NOFOLLOW", 0)
+
+    assert rr.main(["--validate", str(rec), "--root", str(tmp_path)]) == 1
+
+    err = capsys.readouterr().err
+    assert "cannot open files without following symlinks" in err
+    assert rr.UNREVIEWED_NOTICE not in err
+
+
 def test_a_guidance_directory_does_not_leak_a_descriptor(tmp_path, monkeypatch):
     rr = _load_module()
     _setup(tmp_path)
@@ -411,8 +538,8 @@ def test_a_guidance_directory_does_not_leak_a_descriptor(tmp_path, monkeypatch):
     monkeypatch.setattr(rr.os, "open", track_open)
     monkeypatch.setattr(rr.os, "supports_dir_fd", rr.os.supports_dir_fd | {track_open})
 
-    assert not rr._answered_sensitivity_section(
-        tmp_path, CONTEXT_FILE.as_posix(), "## 7. Data sensitivity", [])
+    assert rr._sensitivity_section_state(
+        tmp_path, CONTEXT_FILE.as_posix(), "## 7. Data sensitivity", []) == "unanswered"
     assert opened
     for fd in set(opened):
         with pytest.raises(OSError, match="Bad file descriptor"):
