@@ -150,6 +150,38 @@ def test_the_next_key_after_a_column_zero_comment_still_ends_the_list():
     assert rr.read_sensitive_globs(text) == ["data/clients/**"]
 
 
+def test_unindented_entries_are_read():
+    """Entries level with the key are valid YAML, and the shape a default YAML dump
+    writes. They ended the scan as if a key, so a populated list failed as having no
+    entries, with advice to write '[]' -- toward switching redaction off."""
+    rr = _load_module()
+    text = 'sensitive_paths:\n- "data/clients/**"\n- secrets/*\n'
+    assert rr.read_sensitive_globs(text) == ["data/clients/**", "secrets/*"]
+
+
+def test_the_next_key_after_unindented_entries_still_ends_the_list():
+    """The next key's entries are unindented too; only the key line tells them apart."""
+    rr = _load_module()
+    text = ("sensitive_paths:\n- data/clients/**\n"
+            'destructive_command_patterns:\n- "rm -rf"\n')
+    assert rr.read_sensitive_globs(text) == ["data/clients/**"]
+
+
+def test_unindented_entries_and_first_column_comments_mix():
+    rr = _load_module()
+    text = ("sensitive_paths:\n# regulated data below\n- data/clients/**\n"
+            "# - data/archive/**\n- secrets/*\n")
+    assert rr.read_sensitive_globs(text) == ["data/clients/**", "secrets/*"]
+
+
+def test_an_unindented_bare_dash_is_rejected_rather_than_ending_the_list():
+    """A lone '-' is an empty entry, not a key. Read as the end of the list, it would
+    drop every entry after it with no error."""
+    rr = _load_module()
+    with pytest.raises(rr.ManifestError, match="unsupported structure"):
+        rr.read_sensitive_globs("sensitive_paths:\n- data/clients/**\n-\n- secrets/*\n")
+
+
 def test_an_entry_reducing_to_empty_is_rejected():
     """'  - # not configured yet' used to yield the glob '', which passed the
     not-globs guard and matched nothing -- redaction silently off."""

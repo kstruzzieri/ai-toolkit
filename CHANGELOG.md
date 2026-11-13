@@ -14,6 +14,9 @@ what may change only in a major version.
   they matched were not redacted. A comment line is now skipped at any indentation, and a
   list that opens with one no longer fails as having no entries. The next top-level key
   still ends the list.
+- The renderer also reads `sensitive_paths` entries that are not indented, which is valid
+  YAML and the layout a default YAML dump writes. Such a list failed as having no entries,
+  with advice to write `sensitive_paths: []`, which turns redaction off.
 
 ## v1.0.1 — 2026-11-11
 

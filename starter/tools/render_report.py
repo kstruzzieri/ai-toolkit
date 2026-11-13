@@ -459,8 +459,8 @@ def _read_glob_scalar(text: str) -> str:
 def read_sensitive_globs(manifest_text: str) -> list[str]:
     """Read `sensitive_paths` from ai-kit.yaml under an explicit supported subset.
 
-    Supported: `sensitive_paths: []`, or `sensitive_paths:` followed by indented
-    `- entry` lines with optional inline comments and surrounding quotes, and
+    Supported: `sensitive_paths: []`, or `sensitive_paths:` followed by `- entry`
+    lines, indented or not, with optional inline comments and surrounding quotes, and
     optional whole-line `#` comments, at any indentation, between entries. Anything else
     raises rather than returning an empty list, because an empty list silently
     disables redaction — the exact failure this guard exists to prevent. An entry
@@ -501,7 +501,9 @@ def read_sensitive_globs(manifest_text: str) -> list[str]:
         # Before the indentation test: a comment at column zero is not the next key.
         if not entry or entry.startswith("#"):
             continue
-        if not raw2.startswith((" ", "\t")):
+        # An unindented line is the next key unless it is itself an entry. A lone "-"
+        # counts, so it raises below rather than ending the list above later entries.
+        if not raw2.startswith((" ", "\t")) and entry.split()[0] != "-":
             break
         if not entry.startswith("- "):
             raise ManifestError(
