@@ -257,6 +257,7 @@ def test_core_review_records_an_unreviewed_baseline_as_loaded():
     paragraph = next(p for p in record.split("\n\n") if "as a `loaded:` line" in p)
     assert "unreviewed" in paragraph
     assert "not a `missing:` line" in paragraph
+    assert "the guidance used in its place" in paragraph
 
 
 def test_report_format_describes_the_unreviewed_outcome():

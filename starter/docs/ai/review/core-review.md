@@ -47,7 +47,9 @@ Dimensions:
    missing authorization check, secrets in code or logs, unsafe deserialization, open redirect,
    or data exposure beyond what is necessary? Check whether any path touched by the change appears
    in the sensitive_paths list in ai-kit.yaml. An empty list settles nothing unless section 7 names
-   the sensitive data or says none exists.
+   the sensitive data or says none exists. If neither section 7 nor the guidance used in its place
+   answers, but one holds `Sensitivity status: unreviewed` and the list is not empty, data
+   sensitivity is unreviewed: apply the configured safeguards and do not read that as an answer.
 
 5. Error handling and edge cases
    Does the change handle errors explicitly, or does it swallow exceptions silently? Are error messages
@@ -149,14 +151,15 @@ Your verdict goes in `ai_stated_verdict`. It is **recorded and compared**, never
 declare missing, and renders a disagreement banner when the two differ.
 
 Declare everything you could not evaluate as a `missing:` line under `## Context`. That
-includes data sensitivity while section 7 is unanswered, even when the diff looks unrelated
+includes data sensitivity while section 7 is unanswered (unless the state is unreviewed, below), even when the diff looks unrelated
 to sensitive data. Any
 missing context floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Critical
 findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
 The renderer also checks the current section 7 independently; still declare the gap in
-the record so a reader knows what was missing during the review.
+the record so a reader knows what was missing during the review, unless the state is
+unreviewed, below.
 
-While section 7 holds `Sensitivity status: unreviewed` and `sensitive_paths` lists at least one glob, record the baseline as a `loaded:` line that names section 7 and says it is unreviewed, not a `missing:` line. A `missing:` line for data sensitivity would block a verdict the renderer lets stand. Keep `missing:` for guidance that is unavailable and for anything that stopped you evaluating a finding. The renderer then prints a notice beside the verdict that data sensitivity is unreviewed; it does not say that sensitive data is absent.
+While neither section 7 nor the guidance used in its place answers, either one holds `Sensitivity status: unreviewed`, and `sensitive_paths` lists at least one glob, record the baseline as a `loaded:` line that names the file holding the status line and says it is unreviewed, not a `missing:` line. A `missing:` line for data sensitivity would block a verdict the renderer lets stand. Keep `missing:` for guidance that is unavailable and for anything that stopped you evaluating a finding. The renderer then prints a notice beside the verdict that data sensitivity is unreviewed; it does not say that sensitive data is absent.
 
 ### Screenshots for UI/UX findings
 

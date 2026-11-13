@@ -115,13 +115,14 @@ any `missing:` line floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and
 findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
 Under-reporting missing context is the most consequential error you can make in a record.
 The renderer also checks the current `PROJECT-CONTEXT.md` section 7, or an answered
-Copilot-only adapter when that section is unfilled. If neither answers, it adds a blocking
+Copilot-only adapter when that section is unfilled. If neither answers, and the state is not unreviewed (below), it adds a blocking
 gap even when the record omits it and prints the gap to stderr. A file that is absent,
 unreadable, or matches `sensitive_paths` cannot answer, and the renderer does not open a
 sensitive one. The check does not verify whether an answer is true; keep the `missing:`
-line in the record so its context is readable on its own.
+line in the record so its context is readable on its own, unless the state is unreviewed, below.
 
 The check has three outcomes, in this order. An answer in either file passes it. Otherwise, if either file holds `Sensitivity status: unreviewed` and `sensitive_paths` lists at least one glob, the state is unreviewed: the gap does not block, the derived verdict and exit status are unchanged, and the renderer prints a notice beside the verdict and on stderr, in normal and `--validate` runs. The notice says data sensitivity is unreviewed and that the verdict does not establish that sensitive data is absent. Record that baseline as a `loaded:` line, not a `missing:` line; a `missing:` line you write still blocks. Anything else, including a status line beside `sensitive_paths: []`, is unanswered and blocks.
+
 Safe in-repository symlinks can answer, but a symlink swap cannot redirect the read after
 classification. If the platform lacks secure no-follow filesystem opens, including on
 Windows, neither file can answer and approval stays blocked; run the renderer under WSL or
