@@ -7,7 +7,42 @@ what may change only in a major version.
 
 ## Unreleased
 
+### Breaking
+
+Both cases close a safety gap, as `README.md` (Versioning and compatibility) allows in a
+minor release. No shipped v1.0 template contains the label, so no existing install is
+expected to hold either input. For both, write the answer in section 7 and delete the
+status line.
+
+- A section 7 whose only visible text is the bare label `Sensitivity status:` used to
+  read as answered and now blocks, as an unanswered section 7 does.
+- A section 7 that holds the complete line `Sensitivity status: unreviewed` beside a
+  written answer used to read as answered and now reads as unreviewed. That shows the
+  notice below and, with an empty `sensitive_paths`, blocks.
+
 ### Changes
+
+- An untouched install can now approve a review. Section 7 of `PROJECT-CONTEXT.md` and the
+  Copilot instructions ship with the line `Sensitivity status: unreviewed`, and a review
+  that finds nothing blocking derives `APPROVE` on the shipped defaults. Answered beats
+  unreviewed beats unanswered, across both files, in the renderer, in chat and in records.
+- Every unreviewed result says so. The renderer prints "Project data sensitivity is
+  unreviewed. Configured safeguards apply; this verdict does not establish that sensitive
+  data is absent." beside the verdict on the page and on stderr, in normal and
+  `--validate` runs. It changes neither the verdict nor the exit status. Workflow answers
+  carry the chat entry `project data sensitivity unreviewed; kit safeguards apply`, and a
+  review record names the baseline in a `loaded:` line instead of a `missing:` line.
+- Unreviewed needs at least one `sensitive_paths` glob. With the status line and
+  `sensitive_paths: []`, the section is unanswered and blocks.
+- `ai-kit.yaml` ships active `sensitive_paths` for common secret and data files and
+  `review_escalators` for authentication, cryptography and migration directories.
+  Directories and generic formats such as `data/**`, `*.csv` or `*.json` ship as commented
+  suggestions, because they would escalate ordinary diffs.
+- `safety-rules.md` and `docs/SAFETY.md` gain guidance for working while data sensitivity
+  is unreviewed.
+- To clear the notice, write the answer in section 7 (a draft is in the comment there),
+  delete the status line and the `Fill in:` prompt, and refine the globs in `ai-kit.yaml`.
+  An upgrade offers the new templates as sidecars where files were edited.
 
 - The report renderer no longer stops reading `sensitive_paths` at a comment that starts
   in the first column. Entries after such a comment were dropped with no error, so paths

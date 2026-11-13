@@ -26,7 +26,7 @@ which was reviewed and rejected.
 | Tool ships in `starter/tools/` | `install-overlay.sh` and `SETUP.md` copy only `starter/.` — v2 shipped adopters nothing |
 | **All trigger derivation removed** | The renderer cannot see the changed-file set. A "not met" trigger derived from finding locations reads as checked but is not. Model-supplied `changed_paths` would relocate the same fail-open, not close it |
 | Declared missing context produces `NEEDS_HUMAN_REVIEW` | `review-rubric.md` ends with "treat it as a block". v2 derived `APPROVE` with context missing |
-| The renderer checks section 7 independently of the record | A model that skips the skill can omit `missing:` and derive `APPROVE` while the shipped sensitivity prompt is unanswered. The check uses the current checkout; it detects an unfinished prompt, not whether an answer is true. A Copilot-only adapter may supply the answer when section 7 remains unfilled |
+| The renderer checks section 7 independently of the record | A model that skips the skill can omit `missing:` and derive `APPROVE` while the shipped sensitivity prompt is unanswered. The check uses the current checkout; it tells an answer, the shipped unreviewed baseline and an unfinished prompt apart, and does not judge whether an answer is true. Answered beats unreviewed beats unanswered across both files; only unanswered blocks. A Copilot-only adapter may supply the answer when section 7 remains unfilled |
 | That check is not the trigger derivation removed above | Triggers fell because the input was incomplete or model-supplied, and a "not met" reads as checked. This reads fixed paths under `--root`, takes nothing from the record, and only ever says "no answer found", never "checked, none apply" |
 | An absent or unreadable guidance file blocks the verdict; it neither exits 2 nor passes | A missing manifest exits 2 because it disables redaction, but nothing here is unsafe to render, and an exit 2 would also hide the other file's answer. A pass would let deleting the template clear what filling it in must clear. "An absent `docs/ai/` file is not a finding" still holds: the renderer adds one `missing:` line and no finding, and a repository without the overlay exits 2 on the manifest first |
 | A guidance file that is sensitive, or resolves outside the repository, is not opened, so it cannot answer | Otherwise a file the project marked sensitive is read and its contents decide the verdict, breaking "redaction runs before any file read". Marking a guidance file sensitive therefore blocks every record, which already contradicts the kit: those files are loaded as context |
@@ -149,9 +149,42 @@ left as shipped.
 | Section 7's prompt does not contain the word "none" | It said `state "none."` beside the shipped `sensitive_paths: []`. On a project with every section unfilled, runs quoted it back as "confirmed as none". With it reworded, the claims stopped in live runs; wrapper wording alone either left some or cost skipped packs |
 | The line opens the answer, above the workflow's own format | "Follow it exactly" plus a pack's fixed sections beat a line the pack does not list |
 | The workflow source is named last, and followed "below that line" | Named first, it was skipped once the rules under it grew, and the answer lost the pack's format. Read last with no tie to the line, its format could still drop the line |
-| `sensitive_paths: []` is not an answer; section 7, or the guidance used in its place, is | Reviews noted the empty list and concluded none apply, in a project that never answered. The Copilot-only setup path leaves `PROJECT-CONTEXT.md` unfilled on purpose, hence "the guidance used in its place" |
-| Unanswered section 7 is a `missing:` line, so a record reads `NEEDS_HUMAN_REVIEW` until someone answers it, even on a diff far from any data | Silence reads as considered. The cost is one edit: state the data, or that there is none |
+| `sensitive_paths: []` is not an answer, and is not safeguards either; section 7, or the guidance used in its place, is the answer | Reviews noted the empty list and concluded none apply, in a project that never answered. The Copilot-only setup path leaves `PROJECT-CONTEXT.md` unfilled on purpose, hence "the guidance used in its place". An unreviewed section 7 beside an empty list is unanswered, so "safeguards apply" is never claimed where none are configured |
+| Unanswered section 7 is a `missing:` line, so a record reads `NEEDS_HUMAN_REVIEW` until someone answers it, even on a diff far from any data. Unanswered means no answer and no status line, or a status line with an empty `sensitive_paths`. The shipped template is unreviewed, which is a third state and not a `missing:` line | Silence reads as considered. The cost is one edit: state the data, or that there is none, or keep the unreviewed baseline and accept the notice |
 | No sentinel comment in `ai-kit.yaml` marks the list as unconsidered | The sentinel's absence would have to mean "considered, none". `ai-kit.yaml` is a template: `--upgrade` leaves an edited copy alone and offers the kit's version as a `.kit-new` sidecar, so until someone merges it the list would read as settled. A comment also does not survive a YAML round trip. Section 7 already asks the question and fails closed |
+
+### Unreviewed data sensitivity
+
+A fresh install ships section 7 as `Sensitivity status: unreviewed`, with default globs in
+`ai-kit.yaml`. A review can approve on those, with a notice that nobody has assessed the
+project's data. These rules keep that from becoming a way to claim absence.
+
+| Decision | What it prevents |
+|---|---|
+| A status line marks the shipped baseline; its absence alone never answers | Absence reading as "considered", the reason the manifest sentinel was rejected |
+| The visible body of section 7 ships as the status line and the prompt only | Shipped text counting as an answer once the markers are deleted. The draft answer lives in the comment, which is stripped before the section is read |
+| Answered beats unreviewed beats unanswered, across both files, on every surface | The renderer, chat and a record disagreeing about one project |
+| Unreviewed needs a non-empty `sensitive_paths` | Approving with "safeguards apply" when none are configured |
+| The renderer prints the notice on stderr and on the page, in normal and `--validate` runs, and never changes the verdict or exit status | A mark absent from CI output and from `--validate`, which prints no page; or a notice that blocks the install it is meant to unblock |
+| Directories and generic formats ship as suggestions, in comments inside each list | Escalation on ordinary diffs, the barrier moving instead of going |
+| Plain prose stays a valid answer; no status keyword is required | A major-version break of the pinned 1.x cases |
+| The Copilot template carries the same status line | One harness reading unknown where the others read unreviewed |
+| Only a complete line is a status line, read through bold, case and list markers | A bolded label reading as an answer once the prompt is gone; an answer that quotes the status mid-sentence losing its answered state |
+| The status label with its value deleted is not an answer | A half-deleted status line clearing the notice with nothing written |
+
+Two inputs are stricter than in v1.0, and both are listed under Breaking in the
+changelog. A section 7 whose only visible text is the bare label `Sensitivity status:`
+read as answered and now blocks. A section 7 holding the complete line
+`Sensitivity status: unreviewed` beside a written answer read as answered and now reads as
+unreviewed, which shows the notice and, with an empty `sensitive_paths`, blocks. Either way,
+write the answer and delete the status line. No shipped v1.0 template contains that label,
+so no existing install is expected to hold either input. The change is otherwise additive:
+the pinned cases (prose answers, a lone prompt) behave as before.
+
+The guarantee that clearing the notice is deliberate covers whole lines and blocks, not
+partial edits. Deleting only the words `Fill in:` leaves the prompt's questions as visible
+text, which reads as an answer, in v1.0 as well. It cannot be closed while any remaining
+text counts as an answer, which the compatibility pin requires.
 
 ---
 

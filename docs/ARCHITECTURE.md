@@ -130,7 +130,7 @@ This is the layer's reason to exist, not an implementation detail:
 |---|---|
 | findings, severities, locations, descriptions | severity counts and the verdict, from the supplied severities |
 | `ai_stated_verdict` | whether that verdict matches the derived gate |
-| the current section 7 answer, or a Copilot-only adapter answer | whether an omitted data-sensitivity gap still blocks the verdict |
+| the current section 7 answer, or a Copilot-only adapter answer | whether data sensitivity is answered, unreviewed (the shipped baseline, with the notice) or unanswered (blocks), including when the record omits the gap |
 | an `evidence:` claim per finding | whether the quoted line is actually present in the checkout |
 | a `location:` string | whether that path resolves into a `sensitive_paths` glob |
 | an optional `screenshot:` path | whether a bounded, non-sensitive PNG/JPEG can be opened without following symlinks and embedded |
@@ -147,8 +147,11 @@ touched, only the locations of reported findings, so it derives **no escalation 
 and says so in its own output. Apply the pack's triggers yourself. Likewise the
 `current-checkout-excerpt-matched` state means only that a quoted line was present in the
 checkout the page was rendered from; it is not bound to a commit and may differ on another
-branch. The section 7 check also uses that checkout and detects an unfinished prompt, not
-the truth of an answer. Neither observation is a durable receipt.
+branch. The section 7 check also uses that checkout. It tells an answer from the shipped
+unreviewed baseline from an unfinished prompt, and does not judge the truth of an answer.
+While the baseline stands and `sensitive_paths` is not empty, the renderer prints a notice
+beside the verdict and on stderr that data sensitivity is unreviewed, and the verdict is
+unchanged. Neither observation is a durable receipt.
 
 Records use a `.txt` extension on purpose: a `.md` file is a second rendering surface, and
 a generic markdown viewer would render embedded HTML that the trusted renderer escapes.
