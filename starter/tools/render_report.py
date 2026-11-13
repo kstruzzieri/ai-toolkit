@@ -832,6 +832,8 @@ background:var(--panel)}
 margin:18px 0;background:color-mix(in srgb,var(--crit) 12%,transparent)}
 .verdict-disagreement.stricter{border-color:var(--acc);
 background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.advisory{border:1px solid var(--line);border-left:4px solid var(--med);border-radius:6px;
+padding:9px 14px;margin:12px 0;background:var(--panel);color:var(--tx2);font-size:13px}
 h2.act{font-size:18px;margin:32px 0 4px;letter-spacing:-.02em}
 h2.act .n{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--tx2);
 margin-right:9px}
@@ -928,6 +930,8 @@ def render(rec: Record) -> str:
                     f"<code>{e(dis['stated'])}</code>; its contents derive "
                     f"<code>{e(dis['derived'])}</code>. {e(dis['reason'])}.</div>")
 
+    advisory_html = "".join(f'<div class="advisory">{e(a)}</div>' for a in rec.advisories)
+
     ledger: dict[str, int] = {}
     for f in rec.findings:
         ledger[f.evidence] = ledger.get(f.evidence, 0) + 1
@@ -965,6 +969,7 @@ def render(rec: Record) -> str:
 &nbsp;|&nbsp; AI stated: {e(rec.meta.get("ai_stated_verdict"))}</div>
 </div>
 {dis_html}
+{advisory_html}
 
 <h2 class="act"><span class="n">01</span>Confidence</h2>
 <div class="ledger">evidence by state - {ledger_html}</div>

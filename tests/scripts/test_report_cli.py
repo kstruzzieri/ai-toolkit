@@ -473,6 +473,16 @@ def test_an_unreviewed_project_approves_and_says_so(tmp_path, mode):
     assert rr.UNREVIEWED_NOTICE in result.stderr
 
 
+def test_the_unreviewed_notice_is_on_the_page(tmp_path):
+    rec = _unreviewed_project(tmp_path)
+
+    result = _run(str(rec), "--root", str(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    page = (tmp_path / "r.html").read_text(encoding="utf-8")
+    assert "Project data sensitivity is unreviewed" in page
+
+
 def test_the_unreviewed_notice_leaves_validate_stdout_unchanged(tmp_path):
     answered = tmp_path / "answered"
     unreviewed = tmp_path / "unreviewed"
