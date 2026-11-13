@@ -491,3 +491,24 @@ def test_validate_rejects_missing_description(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="description"):
         gi.validate(reg, tmp_path)
+
+
+def test_an_unreviewed_section_is_stated_and_never_read_as_clear():
+    # The shipped section 7 holds a status line; the line must carry a fixed entry
+    # and keep every phrase that stops "none" claims.
+    gaps = _gaps_paragraph(_load_module())
+    assert "`Sensitivity status: unreviewed`" in gaps
+    assert "`project data sensitivity unreviewed; kit safeguards apply`" in gaps
+    for phrase in [
+        "Every workflow needs the project's data sensitivity",
+        "the guidance used in its place",
+        "the line must say data sensitivity is unknown, never that none apply",
+    ]:
+        assert phrase in gaps, phrase
+
+
+def test_the_unreviewed_entry_needs_a_populated_list():
+    # A status line beside `sensitive_paths: []` ships no safeguards, so it falls
+    # through to unknown.
+    gaps = _gaps_paragraph(_load_module())
+    assert "and `sensitive_paths` is not empty" in gaps

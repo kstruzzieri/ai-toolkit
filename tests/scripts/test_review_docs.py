@@ -235,3 +235,16 @@ def test_safety_rules_say_what_applies_while_sensitivity_is_unreviewed():
     assert "Sensitivity status: unreviewed" in section
     assert "synthetic" in section
     assert "none" not in section.lower()
+
+
+def test_plan_feature_states_the_whole_unreviewed_condition():
+    # The entry alone would pass a pack that prints it beside an empty list or over
+    # a Copilot answer, the two cases the renderer treats differently.
+    entry = "project data sensitivity unreviewed; kit safeguards apply"
+    for path in (ADVANCED / "plan-feature.md", ADVANCED.parent / "PACKS.md"):
+        paragraphs = [p for p in path.read_text().split("\n\n") if entry in p]
+        assert any(
+            "neither of them answers data sensitivity" in p
+            and "`sensitive_paths` is not empty" in p
+            for p in paragraphs
+        ), path

@@ -59,7 +59,15 @@ MISSING_CONTEXT_RULE = (
     "`sensitive_paths: []` only says no globs are configured, so neither means \"none\". "
     "Unless `PROJECT-CONTEXT.md` section 7, or the guidance used in its place, itself names "
     "the sensitive data or says none exists, the line must say data sensitivity is unknown, "
-    "never that none apply.\n"
+    "never that none apply. "
+    "The one exception is an unreviewed project: when section 7, or the guidance used in its "
+    "place, holds the line `Sensitivity status: unreviewed`, neither of them answers data "
+    "sensitivity, and `sensitive_paths` is not empty, the line carries the one entry "
+    "`project data sensitivity unreviewed; kit safeguards apply` instead of unknown, and the "
+    "workflow proceeds. Never say or imply that no sensitive data exists. "
+    "If either file answers data sensitivity, add no data-sensitivity entry. "
+    "A status line beside an empty `sensitive_paths` settles nothing: data sensitivity is "
+    "unknown.\n"
 )
 
 

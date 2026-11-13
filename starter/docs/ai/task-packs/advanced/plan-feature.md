@@ -40,6 +40,8 @@ Using the project context, architecture, and file contents provided, produce an 
 
 Open the plan with one line, `Context gaps:`, naming any project context the plan needs (architecture, conventions, data sensitivity rules, the manifest's lists) that no provided document supplies, or `none`. Do not repeat a gap anywhere else, including as a Risk or an Unknown, with one exception: if `docs/ai/ai-kit.yaml` was not provided, `sensitive_paths` and `review_escalators` are unknown, so add one line under Human sign-off required asking a human to confirm that no step touches either.
 
+If section 7 of `PROJECT-CONTEXT.md`, or the guidance used in its place, holds `Sensitivity status: unreviewed`, neither of them answers data sensitivity, and `sensitive_paths` is not empty, the line carries `project data sensitivity unreviewed; kit safeguards apply` and is never `none`. Beside an empty `sensitive_paths`, the status line settles nothing: data sensitivity is unknown.
+
 Then use the following structure:
 
 1. Steps: a numbered list of implementation steps in the order they must be executed. Each step must name the file(s) it touches and state the specific change in one sentence. No step may be "write the feature" — break it down until each step is a single, verifiable unit of work. Every new API, endpoint, command, or other entry point must name its consumer: a step in this plan, an existing caller, or a client named in the feature description or sequencing constraint. One without a named consumer is not a step: list it on a single `Deferred:` line after the steps.
