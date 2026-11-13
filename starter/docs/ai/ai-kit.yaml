@@ -1,12 +1,74 @@
 # ai-kit.yaml — machine-readable safety/workflow manifest for this project.
-# Packs and review read this as context; tools may parse it later. An empty list parses, but an
-# empty sensitive_paths only says no globs are configured: whether none apply is answered in
-# docs/ai/PROJECT-CONTEXT.md section 7.
-sensitive_paths: []               # globs touching regulated/client/secret data, e.g. "data/clients/**"
+# Packs and review read this as context; tools may parse it later.
+# The lists below are a minimum set of signals, not a statement that nothing else is
+# sensitive. Whether other paths in this project are sensitive is answered in
+# docs/ai/PROJECT-CONTEXT.md section 7. Extend the lists to fit the project.
+sensitive_paths:
+  - "**/.env"
+  - "**/.env.*"
+  - "**/*.env"
+  - "**/.aws/**"
+  - "**/.ssh/**"
+  - "**/.netrc"
+  - "**/_netrc"
+  - "**/.git-credentials"
+  - "**/credentials"
+  - "**/credentials.json"
+  - "**/credentials.yaml"
+  - "**/credentials.yml"
+  - "**/credentials/**"
+  - "**/secrets.json"
+  - "**/secrets.yaml"
+  - "**/secrets.yml"
+  - "**/secrets/**"
+  - "**/id_rsa"
+  - "**/id_dsa"
+  - "**/id_ecdsa"
+  - "**/id_ed25519"
+  - "**/*.key"
+  - "**/*.pem"
+  - "**/*.p12"
+  - "**/*.pfx"
+  - "**/*.jks"
+  - "**/*.keystore"
+  - "**/*.tfstate"
+  - "**/*.tfstate.*"
+  - "**/*.db"
+  - "**/*.db-*"
+  - "**/*.db.*"
+  - "**/*.sqlite*"
+  - "**/*.dump"
+  - "**/*.dump.*"
+  - "**/*.sql.gz"
+  # Switch on what fits this project:
+  # - "data/**"          # Root data folder only. Does not match src/data/.
+  # - "**/data/**"       # Any depth. Also matches source modules and fixtures.
+  # - "**/exports/**"    # Also matches export implementation code.
+  # - "**/backups/**"    # For real backup storage; may name source modules.
+  # - "**/*.sql"         # Also matches schema and migration source.
+  # - "**/*.csv"         # Format cannot tell public from restricted data.
+  # - "**/*.xlsx"        # Workbooks may be templates or restricted records.
+  # - "**/*.json"        # Also classifies ordinary application configuration.
+  # - "**/*.geojson"     # Public and restricted locations share this format.
+  # - "**/*.crt"         # A certificate alone holds no private key.
+  # - "**/*.cer"         # A certificate alone holds no private key.
+  # - "**/*.pub"         # Public keys are not private keys.
 test_commands: []                 # how to run tests, e.g. "uv run --frozen pytest -q"
 package_managers: []              # e.g. "uv", "npm" — informs dependency/slopsquatting guidance
 destructive_command_patterns:     # commands AI suggestions must be flagged for
   - "rm -rf"
   - "git push --force"
   - "DROP TABLE"
-review_escalators: []             # paths/conditions that force deep review, e.g. "**/auth/**"
+review_escalators:                # paths/conditions that force deep review
+  - "**/auth/**"
+  - "**/authentication/**"
+  - "**/authorization/**"
+  - "**/crypto/**"
+  - "**/migrations/**"
+  # Switch on when every such change needs a person:
+  # - ".github/workflows/**"   # Gates every workflow edit, routine ones included.
+  # - ".gitlab-ci.yml"         # Gates every pipeline edit.
+  # - "Jenkinsfile"            # Gates every pipeline edit.
+  # - "**/infra/**"            # When all infrastructure changes need sign-off.
+  # - "**/infrastructure/**"   # Same policy, other directory name.
+  # - "**/*.tf"                # Gates Terraform source, examples included.
