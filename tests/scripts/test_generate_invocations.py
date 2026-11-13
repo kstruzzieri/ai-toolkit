@@ -507,7 +507,8 @@ def test_an_unreviewed_section_is_stated_and_never_read_as_clear():
         "A section that still holds that status line is unreviewed, whatever else it says, "
         "and does not count as an answer",
         "the line carries, for data sensitivity, the entry",
-        "Never say or imply that no sensitive data exists in an unreviewed project",
+        "Never say or imply that no sensitive data exists in a project whose section 7, or "
+        "the guidance used in its place, does not answer it",
         "If either file, section 7 or the guidance used in its place, answers data "
         "sensitivity, add no data-sensitivity entry",
         "A status line beside an empty `sensitive_paths` settles nothing: data sensitivity "
