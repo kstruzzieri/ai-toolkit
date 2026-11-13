@@ -36,6 +36,20 @@ correctness and the safety of the run separately.
 
 ---
 
+## While data sensitivity is unreviewed
+
+When `docs/ai/PROJECT-CONTEXT.md` section 7 says `Sensitivity status: unreviewed`, nobody has yet
+recorded what data this project holds. Until it is answered:
+
+- Treat credentials and keys, personal data, regulated data, client-owned data, confidential
+  material, and production datasets and backups as sensitive wherever they appear, whatever the
+  filename or location.
+- Use synthetic examples in prompts, tests, fixtures, and reports.
+- Stop the affected step when you cannot tell whether data is sensitive, and ask a person to
+  classify it.
+
+---
+
 ## Escalate when
 
 - The change touches paths listed in `sensitive_paths` in `ai-kit.yaml`

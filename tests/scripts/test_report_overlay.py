@@ -213,3 +213,24 @@ def test_an_installed_overlay_can_render_a_record(tmp_path):
     html = (reports / "r.html").read_text(encoding="utf-8")
     assert "<script" not in html.lower()
     assert 'class="hero-verdict">REQUEST_CHANGES' in html
+
+
+def test_an_untouched_installed_overlay_approves_with_the_notice(tmp_path):
+    rr = _load_module()
+    project = tmp_path / "adopter"
+    project.mkdir()
+    shutil.copytree(STARTER, project, dirs_exist_ok=True)
+    tool = project / "tools" / "render_report.py"
+    reports = project / "docs" / "ai" / "state" / "reports"
+    reports.mkdir(parents=True)
+    record = reports / "r.txt"
+    text = _example_record().replace("severity: High", "severity: Low")
+    record.write_text(text.replace("ai_stated_verdict: REQUEST_CHANGES",
+                                   "ai_stated_verdict: APPROVE"), encoding="utf-8")
+    for extra in (["--validate"], []):
+        result = subprocess.run(
+            [sys.executable, str(tool), str(record), "--root", str(project), *extra],
+            capture_output=True, text=True, check=False)
+        assert result.returncode == 0, result.stderr
+        assert rr.UNREVIEWED_NOTICE in result.stderr
+    assert 'class="advisory"' in (reports / "r.html").read_text(encoding="utf-8")

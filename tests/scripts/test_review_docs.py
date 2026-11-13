@@ -227,3 +227,11 @@ def test_data_sensitivity_asks_which_ai_policy_applies():
     assert "no organization policy" in section  # the comment: saying so is an answer
     rules = (REPO_ROOT / "starter" / "docs" / "ai" / "safety-rules.md").read_text()
     assert "section 7" in rules
+
+
+def test_safety_rules_say_what_applies_while_sensitivity_is_unreviewed():
+    rules = (REPO_ROOT / "starter" / "docs" / "ai" / "safety-rules.md").read_text()
+    section = _section(rules, "While data sensitivity is unreviewed")
+    assert "Sensitivity status: unreviewed" in section
+    assert "synthetic" in section
+    assert "none" not in section.lower()

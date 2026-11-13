@@ -1,6 +1,7 @@
 import importlib.util
 import re
 import shutil
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -271,6 +272,81 @@ def test_the_section_7_prompt_cannot_be_read_back_as_an_answer():
     prompt = section[section.index("**Fill in:**"):]
     assert "none" not in prompt.lower()
     assert "`sensitive_paths`" in prompt
+    for template, heading in SECTION_7_TEMPLATES:
+        whole = template.read_text().partition(heading)[2].partition("\n## ")[0]
+        assert "none" not in whole.lower(), template
+
+
+SECTION_7_TEMPLATES = [
+    (STARTER / "docs" / "ai" / "PROJECT-CONTEXT.md", "## 7. Data sensitivity"),
+    (STARTER / ".github" / "copilot-instructions.md", "## Data sensitivity"),
+]
+
+SECTION_7_VISIBLE_BODY = {
+    "PROJECT-CONTEXT.md": [
+        "Sensitivity status: unreviewed",
+        "> **Fill in:** What regulated or client data exists? Where does it live?",
+        "> What must AI tools never access or reproduce?",
+        "> Then list the matching paths in `docs/ai/ai-kit.yaml` `sensitive_paths`, or write "
+        "here that this",
+        "> project holds no such data.",
+        "> Which AI policy applies to this project? Link it, or write here that the project "
+        "has no",
+        "> organization AI policy.",
+        "> When this section is answered, delete the status line above and this prompt.",
+    ],
+    "copilot-instructions.md": [
+        "Sensitivity status: unreviewed",
+        "> **Fill in:** (copy/condense from PROJECT-CONTEXT.md section 7)",
+        "> When this section is answered, delete the status line above and this prompt.",
+    ],
+}
+
+
+def _load_renderer():
+    path = STARTER / "tools" / "render_report.py"
+    spec = importlib.util.spec_from_file_location("render_report_for_templates", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["render_report_for_templates"] = mod  # dataclasses look the module up
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _installed(tmp_path, template):
+    relative = template.relative_to(STARTER)
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(template.read_text(), encoding="utf-8")
+    return relative.as_posix()
+
+
+def test_both_shipped_templates_read_as_unreviewed(tmp_path):
+    rr = _load_renderer()
+    for template, heading in SECTION_7_TEMPLATES:
+        relative = _installed(tmp_path, template)
+        assert rr._sensitivity_section_state(tmp_path, relative, heading, []) == "unreviewed"
+
+
+def test_the_visible_body_of_shipped_section_7_is_the_status_line_and_the_prompt():
+    for template, heading in SECTION_7_TEMPLATES:
+        text = re.sub(r"<!--.*?-->", "", template.read_text(), flags=re.S)
+        section = text.partition(heading)[2].partition("\n## ")[0]
+        lines = [x for x in section.splitlines() if x.strip() and x.strip() != "---"]
+        assert lines == SECTION_7_VISIBLE_BODY[template.name], template
+
+
+def test_deleting_from_the_shipped_section_never_answers_it(tmp_path):
+    rr = _load_renderer()
+    for template, heading in SECTION_7_TEMPLATES:
+        lines = template.read_text().splitlines()
+        no_status = [x for x in lines if x != "Sensitivity status: unreviewed"]
+        no_quotes = [x for x in no_status if not x.startswith(">")]
+        for variant in (no_status, no_quotes):
+            relative = template.relative_to(STARTER)
+            (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / relative).write_text("\n".join(variant) + "\n", encoding="utf-8")
+            state = rr._sensitivity_section_state(tmp_path, relative.as_posix(), heading, [])
+            assert state == "unanswered", (template, len(variant))
 
 
 def test_only_claude_skills_carry_the_arguments_placeholder(tmp_path):

@@ -63,7 +63,10 @@
      autocomplete, or reproduce; which AI policy applies. Cross-reference
      docs/ai/ai-kit.yaml sensitive_paths. -->
 
+Sensitivity status: unreviewed
+
 > **Fill in:** (copy/condense from PROJECT-CONTEXT.md section 7)
+> When this section is answered, delete the status line above and this prompt.
 
 ---
 
