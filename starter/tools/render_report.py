@@ -556,17 +556,20 @@ def _status_line_kind(line: str) -> str | None:
     """Return "unreviewed" for a status line, "empty" for the label with no value.
 
     The line must start with the label: an answer that quotes the status mid-sentence
-    must stay an answer. Markdown decoration and spacing a person may add are ignored,
-    and words after the value do not change it.
+    must stay an answer. Markdown/HTML decoration, quoted values and spacing a person
+    may add are ignored, and words after the value do not change it.
     """
-    text = re.sub(r"[*_`~]", "", line).casefold()
-    # Blockquote, bullet, heading, ordered-list and checkbox markers, in any nesting.
-    text = re.sub(r"^\s*(?:(?:[>\-+#]+|\d+[.)]|\[[ x]?\])\s*)*", "", text)
+    # Keep Markdown autolinks visible; quoted tag attributes can contain ">".
+    text = re.sub(r"""</?[A-Za-z][\w-]*(?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?/?>""",
+                  "", line)
+    text = re.sub(r"[*_`~]", "", text).casefold()
+    # Blockquote, bullet, heading, table, ordered-list and checkbox markers, in any nesting.
+    text = re.sub(r"^\s*(?:(?:[>\-+#|]+|\d+[.)]|\[[ x]?\])\s*)*", "", text)
     text = " ".join(text.split()).rstrip(".!; ")
     match = re.match(r"sensitivity status ?:(.*)", text)
     if not match:
         return None
-    value = match.group(1).strip()
+    value = match.group(1).strip(" .!;\"'()[]|\u201c\u201d\u2018\u2019")
     if not value:
         return "empty"
     return "unreviewed" if re.match(r"unreviewed\b", value) else None
@@ -606,7 +609,7 @@ def _sensitivity_section_state(root: Path, relative: str, heading: str,
         kind = _status_line_kind(line)
         if kind == "unreviewed":
             return "unreviewed"
-        # A status label whose value was deleted is damage, not an answer: drop it.
+        # Keep only non-status text: a label with no value is damage, not an answer.
         if kind is None:
             kept.append(line)
     section = "\n".join(kept)

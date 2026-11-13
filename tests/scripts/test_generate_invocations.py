@@ -241,6 +241,29 @@ def test_an_unfilled_section_and_an_empty_list_leave_data_sensitivity_unknown():
         assert phrase in gaps, phrase
 
 
+def test_code_inspection_cannot_classify_runtime_inputs_as_not_sensitive():
+    gaps = _gaps_paragraph(_load_module())
+    assert "This includes claims about the reviewed function or diff" in gaps
+    assert "code inspection alone cannot classify runtime inputs" in gaps
+
+
+def test_record_context_routing_does_not_drop_the_chat_opening_line():
+    gaps = _gaps_paragraph(_load_module())
+    assert "the chat answer still opens with the line" in gaps
+
+
+def test_the_unreviewed_entry_must_be_copied_verbatim():
+    gaps = _gaps_paragraph(_load_module())
+    assert "Copy that entry verbatim, including its semicolon; do not paraphrase it" in gaps
+
+
+def test_the_unreviewed_prefix_is_a_literal_final_response_template():
+    rule = _load_module().MISSING_CONTEXT_RULE
+    assert "\nContext gaps: project data sensitivity unreviewed; kit safeguards apply\n" in rule
+    assert "Tool narration and intermediate messages do not satisfy this requirement" in rule
+    assert "report-save summary" in rule
+
+
 def test_the_workflow_source_is_read_after_the_context_rules(tmp_path):
     # Named first, it was skipped in live runs once the rules below it grew, and the
     # answer lost the pack's format. Naming it last keeps it the next step.

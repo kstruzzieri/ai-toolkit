@@ -16,6 +16,7 @@ Also provide `docs/ai/safety-rules.md`, `docs/ai/ai-kit.yaml`, and section 7 of 
 - One exception to the previous bullet. If section 7, or the guidance used in its place, holds the line `Sensitivity status: unreviewed`, and `sensitive_paths` lists at least one glob, nobody has assessed what data is sensitive but safeguards are configured. Call data sensitivity unreviewed, apply the configured safeguards, and do not conclude that sensitive data is absent. A section that still holds that status line is unreviewed, whatever else it says, and does not count as an answer. The order is: an answer in section 7 or the guidance used in its place first, then unreviewed with a populated list, then unknown. A status line beside `sensitive_paths: []` is unknown, not unreviewed.
 - Declare the review target and fixed point. For a branch or pull request, compare against its merge base. For a working tree, inspect staged, unstaged, and untracked changes.
 - Read the stated specification and the repository's documented standards before judging the implementation. If either is unavailable, say so instead of inventing requirements.
+- An unfilled template or absent optional specification is a disclosed limitation, not by itself a blocker. Block when missing information prevents evaluating a concrete concern or completing a required check; name what it prevented. Do not mark an unresolved applicable check NOT_APPLICABLE. Unanswered data sensitivity still blocks, as described under Report record.
 - Report only actionable findings backed by the code. Give the exact file path and line number or tight symbol location.
 - Keep automated-tool findings out of the report when a configured linter, formatter, type checker, or test already reports them more precisely.
 
@@ -107,8 +108,11 @@ Produce a final consolidated findings list — only confirmed and revised findin
 severity/location/why_it_matters/suggested_fix shape. Mark the overall verdict:
 APPROVE, REQUEST_CHANGES, or NEEDS_HUMAN_REVIEW.
 
-Return NEEDS_HUMAN_REVIEW if any finding could not be fully evaluated from the diff and context
-provided, or if any path touched by the change matches a review_escalators entry in ai-kit.yaml.
+Return NEEDS_HUMAN_REVIEW if missing information prevents evaluating a concrete concern or
+completing a required check from the diff and available context, or if any path touched by
+the change matches a review_escalators entry in ai-kit.yaml. Name the concern or check;
+it need not already be a confirmed finding. A missing optional specification alone is
+NOT_APPLICABLE, not evidence that a behavioral ambiguity is resolved.
 ```
 
 ---
@@ -150,23 +154,58 @@ Your verdict goes in `ai_stated_verdict`. It is **recorded and compared**, never
 `tools/render_report.py` derives the verdict from the findings and from any context you
 declare missing, and renders a disagreement banner when the two differ.
 
-Declare everything you could not evaluate as a `missing:` line under `## Context`. That
-includes data sensitivity while section 7 is unanswered (unless the state is unreviewed,
-below), even when the diff looks unrelated to sensitive data. Any missing context floors
+Declare information that prevented evaluating a concrete concern or completing a required check
+as a `missing:` line under `## Context`, naming that concern or check. Always declare data
+sensitivity while section 7 and the guidance used in its place are unanswered,
+even when the diff looks unrelated to sensitive data, unless the state is unreviewed, below.
+Any missing context floors
 the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Critical findings still take
 precedence, per the block rule in `docs/ai/review/review-rubric.md`. The renderer also
 checks the current section 7 independently; still declare the gap in the record so a
 reader knows what was missing during the review, unless the state is unreviewed, below.
+
+For an unfilled template that did not prevent evaluation, annotate the file's `loaded:`
+line with the unfilled sections and the limit of the review. Use `loaded:` only for material
+actually read. Follow `docs/ai/report-format.md` for absent specifications, empty test
+commands and unknown policies; never hide a blocking gap in a `loaded:` annotation.
 
 While neither section 7 nor the guidance used in its place answers, either one holds
 `Sensitivity status: unreviewed`, and `sensitive_paths` lists at least one glob, record the
 baseline as a `loaded:` line that names the file holding the status line and says it is
 unreviewed, not a `missing:` line. A section that still holds that status line is
 unreviewed, whatever else it says, and does not count as an answer. A `missing:` line for
-data sensitivity would block a verdict the renderer lets stand. Keep `missing:` for guidance
-that is unavailable and for anything that stopped you evaluating a finding. The renderer
+data sensitivity would block a verdict the renderer lets stand. Keep `missing:` for unavailable
+information that prevented evaluation, and for unanswered data sensitivity. The renderer
 then prints a notice beside the verdict that data sensitivity is unreviewed; it does not say
 that sensitive data is absent.
+
+### Validate a saved record
+
+An escalator match alone is not a finding and has no finding severity. If it is the only
+reason for human review, use `NEEDS_HUMAN_REVIEW`, `findings: none`, and an `asserted:` entry
+under Escalation naming the matched rule. A separate actionable defect needs its own evidence.
+
+When asked to save a record, check its Context entries before writing: the configured
+unreviewed baseline is `loaded:`, not `missing:`; unanswered sensitivity and information
+that prevented evaluating a concrete concern or completing a required check are `missing:`.
+Use the no-findings example in `docs/ai/report-format.md` when it fits. Empty Escalation
+and Next sections keep their headings with no body; do not write `- none` or plain prose.
+
+Run this command before your final chat response, preserving its output and exit status:
+
+```bash
+python3 tools/render_report.py docs/ai/state/reports/<file>.txt --root . --validate
+```
+
+Exit 0 means the renderer derives APPROVE; it does not clear a required escalation or
+override the reviewer's finding that human review is needed. Preserve and report verdict
+disagreements and applicable escalations. An exit 1 with a printed derived verdict is a valid
+blocking record; preserve and report that blocker. If the diagnostic identifies a record-format
+error, correct the record syntax and rerun. Other input, platform or execution failures
+must be reported as such. Do not remove real findings or blocking gaps to obtain approval.
+Do not edit project files or configuration to make validation pass. If command tools are
+unavailable, check the grammar manually and state that validation was not run; do not claim
+validated approval. Chat-only reports do not authorize creating a file for this check.
 
 ### Screenshots for UI/UX findings
 
@@ -200,3 +239,23 @@ design this kit explicitly rejected (see the Report Layer entries in the kit's
 `docs/DECISIONS.md`); the record is the interface, the renderer owns the HTML. Reports
 whose findings touch `sensitive_paths` are non-shareable and need human review before
 leaving the machine.
+
+### Final chat response
+
+After validation, send the final chat response using the context state established above.
+An earlier review or progress message does not replace the final response's opening line.
+For the unreviewed state with configured safeguards, use this shape, copying its first line
+exactly and replacing the placeholders with observed results:
+
+```text
+Context gaps: project data sensitivity unreviewed; kit safeguards apply
+Record: <saved-record path or save failure>
+Validation: <observed validation result and exit status>
+```
+
+Append any other context gaps after the exact first-line prefix. Put no heading,
+"Review complete" announcement or saved-report summary before it. Preserve blockers and
+escalations in the summary even if the renderer derives APPROVE. For answered or unknown
+sensitivity, follow the wrapper's corresponding context rule instead; do not copy an
+unreviewed claim into those states. Chat-only reviews follow the same opening rule without
+claiming a save or validation that did not happen.

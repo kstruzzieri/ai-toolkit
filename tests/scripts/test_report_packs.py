@@ -19,6 +19,31 @@ def test_the_pilot_states_that_the_verdict_is_not_accepted():
     assert "recorded and compared" in PILOT.read_text(encoding="utf-8")
 
 
+def test_saved_records_are_validated_without_changing_the_review_to_pass():
+    text = " ".join(PILOT.read_text().split())
+    for phrase in [
+        "When asked to save a record",
+        "--validate",
+        "before your final chat response",
+        "correct the record syntax and rerun",
+        "Do not remove real findings or blocking gaps",
+        "Do not edit project files or configuration",
+        "exit 1 with a printed derived verdict",
+        "does not clear a required escalation",
+        "Preserve and report verdict disagreements",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_saved_report_final_reply_repeats_the_literal_unreviewed_prefix():
+    text = PILOT.read_text()
+    final = text.partition("### Final chat response")[2]
+    assert "After validation" in final
+    assert "earlier review or progress message does not replace" in final
+    assert "\nContext gaps: project data sensitivity unreviewed; kit safeguards apply\n" in final
+    assert "<observed validation result and exit status>" in final
+
+
 def test_no_other_pack_was_touched():
     """ai-debug is deliberately excluded: it emits root cause, fix, and regression
     test, not severity findings, so it has no mapping to the record schema yet."""

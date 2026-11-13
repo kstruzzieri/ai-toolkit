@@ -47,7 +47,9 @@ def test_an_advisory_renders_below_the_verdict_and_leaves_it_alone(tmp_path):
     rec.advisories = [rr.UNREVIEWED_NOTICE]
     html = rr.render(rec)
     assert rr.e(rr.UNREVIEWED_NOTICE) in html
-    assert (html.index('class="hero-verdict"') < html.index('class="advisory"')
+    verdict_end = re.search(r"AI stated:[^<]*</div>\s*</div>", html)
+    assert verdict_end is not None
+    assert (verdict_end.end() < html.index('class="advisory"')
             < html.index("Confidence"))
     assert _hero(html) == _hero(plain)
 

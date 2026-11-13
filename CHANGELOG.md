@@ -22,16 +22,24 @@ status line.
 
 ### Changes
 
-- An untouched install can now approve a review. Section 7 of `PROJECT-CONTEXT.md` and the
-  Copilot instructions ship with the line `Sensitivity status: unreviewed`, and a review
-  that finds nothing blocking derives `APPROVE` on the shipped defaults. Answered beats
+- The shipped sensitivity baseline permits approval with an unreviewed-data notice.
+  Section 7 of `PROJECT-CONTEXT.md` and the Copilot instructions ship with the line
+  `Sensitivity status: unreviewed`. A review with no blocking findings, unresolved required
+  checks or escalation triggers can derive `APPROVE` on these defaults. Answered beats
   unreviewed beats unanswered, across both files, in the renderer, in chat and in records.
-- Every unreviewed result says so. The renderer prints "Project data sensitivity is
+- Every rendered unreviewed result says so. The renderer prints "Project data sensitivity is
   unreviewed. Configured safeguards apply; this verdict does not establish that sensitive
   data is absent." beside the verdict on the page and on stderr, in normal and
   `--validate` runs. It changes neither the verdict nor the exit status. Workflow answers
-  carry the chat entry `project data sensitivity unreviewed; kit safeguards apply`, and a
-  review record names the baseline in a `loaded:` line instead of a `missing:` line.
+  are instructed to carry the chat entry `project data sensitivity unreviewed; kit safeguards
+  apply`, and a review record names the baseline in a `loaded:` line instead of a `missing:`
+  line. Check model output for compliance; the renderer notice is enforced independently.
+- Unfilled templates are disclosed without automatically blocking reviews. Missing context
+  blocks when it prevents evaluating a concrete concern or completing a required check;
+  unanswered data sensitivity and every declared `missing:` entry still block. Missing
+  specifications, test commands and policy links never count as checks having passed.
+- Status detection also recognizes quoted or bracketed values, table cells and HTML tags,
+  so reformatting the status cannot silently turn it into an answer.
 - Unreviewed needs at least one `sensitive_paths` glob. With the status line and
   `sensitive_paths: []`, the section is unanswered and blocks.
 - `ai-kit.yaml` ships active `sensitive_paths` for common secret and data files and

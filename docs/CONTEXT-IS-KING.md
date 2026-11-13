@@ -29,8 +29,9 @@ or risk:
 
 Section 7 (data sensitivity) is marked REQUIRED in the template for a reason. It ships
 as `Sensitivity status: unreviewed`: the kit's protective defaults apply, reviews can
-approve with a notice that nobody has assessed the project's data, and every answer says
-so. That is a stated baseline, not a considered answer. Replace it with an explicit one,
+approve when no other gate blocks, with a notice that nobody has assessed the project's
+data. Every workflow is instructed to say so in chat; check model output for compliance.
+That is a stated baseline, not a considered answer. Replace it with an explicit one,
 even if the answer is "no regulated data present." Blank, or the prompt left alone with no
 status line, is worse: reviewers cannot tell whether the question was considered, and
 reports block.

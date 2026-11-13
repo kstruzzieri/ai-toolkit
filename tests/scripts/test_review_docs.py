@@ -308,3 +308,67 @@ def test_setup_says_an_untouched_install_can_pass():
     text = (REPO_ROOT / "starter" / "SETUP.md").read_text()
     assert "Sensitivity status: unreviewed" in text
     assert "a report cannot pass" not in text
+
+
+def test_missing_context_blocks_evaluation_not_template_completion():
+    # Blank templates blocked cosmetic reviews even though no concern needed their answers.
+    for path in (CORE_REVIEW, REPORT_FORMAT, REVIEW_README):
+        text = " ".join(path.read_text().split())
+        for phrase in [
+            "evaluating a concrete concern or completing a required check",
+            "unfilled template",
+            "`loaded:`",
+            "`missing:`",
+        ]:
+            assert phrase in text, (path.name, phrase)
+        assert "everything you could not evaluate" not in text.lower()
+        assert "anything you could not evaluate" not in text.lower()
+    rubric = " ".join((CORE_REVIEW.parent / "review-rubric.md").read_text().split())
+    assert "required check cannot be completed" in rubric
+
+
+def test_context_limitations_do_not_hide_required_checks_or_invent_loaded_files():
+    text = " ".join(REPORT_FORMAT.read_text().split())
+    for phrase in [
+        "Only label material `loaded:` if you actually read it",
+        "no stated specification",
+        "empty `test_commands`",
+        "unknown AI policy",
+        "name the concern or required check it prevented",
+        "Do not downgrade a blocking gap to `loaded:`",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_review_entry_points_preserve_required_check_blockers():
+    for path in [
+        ADVANCED.parent / "core" / "code-review.md",
+        ADVANCED.parent / "PACKS.md",
+        CORE_REVIEW.parent / "checklist.md",
+    ]:
+        text = " ".join(path.read_text().split())
+        assert "required check" in text, path
+        assert "concrete concern" in text, path
+        assert "if any checklist item could not be evaluated from the diff alone" not in text
+
+
+def test_review_selector_does_not_classify_unmatched_paths_as_safe():
+    selector = _section(REVIEW_README.read_text(), "5-Question Selector")
+    assert "An unmatched path does not establish that sensitive data is absent" in selector
+    assert "unreviewed or unknown" in selector
+
+
+def test_explain_format_keeps_the_context_prefix_in_the_final_response():
+    for path in (ADVANCED.parent / "core" / "explain-code.md", ADVANCED.parent / "PACKS.md"):
+        text = path.read_text()
+        assert "An earlier progress message does not replace this final-response line" in text
+        assert "Do not announce that you are about to explain" in text
+        assert "\nContext gaps: project data sensitivity unreviewed; kit safeguards apply\n" in text
+
+
+def test_escalator_matches_are_not_invented_as_severity_findings():
+    for path in (CORE_REVIEW, REPORT_FORMAT):
+        text = " ".join(path.read_text().split())
+        assert "An escalator match alone is not a finding" in text
+        assert "`NEEDS_HUMAN_REVIEW`" in text
+        assert "`findings: none`" in text

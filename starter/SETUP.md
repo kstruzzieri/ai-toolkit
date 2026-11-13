@@ -117,10 +117,14 @@ Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (nam
 
 Answer section 7, Data sensitivity, even if the answer is that the project holds no such data.
 Section 7 also names the AI policy that applies to the project: link it, or say none applies.
-The shipped section 7 holds the line `Sensitivity status: unreviewed`, so an untouched install
-still works: the configured `sensitive_paths` and `review_escalators` apply, a report can pass, and
-it carries a notice that data sensitivity is unreviewed and does not establish that sensitive data is
-absent. Every workflow opens its answer with a `Context gaps:` line saying so. To clear the notice,
+The shipped section 7 holds the line `Sensitivity status: unreviewed`. The configured
+`sensitive_paths` and `review_escalators` apply immediately. A review can approve on these
+defaults when it has no blocking findings, unresolved required checks or escalation triggers.
+Unfilled template sections are disclosed; they block only when their answers are needed to
+evaluate a concrete concern or complete a required check. The report carries a notice that
+data sensitivity is unreviewed and does not establish that sensitive data is absent.
+Every workflow is instructed to open its answer with a `Context gaps:` line saying so.
+Check that line and the record: model compliance varies. To clear the notice,
 write your answer in section 7 and delete the status line and the `Fill in:` prompt. A section
 that still holds the status line is unreviewed, whatever else it says, and does not count as an
 answer. `/ai-commit-msg` prints that line above the message; leave it out of the commit.
@@ -131,7 +135,12 @@ directory listed in `review_escalators` needs a person. Commented suggestions in
 cover data folders, data formats, and CI and infrastructure files; switch on the ones that fit
 the project.
 
-If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`. Answer its `## Data sensitivity` section and keep that heading: the report renderer reads it. Its template also holds `Sensitivity status: unreviewed`; until one of the two files answers, reports carry the unreviewed notice while `sensitive_paths` is not empty, and block while it is empty. An answer in either file clears it, once that file no longer holds the status line.
+If you only use GitHub Copilot and do not need multi-tool context, you may edit
+`.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`.
+Answer its `## Data sensitivity` section and keep that heading: the report renderer reads it.
+Its template also holds `Sensitivity status: unreviewed`; until one of the two files answers,
+reports carry the unreviewed notice while `sensitive_paths` is not empty, and block while it
+is empty. An answer in either file clears it, once that file no longer holds the status line.
 
 VS Code applies `.github/copilot-instructions.md` to Copilot Chat only while the setting
 `github.copilot.chat.codeGeneration.useInstructionFiles` is enabled (it is by default).

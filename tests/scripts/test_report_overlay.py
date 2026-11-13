@@ -35,6 +35,19 @@ def test_the_contract_example_parses_and_derives_request_changes():
     assert rr.verdict_disagreement(rec) is None
 
 
+def test_the_unreviewed_no_findings_example_is_a_valid_record():
+    text = (STARTER / "docs" / "ai" / "report-format.md").read_text()
+    example = text.partition("## Unreviewed, no-findings example")[2].partition("```text")[0]
+    assert "no required escalation" in example
+    start = text.index("# Report: <no-findings review title>")
+    rr = _load_module()
+    rec = rr.parse_record(text[start:text.index("```", start)])
+    assert rr.derive_verdict(rec) == "APPROVE"
+    assert not rec.context_missing
+    assert any("data sensitivity unreviewed" in line for line in rec.context_loaded)
+    assert not rec.escalation_asserted
+
+
 ACTIVE_SENSITIVE_PATHS = [
     "**/.env",
     "**/.env.*",
@@ -174,10 +187,13 @@ def test_no_shipped_file_matches_a_shipped_default():
 
 def test_shipped_suggestions_are_indented_comments():
     manifest = _shipped_manifest()
-    after = manifest.split("sensitive_paths:", 1)[1].splitlines()[1:]
+    after = manifest.split("\nsensitive_paths:", 1)[1].splitlines()[1:]
     assert not [line for line in after if line.startswith("#")]
     assert '# - "data/**"' in manifest
-    assert '# - ".github/workflows/**"' in manifest
+    escalators = manifest.split("\nreview_escalators:", 1)[1]
+    for glob in (".github/workflows/**", ".gitlab-ci.yml", "Jenkinsfile", "**/infra/**",
+                 "**/infrastructure/**", "**/*.tf"):
+        assert f'  # - "{glob}"' in escalators
 
 
 def test_the_shipped_manifest_does_not_present_an_empty_list_as_settled():

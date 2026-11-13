@@ -422,16 +422,38 @@ NO_GLOBS = "sensitive_paths: []\n"
     ("- [ ] Sensitivity status: unreviewed\n", "unreviewed"),
     ("~~Sensitivity status: unreviewed~~\n", "unreviewed"),
     ("Sensitivity status: unreviewed!\n", "unreviewed"),
+    ('Sensitivity status: "unreviewed"\n', "unreviewed"),
+    ("Sensitivity status: 'unreviewed'\n", "unreviewed"),
+    ("Sensitivity status: \u201cunreviewed\u201d\n", "unreviewed"),
+    ("Sensitivity status: (unreviewed)\n", "unreviewed"),
+    ("Sensitivity status: [unreviewed]\n", "unreviewed"),
+    ("| Sensitivity status: unreviewed |\n", "unreviewed"),
+    ("| **Sensitivity status:** | `unreviewed` |\n", "unreviewed"),
+    ("<p>Sensitivity status: unreviewed</p>\n", "unreviewed"),
+    ('<span title="status > answer">Sensitivity status:</span> '
+     '<em>unreviewed</em>\n', "unreviewed"),
     # Words after the value do not change it: the line is still a status line.
     ("Sensitivity status: unreviewed (kit default)\n", "unreviewed"),
     # The value deleted and the prompt gone: a damaged status line is not an answer.
     ("Sensitivity status:\n", "unanswered"),
     ("**Sensitivity status:**\n", "unanswered"),
+    ('Sensitivity status: ""\n', "unanswered"),
+    ('Sensitivity status: "."\n', "unanswered"),
+    ("Sensitivity status: ()\n", "unanswered"),
+    ("Sensitivity status: []\n", "unanswered"),
+    ("| Sensitivity status: |\n", "unanswered"),
+    ("<p>Sensitivity status:</p>\n", "unanswered"),
     ("Sensitivity status:\n\nWe hold client survey data.\n", "answered"),
     # Only a line that opens with the label is a status line. Prose that mentions it stays
     # an answer, and so does a value other than unreviewed.
     ('Survey data lives in data/clients/. The note calls the first state '
      '"Sensitivity status: unreviewed".\n', "answered"),
+    ('<p>The old note said <em>Sensitivity status: unreviewed</em>; '
+     'survey data lives in data/clients/.</p>\n', "answered"),
+    ('| The old note said "Sensitivity status: unreviewed"; '
+     'survey data lives in data/clients/. |\n', "answered"),
+    ('<https://example.invalid> Sensitivity status: unreviewed was the previous state.\n',
+     "answered"),
     ("Sensitivity status: reviewed 2026-11-12, no regulated data.\n", "answered"),
 ])
 def test_one_guidance_file_reads_as_one_of_three_states(tmp_path, body, state):
@@ -493,7 +515,7 @@ def test_the_unreviewed_notice_is_on_the_page(tmp_path):
 
     assert result.returncode == 0, result.stderr
     page = (tmp_path / "r.html").read_text(encoding="utf-8")
-    assert "Project data sensitivity is unreviewed" in page
+    assert '<div class="advisory">Project data sensitivity is unreviewed.' in page
 
 
 def test_the_unreviewed_notice_leaves_validate_stdout_unchanged(tmp_path):

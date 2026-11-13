@@ -21,6 +21,14 @@ stated verdict is recorded and compared, never accepted.
 - A continuation line is indented two spaces and joins to the key above it.
 - No section may be omitted. If there are no findings, `## Findings` must contain exactly
   the line `findings: none`. An empty Findings section is an error, not an approval.
+- `## Verification` entries use `- human: ...` or `- command: ...`. Distinguish a check
+  actually run from a check someone still needs to perform.
+- When there is nothing to list in `## Escalation` or `## Next`, keep the heading and
+  leave its body empty. Do not invent `none`, `- none` or unbulleted prose as empty syntax.
+- `## Context` accepts only `loaded:` and `missing:`. An unreviewed sensitivity baseline
+  with configured safeguards is loaded context, not a missing answer. For that state use,
+  for example, `loaded: docs/ai/PROJECT-CONTEXT.md — project data sensitivity unreviewed; kit safeguards apply`.
+  Name the actual file you read; use the Copilot path when it supplies the baseline.
 
 ## Required shape
 
@@ -107,13 +115,39 @@ evidence: unresolved
   client-owned data — record the finding without a screenshot instead.
 - `## Escalation` entries are prefixed `asserted:`. **The renderer derives no triggers** —
   it cannot see the changed-file set, so it makes no claim about what did not fire.
+  An escalator match alone is not a finding. For an escalation-only review, set
+  `ai_stated_verdict` to `NEEDS_HUMAN_REVIEW`, use `findings: none`, and add an
+  `- asserted:` line naming the matched rule; do not invent a
+  High finding to encode routing. Preserve the human gate if the renderer derives APPROVE.
 
 ## Declaring missing context
 
-Anything you could not evaluate goes in `## Context` as a `missing:` line. A record with
+Information that prevented evaluating a concrete concern or completing a required check
+goes in `## Context` as a `missing:` line; name the concern or required check it prevented.
+A concern need not be confirmed to block: missing evidence may be why it cannot be confirmed
+or dismissed. A record with
 any `missing:` line floors the derived verdict at `NEEDS_HUMAN_REVIEW`; High and Critical
 findings still take precedence, per the block rule in `docs/ai/review/review-rubric.md`.
-Under-reporting missing context is the most consequential error you can make in a record.
+Do not downgrade a blocking gap to `loaded:` to obtain approval.
+
+An unfilled template is not by itself a blocking gap. Only label material `loaded:` if you
+actually read it, and annotate that line with the unfilled sections and the review's limits.
+With no stated specification, mark the specification dimension NOT_APPLICABLE and annotate
+the diff you read; block if the intended behavior is needed to resolve a concrete concern.
+An empty `test_commands` list does not require inventing a command: inspect available test
+and build guidance, report what ran, and block if a required check cannot be completed.
+An unknown AI policy link alone does not block approval; an unresolved policy prerequisite
+for company or client work still stops the affected work under the safety rules. Do not
+invent policy permission. These are limitations to disclose, not evidence that checks passed.
+For example, when these facts hold:
+
+```text
+loaded: docs/ai/PROJECT-CONTEXT.md — sections 1-6 and 8 are unfilled template prompts
+loaded: working-tree diff — cosmetic wording only; no stated specification supplied
+loaded: docs/ai/ai-kit.yaml — test_commands empty; repository test guidance checked
+```
+
+Unanswered data sensitivity is always a blocking gap, even for a cosmetic change.
 The renderer also checks the current `PROJECT-CONTEXT.md` section 7, or an answered
 Copilot-only adapter when that section is unfilled. If neither answers, and the state is not unreviewed (below), it adds a blocking
 gap even when the record omits it and prints the gap to stderr. A file that is absent,
@@ -127,6 +161,50 @@ Safe in-repository symlinks can answer, but a symlink swap cannot redirect the r
 classification. If the platform lacks secure no-follow filesystem opens, including on
 Windows, neither file can answer and approval stays blocked; run the renderer under WSL or
 in a dev container there.
+
+## Unreviewed, no-findings example
+
+Use this shape only when the sensitivity state is unreviewed with configured safeguards,
+the review found no issues, no information blocked evaluation or a required check, and
+there is no required escalation.
+Replace the header placeholders and include only material actually read. Unfilled sections
+may annotate a loaded file; do not also declare the same unreviewed baseline `missing:`.
+The empty Escalation and Next bodies are intentional.
+
+```text
+# Report: <no-findings review title>
+
+workflow: ai-review
+pack: docs/ai/review/core-review.md
+target: <reviewed target and fixed point>
+assistant: <harness / model>
+generated: <UTC timestamp>
+ai_stated_verdict: APPROVE
+
+## Context
+
+loaded: docs/ai/PROJECT-CONTEXT.md — project data sensitivity unreviewed; kit safeguards apply
+loaded: docs/ai/ai-kit.yaml — configured safeguards inspected
+loaded: docs/ai/safety-rules.md
+loaded: working-tree diff and changed source — no stated specification supplied
+
+## Findings
+
+findings: none
+
+## Verification
+
+- human: Read the review against the diff before merging.
+
+## Escalation
+
+## Next
+```
+
+After an authorized save, follow the validation step in `docs/ai/review/core-review.md`:
+run `python3 tools/render_report.py <record.txt> --root . --validate` before the final
+chat response. Fix record syntax errors, not real blockers. Keep the opening `Context gaps:`
+line in the final chat response even when it only summarizes or links the saved report.
 
 ## Compatibility
 
