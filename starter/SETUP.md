@@ -118,8 +118,10 @@ Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (nam
 Answer section 7, Data sensitivity, even if the answer is that the project holds no such data.
 Section 7 also names the AI policy that applies to the project: link it, or say none applies.
 The shipped section 7 holds the line `Sensitivity status: unreviewed`. The configured
-`sensitive_paths` and `review_escalators` apply immediately. A review can approve on these
-defaults when it has no blocking findings, unresolved required checks or escalation triggers.
+`sensitive_paths` and `review_escalators` apply immediately. The renderer can derive `APPROVE`
+on these defaults when the record has no blocking findings or unresolved required checks. An
+escalation trigger still needs a person, but the renderer cannot see changed paths, so its
+exit status does not enforce that.
 Unfilled template sections are disclosed; they block only when their answers are needed to
 evaluate a concrete concern or complete a required check. The report carries a notice that
 data sensitivity is unreviewed and does not establish that sensitive data is absent.
@@ -127,7 +129,7 @@ Every workflow is instructed to open its answer with a `Context gaps:` line sayi
 Check that line and the record: model compliance varies. To clear the notice,
 write your answer in section 7 and delete the status line and the `Fill in:` prompt. A section
 that still holds the status line is unreviewed, whatever else it says, and does not count as an
-answer. `/ai-commit-msg` prints that line above the message; leave it out of the commit.
+answer. `/ai-commit-msg` prints the `Context gaps:` line above the message; leave it out of the commit.
 
 The shipped `docs/ai/ai-kit.yaml` has active entries that route reviews: a diff touching a path
 in `sensitive_paths` escalates to a deep review, and a diff under an auth, crypto, or migrations

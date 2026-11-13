@@ -16,17 +16,23 @@ status line.
 
 - A section 7 whose only visible text is the bare label `Sensitivity status:` used to
   read as answered and now blocks, as an unanswered section 7 does.
-- A section 7 that holds the complete line `Sensitivity status: unreviewed`, with or
-  without other text, used to read as answered and now reads as unreviewed. That shows the
-  notice below and, with an empty `sensitive_paths`, blocks.
+- A section 7 that holds the complete line `Sensitivity status: unreviewed` beside other
+  answer text used to read as answered and now reads as unreviewed. That shows the notice
+  below and, with an empty `sensitive_paths`, blocks.
 
 ### Changes
 
 - The shipped sensitivity baseline permits approval with an unreviewed-data notice.
   Section 7 of `PROJECT-CONTEXT.md` and the Copilot instructions ship with the line
-  `Sensitivity status: unreviewed`. A review with no blocking findings, unresolved required
-  checks or escalation triggers can derive `APPROVE` on these defaults. Answered beats
-  unreviewed beats unanswered, across both files, in the renderer, in chat and in records.
+  `Sensitivity status: unreviewed`. A record with no blocking findings and no `missing:`
+  context derives `APPROVE` on these defaults. Answered beats unreviewed beats unanswered,
+  across both files, in the renderer, in chat and in records. A section 7 holding both the
+  status line and the `Fill in:` prompt, as the new template does, used to read as
+  unanswered and now reads as unreviewed.
+- The renderer still derives no escalation triggers. A record whose only issue is an
+  asserted escalation, such as a change under a default `**/auth/**` escalator, derives
+  `APPROVE` and exits 0; a stated `NEEDS_HUMAN_REVIEW` shows only as a stricter-verdict
+  warning. A CI gate on the exit status does not enforce that human review.
 - Every rendered unreviewed result says so. The renderer prints "Project data sensitivity is
   unreviewed. Configured safeguards apply; this verdict does not establish that sensitive
   data is absent." beside the verdict on the page and on stderr, in normal and
@@ -48,9 +54,20 @@ status line.
   suggestions, because they would escalate ordinary diffs.
 - `safety-rules.md` and `docs/SAFETY.md` gain guidance for working while data sensitivity
   is unreviewed.
-- To clear the notice, write the answer in section 7 (a draft is in the comment there),
-  delete the status line and the `Fill in:` prompt, and refine the globs in `ai-kit.yaml`.
-  An upgrade offers the new templates as sidecars where files were edited.
+- To clear the notice, write the answer in section 7 (a draft is in the comment there, or
+  in the `.kit-new` sidecar after upgrading an edited file), delete the status line and the
+  `Fill in:` prompt, and refine the globs in `ai-kit.yaml`.
+- Upgrading a 1.x install replaces files you never edited. An untouched `PROJECT-CONTEXT.md`
+  and `ai-kit.yaml` move from unanswered, which blocks, to unreviewed with the default
+  globs, which can derive `APPROVE` with the notice: a CI gate on the renderer's exit status
+  that failed before can start passing. To keep blocking until section 7 is answered, set
+  `sensitive_paths: []` after upgrading; the status line beside an empty list blocks, at the
+  cost of the default redaction. An untouched `ai-kit.yaml` gains the default
+  `sensitive_paths` and `review_escalators` even where `PROJECT-CONTEXT.md` was edited, so
+  more excerpts are withheld and more reviews go to a person. An edited `ai-kit.yaml` that
+  keeps `sensitive_paths: []` beside an untouched `PROJECT-CONTEXT.md` still blocks, with a
+  message naming the empty list. Edited templates keep your text, with the new versions
+  beside them as `.kit-new` sidecars.
 - The report renderer no longer stops reading `sensitive_paths` at a comment that starts
   in the first column. Entries after such a comment were dropped with no error, so paths
   they matched were not redacted. A comment line is now skipped at any indentation, and a

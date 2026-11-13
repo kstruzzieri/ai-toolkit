@@ -20,7 +20,7 @@ The adopting project's lead names the policy in section 7 and keeps the link cur
 
 If section 7 neither links a policy nor says none applies, **stop and check** before proceeding with AI-assisted work on company or client projects. The absence of a link means you do not have a verified policy reference for this project. Do not proceed on regulated, client, or sensitive-data work without one.
 
-A missing policy link does not block report approval the way unanswered data sensitivity does (an unreviewed section 7 shows a notice and does not block): the kit cannot check whether a link is current, and a gate would invite pasting any link to get past it.
+A missing policy link does not block report approval the way unanswered data sensitivity does (an unreviewed section 7 shows a notice and does not block while `sensitive_paths` lists at least one glob; with an empty list it blocks): the kit cannot check whether a link is current, and a gate would invite pasting any link to get past it.
 
 ## What to link
 

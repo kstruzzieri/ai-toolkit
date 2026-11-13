@@ -25,7 +25,7 @@ which was reviewed and rejected.
 |---|---|
 | Tool ships in `starter/tools/` | `install-overlay.sh` and `SETUP.md` copy only `starter/.` — v2 shipped adopters nothing |
 | **All trigger derivation removed** | The renderer cannot see the changed-file set. A "not met" trigger derived from finding locations reads as checked but is not. Model-supplied `changed_paths` would relocate the same fail-open, not close it |
-| Declared missing context produces `NEEDS_HUMAN_REVIEW` | `review-rubric.md` ends with "treat it as a block". v2 derived `APPROVE` with context missing |
+| Declared missing context produces `NEEDS_HUMAN_REVIEW` | `review-rubric.md`'s block rule says "treat it as a block". v2 derived `APPROVE` with context missing |
 | `missing:` names information that prevented evaluating a concrete concern or completing a required check; unfilled templates that did not prevent evaluation annotate material actually `loaded:` | On an untouched install, reviews blocked cosmetic changes solely because unrelated template sections, a separate specification, test commands or a policy link were absent. Requiring a concrete consequence retains the rubric's safety gate without rewarding invented context. Concerns need not already be confirmed; unanswered data sensitivity remains blocking, and the renderer still blocks every declared `missing:` entry |
 | A missing optional specification can be NOT_APPLICABLE; an unresolved applicable check cannot | Treating every absent spec as a block made basic reviews unusable, while using N/A for unknown behavioral intent would silently dismiss a real concern |
 | Empty `test_commands` means inspect repository test guidance; an unknown policy link alone is a disclosed limitation | Invented test commands and policy permission would replace missing facts with claims. Required checks still block when unavailable, and the safety rule still requires confirming applicable policy before company or client work |
@@ -166,9 +166,11 @@ left as the v1.0 prompt.
 ### Unreviewed data sensitivity
 
 A fresh install ships section 7 as `Sensitivity status: unreviewed`, with default globs in
-`ai-kit.yaml`. These defaults do not block approval on their own; findings, unresolved
-required checks and escalation triggers still can. The renderer adds a notice that nobody
-has assessed the project's data. These rules keep that from becoming a way to claim absence.
+`ai-kit.yaml`. These defaults do not block the derived verdict on their own; findings and
+unresolved required checks still can. An escalation trigger still requires a person, but the
+renderer cannot see changed paths, so that requirement lives in the record and the chat
+answer, not in the exit status. The renderer adds a notice that nobody has assessed the
+project's data. These rules keep that from becoming a way to claim absence.
 
 | Decision | What it prevents |
 |---|---|
@@ -189,16 +191,19 @@ has assessed the project's data. These rules keep that from becoming a way to cl
 Two inputs are stricter than in v1.0, and both are listed under Breaking in the
 changelog. A section 7 whose only visible text is the bare label `Sensitivity status:`
 read as answered and now blocks. A section 7 holding the complete line
-`Sensitivity status: unreviewed`, with or without other text, read as answered and now reads
+`Sensitivity status: unreviewed` beside other answer text read as answered and now reads
 as unreviewed, which shows the notice and, with an empty `sensitive_paths`, blocks. Either way,
-write the answer and delete the status line. No shipped v1.0 template contains that label,
+write the answer and delete the status line. One input moves the other way: the status line
+beside the `Fill in:` prompt, which is what merging the new template from a sidecar produces,
+read as unanswered and now reads as unreviewed, which can derive `APPROVE` with the notice. No shipped v1.0 template contains that label,
 so no existing install is expected to hold either input. The change is otherwise additive:
 the pinned cases (prose answers, a lone prompt) behave as before.
 
 The guarantee that clearing the notice is deliberate covers whole lines and blocks, not
 partial edits. Deleting only the words `Fill in:` leaves the prompt's questions as visible
-text, which reads as an answer, in v1.0 as well. It cannot be closed while any remaining
-text counts as an answer, which the compatibility pin requires.
+text, which reads as an answer, in v1.0 as well. Changing the status value, for example to
+`pending` or `TBD`, likewise reads as an answer once the prompt is gone. It cannot be closed
+while any remaining text counts as an answer, which the compatibility pin requires.
 
 ---
 
