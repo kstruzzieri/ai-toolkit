@@ -40,6 +40,7 @@ which was reviewed and rejected.
 | Redaction runs **before** any file read | v2 read a sensitive file and then redacted, so a render could still disclose that a guessed line matched |
 | Segment-aware globs replace `fnmatch` | `fnmatch`'s `*` crosses `/`: `secrets/*` wrongly matched `secrets/sub/x`, and `**/auth/**` missed root-level `auth/x` |
 | Manifest parsing fails closed | Flow-style `sensitive_paths: [...]` or a missing manifest silently produced zero globs, disabling redaction entirely |
+| Under `sensitive_paths`, a comment line or a `- ` entry never ends the list, whatever its indentation | The scan ended at the first unindented line. A `#` at column zero read as the next top-level key: every entry after it was dropped with no error, and redaction was off for those paths. Unindented entries, which are valid YAML and what a default YAML dump writes, failed as "no entries" with advice to write `[]`, which turns redaction off. A real next key still ends the list, and a lone unindented `-` is rejected rather than read as one |
 | Records use a `.txt` extension | A `.md` file is a second rendering surface; markdown viewers render embedded HTML that the trusted renderer escapes |
 | Atomic, explicit output | `with_suffix` could target the record itself; `write_text` truncates before writing and follows symlinks |
 | Screenshot paths are confined to `docs/ai/state/reports/assets/` | A record cannot make a shareable page copy an arbitrary in-repo image; the record stays text-only |

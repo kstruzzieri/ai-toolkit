@@ -5,6 +5,19 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
+## Unreleased
+
+### Changes
+
+- The report renderer no longer stops reading `sensitive_paths` at a comment that starts
+  in the first column. Entries after such a comment were dropped with no error, so paths
+  they matched were not redacted. A comment line is now skipped at any indentation, and a
+  list that opens with one no longer fails as having no entries. The next top-level key
+  still ends the list.
+- The renderer also reads `sensitive_paths` entries that are not indented, which is valid
+  YAML and the layout a default YAML dump writes. Such a list failed as having no entries,
+  with advice to write `sensitive_paths: []`, which turns redaction off.
+
 ## v1.0.1 — 2026-11-11
 
 A documentation fix. Nothing the installer copies into a project changed, and every
