@@ -231,9 +231,10 @@ It scans only the lines a commit adds, and it does not scan:
 - what a file already held: a key committed before the guard was enabled stays where it is;
 - lockfiles, by name (`*.lock`, `package-lock.json`, `pnpm-lock.yaml`);
 - binary content, which is a file with a NUL byte in its first 8000 bytes, the same test Git
-  uses. That covers images and archives, but also text saved as UTF-16 or with a stray NUL
-  near the top. Marking a text file `binary` or `-diff` in `.gitattributes` does not hide it:
-  its content decides;
+  uses. That covers images and archives, but also text with a stray NUL near the top, and
+  text saved as UTF-16 without a byte-order mark. UTF-16 that starts with the mark is
+  scanned: that is what Windows PowerShell 5.1 writes with `>` and `Out-File`. Marking a
+  text file `binary` or `-diff` in `.gitattributes` does not hide it: its content decides;
 - the content of a file stored with Git LFS, only the pointer Git commits in its place.
 
 ## Step 4: Use the workflow commands

@@ -557,8 +557,46 @@ archive through Bash, which drops NUL bytes (with a warning on Bash 4.4 and late
 large file in one variable, and lets strict mode flag random byte runs. Trusting Git's
 binary report instead let one `.gitattributes` line hide a key: a text file marked `binary`
 or `-diff` was committed unscanned (#26). Reading 8000 bytes keeps the check cheap on any
-file. The cost is text with an early NUL, UTF-16 included, which stays unscanned and is
-documented in `starter/SETUP.md`.
+file. The cost is text with an early NUL, which stays unscanned and is documented in
+`starter/SETUP.md`: a stray NUL near the top, or UTF-16 saved without a byte-order mark.
+
+**UTF-16 that starts with a byte-order mark is scanned, and is not converted.** Windows
+PowerShell 5.1 writes UTF-16 LE with the mark from `>` and `Out-File`, so a key redirected
+into a file there failed Git's binary test and was committed with no warning (#35). Content
+whose first two bytes are `FF FE` or `FE FF` is now text to the guard whatever NUL bytes
+follow. Every secret pattern is ASCII, and an ASCII character in UTF-16 is its own byte
+beside a NUL, so deleting the NUL bytes from the added lines leaves text the patterns match
+in either byte order. Converting with `iconv` would give the hook a dependency it does not
+otherwise have. What the deletion leaves of the mark, and of each character outside ASCII,
+is not valid UTF-8, and the mark shares its line with the key in a one-line file, which is
+what a redirect writes. The next entry is what lets macOS grep read such a line. UTF-16
+without the mark stays skipped, because nothing cheap tells it from binary and a guess
+would send images through the scan. The cost is a binary file that happens to start with
+those two bytes: it is scanned, and a chance match blocks the commit until
+`SKIP_SECRET_SCAN=1`.
+
+**A line grep cannot read is scanned a second time, and the locale is left alone.** In a
+UTF-8 locale macOS grep stops reading a line at a byte that is not valid UTF-8 and matches
+nothing from there to the end of the line; BusyBox grep does the same. A key after an
+accented letter in Latin-1 or Windows-1252 text was committed with no warning, while the
+same commit was blocked on Linux, where GNU grep reads past the byte, and on macOS in the C
+locale (#39). The guard asks grep which added lines it could not read to the end, with
+`grep -v '$'`, and scans those lines again with each byte from 0x80 up turned into a
+newline. No pattern spans a line, so a newline can neither hide a match nor make one, where
+deleting the bytes would join their neighbours. GNU grep selects no line, so on Linux and
+on Git for Windows the scan is the one it was. One grep does run in the C locale: the
+filter that picks the added lines out of the diff by the `+` in front of each. macOS grep
+cannot match that `+` when the byte after it is not valid UTF-8, so a line that starts with
+such a byte was dropped before either scan saw it. That filter matches one ASCII character
+at the start of a line, so in valid UTF-8 text it selects the same lines in any locale.
+Matching in the C locale for every file is shorter, and loosens the guard: in a UTF-8 locale `[[:space:]]` matches an em space or an
+ideographic space between a keyword and its value, on macOS and on Linux, and in the C
+locale it matches neither. For the same reason the second scan is added to the first and
+does not replace it: every line is still matched whole, in the user's locale, so nothing
+that matched before stops matching. Asking grep, where a test for valid UTF-8 would assume
+the locale, selects the lines this grep fails on in whatever locale it runs. The cost is
+one more grep for each staged file, and on macOS a commit that passed because a line went
+unread can now be blocked, as it already was on Linux.
 
 ---
 

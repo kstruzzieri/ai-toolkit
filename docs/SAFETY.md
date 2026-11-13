@@ -149,7 +149,7 @@ The protections in this kit stack. No single layer is sufficient on its own.
 | Safe-diagnostics contract | Applies disclosure rules before agent reads and tool output | Prompt wording cannot guarantee compliance or contain tool access |
 | No stored secrets | Best: nothing to leak | Only works if everyone follows the rule |
 | `.gitignore` entries | Prevents accidental `git add` of secret files | Does not protect data that is already inside a tracked file |
-| Staged-secret hook | Catches common patterns before local commit | Local only; bypassable with `--no-verify`; pattern-based, not airtight; scans only added text, so lockfiles, Git LFS content and binary content (a NUL byte in the first 8000 bytes, which includes UTF-16 text) go unchecked: see `starter/SETUP.md` Step 3 |
+| Staged-secret hook | Catches common patterns before local commit | Local only; bypassable with `--no-verify`; pattern-based, not airtight; scans only added text, so lockfiles, Git LFS content and binary content (a NUL byte in the first 8000 bytes, which includes UTF-16 text saved without a byte-order mark) go unchecked: see `starter/SETUP.md` Step 3 |
 | PR review | Human eyes on the diff before merge | Only as good as reviewer attention and time |
 | Server-side push protection | Scans pushes for known secret patterns; blocks the push | The real backstop when enabled — works even if local hooks are skipped |
 | Report-record redaction | Withholds source excerpts for `sensitive_paths`, resolved against the filesystem so symlinks and case variants cannot bypass it | Withholds source content only, not the finding's own description; useless if regulated data already reached an unapproved assistant |
