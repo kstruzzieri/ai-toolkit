@@ -260,10 +260,48 @@ def test_core_review_records_an_unreviewed_baseline_as_loaded():
     assert "the guidance used in its place" in paragraph
 
 
+def _paragraph_with(path, phrase):
+    # Joined on whitespace so a rewrap cannot hide a phrase or split one.
+    paragraphs = [" ".join(p.split()) for p in path.read_text().split("\n\n")]
+    return next(p for p in paragraphs if phrase in p)
+
+
+REVIEW_README = REPO_ROOT / "starter" / "docs" / "ai" / "review" / "README.md"
+REPORT_FORMAT = REPO_ROOT / "starter" / "docs" / "ai" / "report-format.md"
+
+
 def test_report_format_describes_the_unreviewed_outcome():
-    text = (REPO_ROOT / "starter" / "docs" / "ai" / "report-format.md").read_text()
-    assert "Sensitivity status: unreviewed" in text
-    assert "does not block" in text
+    outcomes = _paragraph_with(REPORT_FORMAT, "three outcomes")
+    for phrase in ["Sensitivity status: unreviewed", "does not block", "`loaded:` line",
+                   "`sensitive_paths: []`"]:
+        assert phrase in outcomes, phrase
+
+
+def test_review_readme_describes_the_unreviewed_outcome():
+    outcomes = _paragraph_with(REVIEW_README, "three outcomes")
+    for phrase in ["Sensitivity status: unreviewed", "`loaded:` line",
+                   "does not establish that sensitive data is absent", "`sensitive_paths: []`"]:
+        assert phrase in outcomes, phrase
+
+
+def test_the_unanswered_floor_names_the_unreviewed_exception():
+    # Dropping the qualifier would tell a reviewer to block a verdict the renderer lets stand.
+    for path in (CORE_REVIEW, REPORT_FORMAT, REVIEW_README):
+        text = " ".join(path.read_text().split())
+        assert "unless the state is unreviewed, below" in text, path.name
+
+
+def test_a_kept_status_line_is_never_read_as_an_answer():
+    # The renderer reads a section holding the status line as unreviewed whatever else it
+    # says; a surface that let an answer beside it win would drop the chat entry or record line.
+    clause = "whatever else it says, and does not count as an answer"
+    contract = " ".join(_section(CORE_REVIEW.read_text(), "Operating Contract").split())
+    assert clause in contract
+    assert clause in _paragraph_with(CORE_REVIEW, "as a `loaded:` line")
+    surfaces = [REPORT_FORMAT, REVIEW_README, REPO_ROOT / "starter" / "SETUP.md",
+                ADVANCED / "plan-feature.md", ADVANCED.parent / "PACKS.md"]
+    for path in surfaces:
+        assert clause in " ".join(path.read_text().split()), path.name
 
 
 def test_setup_says_an_untouched_install_can_pass():

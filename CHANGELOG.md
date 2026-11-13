@@ -16,8 +16,8 @@ status line.
 
 - A section 7 whose only visible text is the bare label `Sensitivity status:` used to
   read as answered and now blocks, as an unanswered section 7 does.
-- A section 7 that holds the complete line `Sensitivity status: unreviewed` beside a
-  written answer used to read as answered and now reads as unreviewed. That shows the
+- A section 7 that holds the complete line `Sensitivity status: unreviewed`, with or
+  without other text, used to read as answered and now reads as unreviewed. That shows the
   notice below and, with an empty `sensitive_paths`, blocks.
 
 ### Changes
@@ -43,7 +43,6 @@ status line.
 - To clear the notice, write the answer in section 7 (a draft is in the comment there),
   delete the status line and the `Fill in:` prompt, and refine the globs in `ai-kit.yaml`.
   An upgrade offers the new templates as sidecars where files were edited.
-
 - The report renderer no longer stops reading `sensitive_paths` at a comment that starts
   in the first column. Entries after such a comment were dropped with no error, so paths
   they matched were not redacted. A comment line is now skipped at any indentation, and a

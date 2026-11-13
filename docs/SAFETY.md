@@ -114,7 +114,7 @@ A fresh install ships section 7 of `docs/ai/PROJECT-CONTEXT.md` as `Sensitivity 
 - Use synthetic examples in prompts, tests, fixtures, and reports.
 - If you cannot tell whether data is sensitive, stop that step and ask a person to classify it.
 
-The project lead clears the notice by writing the answer in section 7 and deleting the status line.
+The project lead clears the notice by writing the answer in section 7 and deleting the status line and the `Fill in:` prompt.
 
 ---
 

@@ -503,6 +503,15 @@ def test_an_unreviewed_section_is_stated_and_never_read_as_clear():
         "Every workflow needs the project's data sensitivity",
         "the guidance used in its place",
         "the line must say data sensitivity is unknown, never that none apply",
+        # A kept status line beats any answer beside it, as in the renderer.
+        "A section that still holds that status line is unreviewed, whatever else it says, "
+        "and does not count as an answer",
+        "the line carries, for data sensitivity, the entry",
+        "Never say or imply that no sensitive data exists in an unreviewed project",
+        "If either file, section 7 or the guidance used in its place, answers data "
+        "sensitivity, add no data-sensitivity entry",
+        "A status line beside an empty `sensitive_paths` settles nothing: data sensitivity "
+        "is unknown",
     ]:
         assert phrase in gaps, phrase
 

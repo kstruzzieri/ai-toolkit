@@ -38,8 +38,9 @@ correctness and the safety of the run separately.
 
 ## While data sensitivity is unreviewed
 
-When `docs/ai/PROJECT-CONTEXT.md` section 7 says `Sensitivity status: unreviewed`, nobody has yet
-recorded what data this project holds. Until it is answered:
+When `docs/ai/PROJECT-CONTEXT.md` section 7, or the guidance used in its place, says
+`Sensitivity status: unreviewed`, nobody has yet recorded what data this project holds. Until it
+is answered:
 
 - Treat credentials and keys, personal data, regulated data, client-owned data, confidential
   material, and production datasets and backups as sensitive wherever they appear, whatever the

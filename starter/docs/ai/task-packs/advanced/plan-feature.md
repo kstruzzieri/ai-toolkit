@@ -40,7 +40,7 @@ Using the project context, architecture, and file contents provided, produce an 
 
 Open the plan with one line, `Context gaps:`, naming any project context the plan needs (architecture, conventions, data sensitivity rules, the manifest's lists) that no provided document supplies, or `none`. Do not repeat a gap anywhere else, including as a Risk or an Unknown, with one exception: if `docs/ai/ai-kit.yaml` was not provided, `sensitive_paths` and `review_escalators` are unknown, so add one line under Human sign-off required asking a human to confirm that no step touches either.
 
-If section 7 of `PROJECT-CONTEXT.md`, or the guidance used in its place, holds `Sensitivity status: unreviewed`, neither of them answers data sensitivity, and `sensitive_paths` is not empty, the line carries `project data sensitivity unreviewed; kit safeguards apply` and is never `none`. Beside an empty `sensitive_paths`, the status line settles nothing: data sensitivity is unknown.
+If section 7 of `PROJECT-CONTEXT.md`, or the guidance used in its place, holds `Sensitivity status: unreviewed`, neither of them answers data sensitivity, and `sensitive_paths` is not empty, the line carries `project data sensitivity unreviewed; kit safeguards apply` and is never `none`. A section that still holds that status line is unreviewed, whatever else it says, and does not count as an answer. Beside an empty `sensitive_paths`, the status line settles nothing: data sensitivity is unknown.
 
 Then use the following structure:
 

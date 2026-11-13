@@ -428,7 +428,8 @@ NO_GLOBS = "sensitive_paths: []\n"
     ("Sensitivity status:\n", "unanswered"),
     ("**Sensitivity status:**\n", "unanswered"),
     ("Sensitivity status:\n\nWe hold client survey data.\n", "answered"),
-    # Only a complete line is a status line. Prose that mentions it stays an answer.
+    # Only a line that opens with the label is a status line. Prose that mentions it stays
+    # an answer, and so does a value other than unreviewed.
     ('Survey data lives in data/clients/. The note calls the first state '
      '"Sensitivity status: unreviewed".\n', "answered"),
     ("Sensitivity status: reviewed 2026-11-12, no regulated data.\n", "answered"),
@@ -436,7 +437,9 @@ NO_GLOBS = "sensitive_paths: []\n"
 def test_one_guidance_file_reads_as_one_of_three_states(tmp_path, body, state):
     rr = _load_module()
     _setup(tmp_path)
-    (tmp_path / CONTEXT_FILE).write_bytes(f"## 7. Data sensitivity\n\n{body}".encode())
+    # A CRLF body gets a CRLF heading too, so the whole file has one line ending.
+    nl = "\r\n" if "\r\n" in body else "\n"
+    (tmp_path / CONTEXT_FILE).write_bytes(f"## 7. Data sensitivity{nl}{nl}{body}".encode())
     assert rr._sensitivity_section_state(
         tmp_path, CONTEXT_FILE.as_posix(), "## 7. Data sensitivity", []) == state
 
@@ -504,6 +507,8 @@ def test_the_unreviewed_notice_leaves_validate_stdout_unchanged(tmp_path):
     out_a = _run("--validate", str(rec_a), "--root", str(answered)).stdout
     out_u = _run("--validate", str(rec_u), "--root", str(unreviewed)).stdout
 
+    # Two identical failures would also compare equal.
+    assert "derived verdict APPROVE" in out_a
     assert out_u == out_a.replace(str(rec_a), str(rec_u))
 
 

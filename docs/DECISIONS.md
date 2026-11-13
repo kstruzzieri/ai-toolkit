@@ -139,14 +139,14 @@ from a real `ai-plan-feature` run in a repository without the overlay installed.
 
 The rules below read as noise, or as wording that could be shorter. Each closes a
 failure from live runs with the overlay installed and `PROJECT-CONTEXT.md` section 7
-left as shipped.
+left as the v1.0 prompt.
 
 | Decision | What it prevents |
 |---|---|
 | The `Context gaps:` sentence no longer follows "Where any is absent" | A run that found all three files could read the line as not applying. This alone did not restore the line: `claude-haiku-4.5` still omitted it every time |
 | Every workflow needs data sensitivity, and a section holding only its `Fill in:` prompt supplies nothing | The explain pack requires sections 1-2 only, and a prompt looks like content, so a literal reader found no gap to state |
 | The line must call the answer unknown, never that none apply | Told only to state a gap, runs wrote "Context gaps: None" or called data sensitivity "documented as none". The explain pack's required context is deliberately not widened to section 7: that made these false claims more frequent, not less |
-| Section 7's prompt does not contain the word "none" | It said `state "none."` beside the shipped `sensitive_paths: []`. On a project with every section unfilled, runs quoted it back as "confirmed as none". With it reworded, the claims stopped in live runs; wrapper wording alone either left some or cost skipped packs |
+| Section 7's prompt does not contain the word "none" | It said `state "none."` beside the v1.0 shipped `sensitive_paths: []`. On a project with every section unfilled, runs quoted it back as "confirmed as none". With it reworded, the claims stopped in live runs; wrapper wording alone either left some or cost skipped packs |
 | The line opens the answer, above the workflow's own format | "Follow it exactly" plus a pack's fixed sections beat a line the pack does not list |
 | The workflow source is named last, and followed "below that line" | Named first, it was skipped once the rules under it grew, and the answer lost the pack's format. Read last with no tie to the line, its format could still drop the line |
 | `sensitive_paths: []` is not an answer, and is not safeguards either; section 7, or the guidance used in its place, is the answer | Reviews noted the empty list and concluded none apply, in a project that never answered. The Copilot-only setup path leaves `PROJECT-CONTEXT.md` unfilled on purpose, hence "the guidance used in its place". An unreviewed section 7 beside an empty list is unanswered, so "safeguards apply" is never claimed where none are configured |
@@ -169,14 +169,16 @@ project's data. These rules keep that from becoming a way to claim absence.
 | Directories and generic formats ship as suggestions, in comments inside each list | Escalation on ordinary diffs, the barrier moving instead of going |
 | Plain prose stays a valid answer; no status keyword is required | A major-version break of the pinned 1.x cases |
 | The Copilot template carries the same status line | One harness reading unknown where the others read unreviewed |
-| Only a complete line is a status line, read through bold, case and list markers | A bolded label reading as an answer once the prompt is gone; an answer that quotes the status mid-sentence losing its answered state |
+| Only a line that opens with the label is a status line, read through case, spacing, emphasis, and heading, list and checkbox markers; words after `unreviewed` do not change it | A bolded or otherwise reformatted label reading as an answer once the prompt is gone; an answer that quotes the status mid-sentence losing its answered state |
 | The status label with its value deleted is not an answer | A half-deleted status line clearing the notice with nothing written |
+| The active defaults are files that carry secrets or data by their name or extension, with no filename exception for samples or examples, so `.env.example` and `src/secrets/manager.py` are classified sensitive | A filename exception implies that a name establishes safety; a real secret saved as `.env.example` would go unclassified |
+| The notice says "Configured safeguards" and "verdict", not the kit's defaults or approval | After an upgrade an edited manifest keeps its own list, so the renderer cannot claim the kit's defaults are installed; the notice also shows when findings block, where "approval" would be wrong |
 
 Two inputs are stricter than in v1.0, and both are listed under Breaking in the
 changelog. A section 7 whose only visible text is the bare label `Sensitivity status:`
 read as answered and now blocks. A section 7 holding the complete line
-`Sensitivity status: unreviewed` beside a written answer read as answered and now reads as
-unreviewed, which shows the notice and, with an empty `sensitive_paths`, blocks. Either way,
+`Sensitivity status: unreviewed`, with or without other text, read as answered and now reads
+as unreviewed, which shows the notice and, with an empty `sensitive_paths`, blocks. Either way,
 write the answer and delete the status line. No shipped v1.0 template contains that label,
 so no existing install is expected to hold either input. The change is otherwise additive:
 the pinned cases (prose answers, a lone prompt) behave as before.

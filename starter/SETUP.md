@@ -121,10 +121,17 @@ The shipped section 7 holds the line `Sensitivity status: unreviewed`, so an unt
 still works: the configured `sensitive_paths` and `review_escalators` apply, a report can pass, and
 it carries a notice that data sensitivity is unreviewed and does not establish that sensitive data is
 absent. Every workflow opens its answer with a `Context gaps:` line saying so. To clear the notice,
-write your answer in section 7 and delete the status line and the `Fill in:` prompt.
-`/ai-commit-msg` prints that line above the message; leave it out of the commit.
+write your answer in section 7 and delete the status line and the `Fill in:` prompt. A section
+that still holds the status line is unreviewed, whatever else it says, and does not count as an
+answer. `/ai-commit-msg` prints that line above the message; leave it out of the commit.
 
-If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`. Answer its `## Data sensitivity` section and keep that heading: the report renderer reads it. Its template also holds `Sensitivity status: unreviewed`; until one of the two files answers, reports carry the unreviewed notice, and an answer in either file clears it.
+The shipped `docs/ai/ai-kit.yaml` has active entries that route reviews: a diff touching a path
+in `sensitive_paths` escalates to a deep review, and a diff under an auth, crypto, or migrations
+directory listed in `review_escalators` needs a person. Commented suggestions inside each list
+cover data folders, data formats, and CI and infrastructure files; switch on the ones that fit
+the project.
+
+If you only use GitHub Copilot and do not need multi-tool context, you may edit `.github/copilot-instructions.md` directly instead and skip `PROJECT-CONTEXT.md`. Answer its `## Data sensitivity` section and keep that heading: the report renderer reads it. Its template also holds `Sensitivity status: unreviewed`; until one of the two files answers, reports carry the unreviewed notice while `sensitive_paths` is not empty, and block while it is empty. An answer in either file clears it, once that file no longer holds the status line.
 
 VS Code applies `.github/copilot-instructions.md` to Copilot Chat only while the setting
 `github.copilot.chat.codeGeneration.useInstructionFiles` is enabled (it is by default).
@@ -323,12 +330,12 @@ every verdict stays blocked, and its output says so.
 The renderer derives the verdict from the findings and from any declared missing context,
 and shows a banner whenever that differs from the assistant's stated verdict. It also reads
 `docs/ai/PROJECT-CONTEXT.md` section 7 and `.github/copilot-instructions.md`. An answer in either
-lets the verdict stand; while the shipped `Sensitivity status: unreviewed` line stands and
-`sensitive_paths` lists at least one glob, the verdict also stands but the page and stderr carry a
-notice that data sensitivity is unreviewed. Anything else blocks the verdict, as missing context
-does. It
-derives **no** escalation triggers — it cannot see which files the run touched, so it makes no
-claim about what did or did not fire. Apply the pack's escalation triggers yourself.
+lets the verdict stand, but a section that still holds the status line is unreviewed, whatever
+else it says, and does not count as an answer; while the shipped `Sensitivity status: unreviewed`
+line stands and `sensitive_paths` lists at least one glob, the verdict also stands but the page
+and stderr carry a notice that data sensitivity is unreviewed. Anything else blocks the verdict,
+as missing context does. It derives **no** escalation triggers — it cannot see which files the
+run touched, so it makes no claim about what did or did not fire. Apply the pack's escalation triggers yourself.
 
 Use `--validate` to check a record without writing anything. The HTML goes beside the record
 with an `.html` extension unless `--output PATH` names another file. The renderer refuses to
