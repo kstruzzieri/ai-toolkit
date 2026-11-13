@@ -414,6 +414,16 @@ NO_GLOBS = "sensitive_paths: []\n"
     ("**Sensitivity status:** unreviewed\n", "unreviewed"),
     ("- _Sensitivity status_: unreviewed\n", "unreviewed"),
     ("> Sensitivity status: unreviewed\r\n\r\n> **Fill in:** What?\r\n", "unreviewed"),
+    ("Sensitivity status:  unreviewed\n", "unreviewed"),
+    ("Sensitivity status : unreviewed\n", "unreviewed"),
+    ("Sensitivity status:unreviewed\n", "unreviewed"),
+    ("### Sensitivity status: unreviewed\n", "unreviewed"),
+    ("1. Sensitivity status: unreviewed\n", "unreviewed"),
+    ("- [ ] Sensitivity status: unreviewed\n", "unreviewed"),
+    ("~~Sensitivity status: unreviewed~~\n", "unreviewed"),
+    ("Sensitivity status: unreviewed!\n", "unreviewed"),
+    # Words after the value do not change it: the line is still a status line.
+    ("Sensitivity status: unreviewed (kit default)\n", "unreviewed"),
     # The value deleted and the prompt gone: a damaged status line is not an answer.
     ("Sensitivity status:\n", "unanswered"),
     ("**Sensitivity status:**\n", "unanswered"),
@@ -505,7 +515,11 @@ def test_unreviewed_with_an_empty_list_blocks_and_names_the_list(tmp_path):
 
     assert result.returncode == 1
     assert "derived verdict NEEDS_HUMAN_REVIEW" in result.stdout
-    assert "sensitive_paths" in result.stderr
+    assert rr.NO_SAFEGUARDS_GAP in result.stderr
+    # Either file can hold the status line; an answer clears it only with the line gone.
+    for phrase in ("docs/ai/PROJECT-CONTEXT.md", ".github/copilot-instructions.md",
+                   "list the sensitive paths", "delete the status line"):
+        assert phrase in rr.NO_SAFEGUARDS_GAP
     assert rr.UNREVIEWED_NOTICE not in result.stderr
 
 

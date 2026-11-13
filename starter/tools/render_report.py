@@ -543,28 +543,33 @@ PLATFORM_GAP = (f"data sensitivity: {NO_SECURE_OPEN}, so this tool cannot read a
                 f"{RUN_ELSEWHERE}")
 
 
-SENSITIVITY_STATUS_LINE = "Sensitivity status: unreviewed"
 UNREVIEWED_NOTICE = ("Project data sensitivity is unreviewed. Configured safeguards apply; "
                      "this verdict does not establish that sensitive data is absent.")
-NO_SAFEGUARDS_GAP = ("data sensitivity: section 7 is marked unreviewed and sensitive_paths in "
-                     "docs/ai/ai-kit.yaml is empty, so no safeguards are configured; list the "
-                     "sensitive paths there, or answer section 7")
+NO_SAFEGUARDS_GAP = ("data sensitivity: docs/ai/PROJECT-CONTEXT.md section 7 or "
+                     ".github/copilot-instructions.md is marked unreviewed and sensitive_paths "
+                     "in docs/ai/ai-kit.yaml is empty, so no safeguards are configured; list the "
+                     "sensitive paths in sensitive_paths, or write the answer and delete the "
+                     "status line")
 
 
 def _status_line_kind(line: str) -> str | None:
-    """Return "unreviewed" for a complete status line, "empty" for the label with no value.
+    """Return "unreviewed" for a status line, "empty" for the label with no value.
 
-    The whole line is compared, not a substring: an answer that quotes the status
-    mid-sentence must stay an answer. Markdown decoration a person may add is ignored.
+    The line must start with the label: an answer that quotes the status mid-sentence
+    must stay an answer. Markdown decoration and spacing a person may add are ignored,
+    and words after the value do not change it.
     """
-    text = re.sub(r"^(?:(?:[>\-+]|\*(?=\s))\s*)+", "", line.strip())
-    text = re.sub(r"[*_`]", "", text).strip().casefold()
-    text = text[:-1] if text.endswith(".") else text
-    if text == SENSITIVITY_STATUS_LINE.casefold():
-        return "unreviewed"
-    if text == "sensitivity status:":
+    text = re.sub(r"[*_`~]", "", line).casefold()
+    # Blockquote, bullet, heading, ordered-list and checkbox markers, in any nesting.
+    text = re.sub(r"^\s*(?:(?:[>\-+#]+|\d+[.)]|\[[ x]?\])\s*)*", "", text)
+    text = " ".join(text.split()).rstrip(".!; ")
+    match = re.match(r"sensitivity status ?:(.*)", text)
+    if not match:
+        return None
+    value = match.group(1).strip()
+    if not value:
         return "empty"
-    return None
+    return "unreviewed" if re.match(r"unreviewed\b", value) else None
 
 
 def _sensitivity_section_state(root: Path, relative: str, heading: str,
