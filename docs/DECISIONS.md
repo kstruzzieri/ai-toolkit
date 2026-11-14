@@ -638,10 +638,11 @@ locale (#39). The guard asks grep which added lines it could not read to the end
 newline. No pattern spans a line, so a newline can neither hide a match nor make one, where
 deleting the bytes would join their neighbours. GNU grep selects no line, so on Linux and
 on Git for Windows the scan is the one it was. One grep does run in the C locale: the
-filter that picks the added lines out of the diff by the `+` in front of each. macOS grep
-cannot match that `+` when the byte after it is not valid UTF-8, so a line that starts with
-such a byte was dropped before either scan saw it. That filter matches one ASCII character
-at the start of a line, so in valid UTF-8 text it selects the same lines in any locale.
+filter that picks the added lines out of the diff by the marker in front of each, which is
+`_` since #42. macOS grep cannot match that marker when the byte after it is not valid
+UTF-8, so a line that starts with such a byte was dropped before either scan saw it. That
+filter matches one ASCII character at the start of a line, so in valid UTF-8 text it
+selects the same lines in any locale.
 Matching in the C locale for every file is shorter, and loosens the guard: in a UTF-8 locale `[[:space:]]` matches an em space or an
 ideographic space between a keyword and its value, on macOS and on Linux, and in the C
 locale it matches neither. For the same reason the second scan is added to the first and
