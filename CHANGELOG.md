@@ -21,6 +21,9 @@ The commit guard blocks more. A commit it now blocks by mistake can go in with
 - The guard needs Git 2.22 or newer, released in 2019, and blocks the commit when it
   cannot read the staged changes. On an older Git that is every commit: update Git. A
   failed read used to pass the commit unscanned.
+- Where `grep` is BusyBox grep, as on Alpine Linux, the guard scans UTF-16 text that
+  starts with a byte-order mark. It used to read only the mark and at most one character
+  of such a file, so a key in it was committed with no warning.
 
 The other two are in section 7. No shipped v1.0 template contains the label, so no existing
 install is expected to hold either input. For both, write the answer in section 7 and

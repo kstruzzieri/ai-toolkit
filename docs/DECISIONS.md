@@ -677,6 +677,24 @@ of `git diff`, a damaged index for one, used to pass the commit unread. The cost
 more `git diff` for each commit, and that on a Git older than 2.22 every commit is blocked
 until Git is updated or the hook is bypassed.
 
+**The NUL bytes are deleted before grep picks the added lines, and an Alpine job runs the
+guard tests.** BusyBox grep, the `grep` of Alpine Linux, prints a selected line only up to
+its first NUL byte. The guard deleted the NUL bytes after picking the added lines, so there
+a UTF-16 line reached the patterns as the mark and at most one character, and every later
+line as its marker alone: a key in UTF-16 text with a byte-order mark was committed with
+no warning, where the entry above on #35 blocks it on macOS, on Linux with GNU grep and on
+Git for Windows (#41). The guard now deletes them first. Git writes the first byte of every
+line of the diff, and none of those is a NUL, so the deletion moves no line's first byte
+and grep picks the same lines; with GNU and macOS grep the result is the same byte for
+byte. Alpine is a common base for container and CI images, and `starter/SETUP.md` asks
+only for Git and Bash on Linux, which an Alpine machine with Bash added meets. Any order
+that works with GNU grep passes every other job, so nothing but a run under BusyBox catches
+the old order coming back: the `alpine` job in `.github/workflows/ci.yml` runs the guard
+tests there on every push and pull request. It is not required, as only `green-bar` is
+(Merging to Main): it downloads an image and Alpine's packages on every run, and an outage
+of either would block every merge. The rest of the kit, the installer included, is not
+tested under BusyBox. The cost is one more Linux job for each push and pull request.
+
 ---
 
 ## Merging to Main
