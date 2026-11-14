@@ -81,15 +81,19 @@ while IFS= read -r -d '' status && IFS= read -r -d '' file; do
     bom="$( { git cat-file blob ":0:$file" 2>/dev/null || true; } | head -c 2 | LC_ALL=C tr -d '\000')"
     [ "$bom" = $'\xff\xfe' ] || [ "$bom" = $'\xfe\xff' ] || continue
   fi
-  # grep -a: a NUL byte later in the file, or on the old side, would make grep read the
-  # diff as binary and print no lines.
-  # LC_ALL=C on grep: it picks a line by the "_" the diff puts in front, and in a UTF-8
-  # locale macOS grep cannot match that "_" when the byte after it is not valid UTF-8,
-  # so a line that starts with such a byte would be dropped here, unscanned.
   # tr: every pattern is ASCII, and an ASCII character in UTF-16 is its own byte beside a
   # NUL, so with the NUL bytes gone the patterns match in either byte order. Bash drops
   # them from a substitution anyway, with a warning from 4.4 on.
-  added="$("${staged_diff[@]}" --text --unified=0 -- "${paths[@]}" | LC_ALL=C grep -a '^_' | LC_ALL=C tr -d '\000' || true)"
+  # tr before grep: BusyBox grep (Alpine) prints a selected line only up to its first
+  # NUL, which is most of a UTF-16 line. Every line of the diff starts with a byte Git
+  # writes ("_", "-", "@", ...), never a NUL, so deleting them first changes no line's
+  # first byte and grep picks the same lines it would have.
+  # LC_ALL=C on grep: it picks a line by the "_" the diff puts in front, and in a UTF-8
+  # locale macOS grep cannot match that "_" when the byte after it is not valid UTF-8,
+  # so a line that starts with such a byte would be dropped here, unscanned.
+  # grep -a: with the NUL bytes gone grep has none left to call the diff binary by; -a
+  # stays so that putting grep first again cannot make it print no lines.
+  added="$("${staged_diff[@]}" --text --unified=0 -- "${paths[@]}" | LC_ALL=C tr -d '\000' | LC_ALL=C grep -a '^_' || true)"
   [ -z "$added" ] && continue
   # In a UTF-8 locale macOS grep stops reading a line at a byte that is not valid UTF-8:
   # an accented letter in Latin-1 text, or what is left of a UTF-16 mark or character.

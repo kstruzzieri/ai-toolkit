@@ -8,7 +8,9 @@ Four steps to install the AI toolkit overlay into an existing project.
 - **Windows:** Git for Windows. Run the commands in this guide from Git Bash. The optional
   report renderer runs under WSL or in a dev container, not on native Windows Python.
 - **Commit guard (Step 3):** Git 2.22 or newer, released in 2019. With an older Git the
-  guard cannot read the staged changes, so it blocks every commit and says why.
+  guard cannot read the staged changes, so it blocks every commit and says why. It works
+  with GNU grep, macOS grep and BusyBox grep, the `grep` of Alpine Linux; the rest of the
+  kit is not tested on Alpine.
 - **Report renderer (optional):** Python 3.11 or newer, standard library only.
 
 ## Step 1: Copy the overlay into your project root
