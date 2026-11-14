@@ -40,6 +40,34 @@ def _hero(html):
     return match.group(1).strip() if match else None
 
 
+def test_an_advisory_renders_below_the_verdict_and_leaves_it_alone(tmp_path):
+    rr = _load_module()
+    plain = rr.render(_rec(rr, tmp_path))
+    rec = _rec(rr, tmp_path)
+    rec.advisories = [rr.UNREVIEWED_NOTICE]
+    html = rr.render(rec)
+    assert rr.e(rr.UNREVIEWED_NOTICE) in html
+    verdict_end = re.search(r"AI stated:[^<]*</div>\s*</div>", html)
+    assert verdict_end is not None
+    assert (verdict_end.end() < html.index('class="advisory"')
+            < html.index("Confidence"))
+    assert _hero(html) == _hero(plain)
+
+
+def test_no_advisory_renders_no_advisory_block(tmp_path):
+    rr = _load_module()
+    assert 'class="advisory"' not in rr.render(_rec(rr, tmp_path))
+
+
+def test_hostile_text_in_an_advisory_is_inert(tmp_path):
+    rr = _load_module()
+    rec = _rec(rr, tmp_path)
+    rec.advisories = ["<script>alert(1)</script>"]
+    html = rr.render(rec)
+    assert "<script" not in html.lower()
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html[html.index('class="advisory"'):]
+
+
 def test_output_contains_no_script_and_no_event_handlers(tmp_path):
     rr = _load_module()
     html = rr.render(_rec(rr, tmp_path))

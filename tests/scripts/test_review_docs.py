@@ -227,3 +227,148 @@ def test_data_sensitivity_asks_which_ai_policy_applies():
     assert "no organization policy" in section  # the comment: saying so is an answer
     rules = (REPO_ROOT / "starter" / "docs" / "ai" / "safety-rules.md").read_text()
     assert "section 7" in rules
+
+
+def test_safety_rules_say_what_applies_while_sensitivity_is_unreviewed():
+    rules = (REPO_ROOT / "starter" / "docs" / "ai" / "safety-rules.md").read_text()
+    section = _section(rules, "While data sensitivity is unreviewed")
+    assert "Sensitivity status: unreviewed" in section
+    assert "synthetic" in section
+    assert "none" not in section.lower()
+
+
+def test_plan_feature_states_the_whole_unreviewed_condition():
+    # The entry alone would pass a pack that prints it beside an empty list or over
+    # a Copilot answer, the two cases the renderer treats differently.
+    entry = "project data sensitivity unreviewed; kit safeguards apply"
+    for path in (ADVANCED / "plan-feature.md", ADVANCED.parent / "PACKS.md"):
+        paragraphs = [p for p in path.read_text().split("\n\n") if entry in p]
+        assert any(
+            "neither of them answers data sensitivity" in p
+            and "`sensitive_paths` is not empty" in p
+            for p in paragraphs
+        ), path
+
+
+def test_core_review_records_an_unreviewed_baseline_as_loaded():
+    # The shipped section 7 is unreviewed, not unanswered: a `missing:` line would
+    # block a verdict the renderer lets stand.
+    record = _section(CORE_REVIEW.read_text(), "Report record")
+    paragraph = next(p for p in record.split("\n\n") if "as a `loaded:` line" in p)
+    assert "unreviewed" in paragraph
+    assert "not a `missing:` line" in paragraph
+    assert "the guidance used in its place" in paragraph
+
+
+def _paragraph_with(path, phrase):
+    # Joined on whitespace so a rewrap cannot hide a phrase or split one.
+    paragraphs = [" ".join(p.split()) for p in path.read_text().split("\n\n")]
+    return next(p for p in paragraphs if phrase in p)
+
+
+REVIEW_README = REPO_ROOT / "starter" / "docs" / "ai" / "review" / "README.md"
+REPORT_FORMAT = REPO_ROOT / "starter" / "docs" / "ai" / "report-format.md"
+
+
+def test_report_format_describes_the_unreviewed_outcome():
+    outcomes = _paragraph_with(REPORT_FORMAT, "three outcomes")
+    for phrase in ["Sensitivity status: unreviewed", "does not block", "`loaded:` line",
+                   "`sensitive_paths: []`"]:
+        assert phrase in outcomes, phrase
+
+
+def test_review_readme_describes_the_unreviewed_outcome():
+    outcomes = _paragraph_with(REVIEW_README, "three outcomes")
+    for phrase in ["Sensitivity status: unreviewed", "`loaded:` line",
+                   "does not establish that sensitive data is absent", "`sensitive_paths: []`"]:
+        assert phrase in outcomes, phrase
+
+
+def test_the_unanswered_floor_names_the_unreviewed_exception():
+    # Dropping the qualifier would tell a reviewer to block a verdict the renderer lets stand.
+    for path in (CORE_REVIEW, REPORT_FORMAT, REVIEW_README):
+        text = " ".join(path.read_text().split())
+        assert "unless the state is unreviewed, below" in text, path.name
+
+
+def test_a_kept_status_line_is_never_read_as_an_answer():
+    # The renderer reads a section holding the status line as unreviewed whatever else it
+    # says; a surface that let an answer beside it win would drop the chat entry or record line.
+    clause = "whatever else it says, and does not count as an answer"
+    contract = " ".join(_section(CORE_REVIEW.read_text(), "Operating Contract").split())
+    assert clause in contract
+    assert clause in _paragraph_with(CORE_REVIEW, "as a `loaded:` line")
+    surfaces = [REPORT_FORMAT, REVIEW_README, REPO_ROOT / "starter" / "SETUP.md",
+                ADVANCED / "plan-feature.md", ADVANCED.parent / "PACKS.md"]
+    for path in surfaces:
+        assert clause in " ".join(path.read_text().split()), path.name
+
+
+def test_setup_says_an_untouched_install_can_pass():
+    text = (REPO_ROOT / "starter" / "SETUP.md").read_text()
+    assert "Sensitivity status: unreviewed" in text
+    assert "a report cannot pass" not in text
+
+
+def test_missing_context_blocks_evaluation_not_template_completion():
+    # Blank templates blocked cosmetic reviews even though no concern needed their answers.
+    for path in (CORE_REVIEW, REPORT_FORMAT, REVIEW_README):
+        text = " ".join(path.read_text().split())
+        for phrase in [
+            "evaluating a concrete concern or completing a required check",
+            "unfilled template",
+            "`loaded:`",
+            "`missing:`",
+        ]:
+            assert phrase in text, (path.name, phrase)
+        assert "everything you could not evaluate" not in text.lower()
+        assert "anything you could not evaluate" not in text.lower()
+    rubric = " ".join((CORE_REVIEW.parent / "review-rubric.md").read_text().split())
+    assert "required check cannot be completed" in rubric
+
+
+def test_context_limitations_do_not_hide_required_checks_or_invent_loaded_files():
+    text = " ".join(REPORT_FORMAT.read_text().split())
+    for phrase in [
+        "Only label material `loaded:` if you actually read it",
+        "no stated specification",
+        "empty `test_commands`",
+        "unknown AI policy",
+        "name the concern or required check it prevented",
+        "Do not downgrade a blocking gap to `loaded:`",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_review_entry_points_preserve_required_check_blockers():
+    for path in [
+        ADVANCED.parent / "core" / "code-review.md",
+        ADVANCED.parent / "PACKS.md",
+        CORE_REVIEW.parent / "checklist.md",
+    ]:
+        text = " ".join(path.read_text().split())
+        assert "required check" in text, path
+        assert "concrete concern" in text, path
+        assert "if any checklist item could not be evaluated from the diff alone" not in text
+
+
+def test_review_selector_does_not_classify_unmatched_paths_as_safe():
+    selector = _section(REVIEW_README.read_text(), "5-Question Selector")
+    assert "An unmatched path does not establish that sensitive data is absent" in selector
+    assert "unreviewed or unknown" in selector
+
+
+def test_explain_format_keeps_the_context_prefix_in_the_final_response():
+    for path in (ADVANCED.parent / "core" / "explain-code.md", ADVANCED.parent / "PACKS.md"):
+        text = path.read_text()
+        assert "An earlier progress message does not replace this final-response line" in text
+        assert "Do not announce that you are about to explain" in text
+        assert "\nContext gaps: project data sensitivity unreviewed; kit safeguards apply\n" in text
+
+
+def test_escalator_matches_are_not_invented_as_severity_findings():
+    for path in (CORE_REVIEW, REPORT_FORMAT):
+        text = " ".join(path.read_text().split())
+        assert "An escalator match alone is not a finding" in text
+        assert "`NEEDS_HUMAN_REVIEW`" in text
+        assert "`findings: none`" in text

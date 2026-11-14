@@ -50,3 +50,9 @@ Apply these gates at merge time based on the findings list from the completed re
 "No findings" is a valid outcome. State it explicitly rather than returning an empty list — an explicit statement is easier to audit than an absence.
 
 When the reviewer (AI or human) cannot determine whether a finding applies due to missing context, treat it as a block: fill the context gap and re-run rather than assuming clear.
+
+The same applies before a concern becomes a confirmed finding, and when a required check
+cannot be completed. Name the concrete concern or check and what information is missing.
+An unfilled template or absent optional specification alone does not block; disclose the
+limitation. Do not mark an unresolved applicable check NOT_APPLICABLE. Unanswered data
+sensitivity remains blocking under the core review's Report record rules.

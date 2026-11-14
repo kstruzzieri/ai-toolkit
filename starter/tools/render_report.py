@@ -99,6 +99,8 @@ class Record:
     meta: dict[str, str] = field(default_factory=dict)
     context_loaded: list[str] = field(default_factory=list)
     context_missing: list[str] = field(default_factory=list)
+    # Renderer-owned notices shown beside the verdict; parse_record never fills this.
+    advisories: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     no_findings_declared: bool = False
     verification: list[tuple[str, str]] = field(default_factory=list)
@@ -541,9 +543,41 @@ PLATFORM_GAP = (f"data sensitivity: {NO_SECURE_OPEN}, so this tool cannot read a
                 f"{RUN_ELSEWHERE}")
 
 
-def _answered_sensitivity_section(root: Path, relative: str, heading: str,
-                                  globs: list[str]) -> bool:
-    """Check whether the current project answered the template's sensitivity question.
+UNREVIEWED_NOTICE = ("Project data sensitivity is unreviewed. Configured safeguards apply; "
+                     "this verdict does not establish that sensitive data is absent.")
+NO_SAFEGUARDS_GAP = ("data sensitivity: docs/ai/PROJECT-CONTEXT.md section 7 or "
+                     ".github/copilot-instructions.md is marked unreviewed and sensitive_paths "
+                     "in docs/ai/ai-kit.yaml is empty, so no safeguards are configured; list the "
+                     "sensitive paths in sensitive_paths, or write the answer and delete the "
+                     "status line")
+
+
+def _status_line_kind(line: str) -> str | None:
+    """Return "unreviewed" for a status line, "empty" for the label with no value.
+
+    The line must start with the label: an answer that quotes the status mid-sentence
+    must stay an answer. Markdown/HTML decoration, quoted values and spacing a person
+    may add are ignored, and words after the value do not change it.
+    """
+    # Keep Markdown autolinks visible; quoted tag attributes can contain ">".
+    text = re.sub(r"""</?[A-Za-z][\w-]*(?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?/?>""",
+                  "", line)
+    text = re.sub(r"[*_`~]", "", text).casefold()
+    # Blockquote, bullet, heading, table, ordered-list and checkbox markers, in any nesting.
+    text = re.sub(r"^\s*(?:(?:[>\-+#|]+|\d+[.)]|\[[ x]?\])\s*)*", "", text)
+    text = " ".join(text.split()).rstrip(".!; ")
+    match = re.match(r"sensitivity status ?:(.*)", text)
+    if not match:
+        return None
+    value = match.group(1).strip(" .!;\"'()[]|\u201c\u201d\u2018\u2019")
+    if not value:
+        return "empty"
+    return "unreviewed" if re.match(r"unreviewed\b", value) else None
+
+
+def _sensitivity_section_state(root: Path, relative: str, heading: str,
+                               globs: list[str]) -> str:
+    """Classify one guidance file: "answered", "unreviewed" or "unanswered".
 
     A file that cannot be read cannot answer, whatever the reason. That blocks the verdict
     and does not fail the run: unlike a missing manifest, nothing is unsafe to render.
@@ -552,26 +586,56 @@ def _answered_sensitivity_section(root: Path, relative: str, heading: str,
     try:
         resolved = (root / relative).resolve(strict=True).relative_to(root).as_posix()
         if matches_any(relative, globs) or matches_any(resolved, globs):
-            return False
+            return "unanswered"
         # Open the classified target without following a swapped leaf or parent symlink.
         fd = _open_no_follow(root, resolved)
         try:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
-                return False
+                return "unanswered"
             with os.fdopen(fd, "r", encoding="utf-8", closefd=False) as handle:
                 text = handle.read()
         finally:
             os.close(fd)
     except (OSError, RuntimeError, ValueError):
-        return False
+        return "unanswered"
     # Before the heading search and the split: a comment can hold either, or never close.
     text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
     headings = list(re.finditer(rf"(?m)^{re.escape(heading)}[ \t]*$", text))
     if len(headings) != 1:
-        return False
+        return "unanswered"
     section = re.split(r"(?m)^## ", text[headings[0].end():], maxsplit=1)[0]
+    kept = []
+    for line in section.splitlines():
+        kind = _status_line_kind(line)
+        if kind == "unreviewed":
+            return "unreviewed"
+        # Keep only non-status text: a label with no value is damage, not an answer.
+        if kind is None:
+            kept.append(line)
+    section = "\n".join(kept)
     # shortcut: this checks for an answer, not its truth; require structured input if that matters.
-    return "Fill in:" not in section and bool(re.search(r"\w", section))
+    if "Fill in:" not in section and re.search(r"\w", section):
+        return "answered"
+    return "unanswered"
+
+
+def sensitivity_state(root: Path, globs: list[str]) -> str:
+    """Combine both guidance files: "answered", "unreviewed", "unguarded" or "unanswered".
+
+    Answered if either file is. Otherwise unreviewed if either is, but only while
+    sensitive_paths holds a glob; with none, nothing is configured and it is "unguarded".
+    """
+    states = {
+        _sensitivity_section_state(root, "docs/ai/PROJECT-CONTEXT.md",
+                                   "## 7. Data sensitivity", globs),
+        _sensitivity_section_state(root, ".github/copilot-instructions.md",
+                                   "## Data sensitivity", globs),
+    }
+    if "answered" in states:
+        return "answered"
+    if "unreviewed" in states:
+        return "unreviewed" if globs else "unguarded"
+    return "unanswered"
 
 
 # --- classify, redact, observe ----------------------------------------------
@@ -776,6 +840,8 @@ background:var(--panel)}
 margin:18px 0;background:color-mix(in srgb,var(--crit) 12%,transparent)}
 .verdict-disagreement.stricter{border-color:var(--acc);
 background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.advisory{border:1px solid var(--line);border-left:4px solid var(--med);border-radius:6px;
+padding:9px 14px;margin:12px 0;background:var(--panel);color:var(--tx2);font-size:13px}
 h2.act{font-size:18px;margin:32px 0 4px;letter-spacing:-.02em}
 h2.act .n{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--tx2);
 margin-right:9px}
@@ -872,6 +938,8 @@ def render(rec: Record) -> str:
                     f"<code>{e(dis['stated'])}</code>; its contents derive "
                     f"<code>{e(dis['derived'])}</code>. {e(dis['reason'])}.</div>")
 
+    advisory_html = "".join(f'<div class="advisory">{e(a)}</div>' for a in rec.advisories)
+
     ledger: dict[str, int] = {}
     for f in rec.findings:
         ledger[f.evidence] = ledger.get(f.evidence, 0) + 1
@@ -909,6 +977,7 @@ def render(rec: Record) -> str:
 &nbsp;|&nbsp; AI stated: {e(rec.meta.get("ai_stated_verdict"))}</div>
 </div>
 {dis_html}
+{advisory_html}
 
 <h2 class="act"><span class="n">01</span>Confidence</h2>
 <div class="ledger">evidence by state - {ledger_html}</div>
@@ -1048,13 +1117,15 @@ def main(argv: list[str] | None = None) -> int:
         manifest = args.root / MANIFEST_RELPATH
         globs = read_sensitive_globs(manifest.read_text(encoding="utf-8"))
         classify(rec.findings, globs, root=args.root)   # redact BEFORE anything is opened
-        if not (
-            _answered_sensitivity_section(args.root, "docs/ai/PROJECT-CONTEXT.md",
-                                          "## 7. Data sensitivity", globs)
-            or _answered_sensitivity_section(args.root, ".github/copilot-instructions.md",
-                                             "## Data sensitivity", globs)
-        ):
-            gap = SENSITIVITY_GAP if _secure_opens_available() else PLATFORM_GAP
+        state = sensitivity_state(args.root, globs)
+        if state == "unreviewed":
+            rec.advisories.append(UNREVIEWED_NOTICE)
+            print(f"{args.record}: {UNREVIEWED_NOTICE}", file=sys.stderr)
+        elif state != "answered":
+            if not _secure_opens_available():
+                gap = PLATFORM_GAP
+            else:
+                gap = NO_SAFEGUARDS_GAP if state == "unguarded" else SENSITIVITY_GAP
             rec.context_missing.append(gap)
             # --validate shows no `missing:` lines, and the record may not hold this one.
             print(f"{args.record}: {gap}", file=sys.stderr)

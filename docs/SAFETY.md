@@ -106,6 +106,16 @@ Violating this rule can trigger regulatory penalties, contract breaches, and cli
 
 That guard is real, and it is not a licence to relax the rule above. It only withholds *source content*; the finding's location, description, and suggested fix remain, and they will name identifiers where naming them is necessary. More importantly, if regulated data reached an unapproved assistant in order to produce the record, the violation already happened — redaction at render time is far too late to undo it. Records stay out of git by default via the `docs/ai/state/` entry in `starter/gitignore-additions.txt`. If your team needs audit evidence, publish a reviewed, excerpt-free summary to an approved records system rather than committing the record itself.
 
+### While data sensitivity is unreviewed
+
+A fresh install ships section 7 of `docs/ai/PROJECT-CONTEXT.md` as `Sensitivity status: unreviewed`. That means nobody has yet recorded what data the project holds. The kit's default `sensitive_paths` apply and reviews can still approve, with a notice saying so. It does not mean the project holds no sensitive data. Until someone answers section 7:
+
+- Treat credentials and keys, personal data, regulated data, client-owned data, confidential material, and production datasets and backups as sensitive wherever they appear, whatever the filename or location. The default globs catch common files, not every one.
+- Use synthetic examples in prompts, tests, fixtures, and reports.
+- If you cannot tell whether data is sensitive, stop that step and ask a person to classify it.
+
+The project lead clears the notice by writing the answer in section 7 and deleting the status line and the `Fill in:` prompt.
+
 ---
 
 ## 4. Production Data Integrity

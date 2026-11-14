@@ -41,7 +41,11 @@ At the end, provide a summary:
 - Non-blocking notes: observations that do not block merge but are worth tracking.
 - Verdict: APPROVE, REQUEST_CHANGES, or NEEDS_HUMAN_REVIEW.
 
-Return NEEDS_HUMAN_REVIEW if any checklist item could not be evaluated from the diff alone.
+Return NEEDS_HUMAN_REVIEW if missing information prevents evaluating a concrete concern or
+completing a required check from the diff and available context. Name what it prevented.
+An unfilled template or absent optional specification alone does not block; disclose the
+limitation. Do not mark an unresolved applicable check NOT_APPLICABLE. Apply the core
+review's separate data-sensitivity and review-escalator gates as well.
 ```
 
 ---

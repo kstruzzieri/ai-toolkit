@@ -66,4 +66,8 @@ Review the severity of any FAIL items against `docs/ai/review/review-rubric.md`.
 - Critical or High FAIL: do not merge. Remediate and re-check.
 - Medium FAIL: track the issue. Document your rationale if you defer it.
 - Low FAIL: note it. Address when convenient.
-- All PASS or N/A: proceed to merge.
+- Missing information prevents evaluating a concrete concern or completing a required check:
+  do not merge; name the gap and resolve it. Do not mark an unresolved applicable check N/A.
+- Unfilled templates alone do not block; disclose their limits. Apply the core review's
+  data-sensitivity and review-escalator gates as well.
+- All PASS or N/A, with no blocking gap or escalation: proceed to merge.

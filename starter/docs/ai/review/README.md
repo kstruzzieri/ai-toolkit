@@ -17,6 +17,11 @@ Does the change touch regulated data (PII, HIPAA, export-controlled), client-own
 - Medium: internal data only; no regulated or client-owned data.
 - High: regulated or client-owned data; or at least one sensitive_paths glob matches.
 
+An unmatched path does not establish that sensitive data is absent. While sensitivity is
+unreviewed or unknown, record that state instead of claiming Low from a path mismatch.
+Apply the configured safeguards and the core review's context gates; stop an affected
+step if its data cannot be classified safely. Other selector answers still determine routing.
+
 **2. Blast radius**
 If this change has a defect, how many callers, services, users, or data records could be affected?
 
@@ -82,12 +87,21 @@ default; ask explicitly to save one.
 The record carries the assistant's verdict as `ai_stated_verdict`, but that value is
 **recorded and compared, never accepted**. `tools/render_report.py` derives the verdict
 from the findings themselves and from any context the record declares missing, and flags a
-disagreement when the two differ. Anything the reviewer could not evaluate belongs in a
-`missing:` line under `## Context`; per the block rule at the end of
+disagreement when the two differ. Information that prevented evaluating a concrete concern or
+completing a required check belongs in a `missing:` line under `## Context`, naming the
+concern or check; per the block rule at the end of
 [`review-rubric.md`](review-rubric.md), missing context floors the derived verdict at
 `NEEDS_HUMAN_REVIEW`; High and Critical findings still take precedence. The renderer applies
 the same floor while `PROJECT-CONTEXT.md` section 7, or the Copilot file used in its place,
-does not answer what data is sensitive, even if the record omits it.
+does not answer what data is sensitive, even if the record omits it, unless the state is
+unreviewed, below.
+
+An unfilled template alone does not block. Annotate the `loaded:` entry for material actually
+read with its gaps and the review's limits. Missing optional specifications, empty test
+commands and policy links are handled as described in `docs/ai/report-format.md`; unresolved
+applicable checks and unanswered data sensitivity still block.
+
+There are three outcomes, in this order. An answer in section 7, or in the Copilot file, lets the verdict stand with no notice, but a section that still holds the status line `Sensitivity status: unreviewed` is unreviewed, whatever else it says, and does not count as an answer. Otherwise, while `Sensitivity status: unreviewed` stands in either file and `sensitive_paths` lists at least one glob, the verdict is derived as usual and the page and stderr carry a notice that data sensitivity is unreviewed and that the verdict does not establish that sensitive data is absent. In that state write a `loaded:` line for the baseline, not a `missing:` line. Anything else, including a status line beside `sensitive_paths: []`, is unanswered and blocks as above.
 
 The renderer derives **no escalation triggers** — it cannot see which files the run
 touched, so the triggers in this directory and in `ai-kit.yaml` remain yours to apply.

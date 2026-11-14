@@ -1,6 +1,7 @@
 import importlib.util
 import re
 import shutil
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -240,6 +241,29 @@ def test_an_unfilled_section_and_an_empty_list_leave_data_sensitivity_unknown():
         assert phrase in gaps, phrase
 
 
+def test_code_inspection_cannot_classify_runtime_inputs_as_not_sensitive():
+    gaps = _gaps_paragraph(_load_module())
+    assert "This includes claims about the reviewed function or diff" in gaps
+    assert "code inspection alone cannot classify runtime inputs" in gaps
+
+
+def test_record_context_routing_does_not_drop_the_chat_opening_line():
+    gaps = _gaps_paragraph(_load_module())
+    assert "the chat answer still opens with the line" in gaps
+
+
+def test_the_unreviewed_entry_must_be_copied_verbatim():
+    gaps = _gaps_paragraph(_load_module())
+    assert "Copy that entry verbatim, including its semicolon; do not paraphrase it" in gaps
+
+
+def test_the_unreviewed_prefix_is_a_literal_final_response_template():
+    rule = _load_module().MISSING_CONTEXT_RULE
+    assert "\nContext gaps: project data sensitivity unreviewed; kit safeguards apply\n" in rule
+    assert "Tool narration and intermediate messages do not satisfy this requirement" in rule
+    assert "report-save summary" in rule
+
+
 def test_the_workflow_source_is_read_after_the_context_rules(tmp_path):
     # Named first, it was skipped in live runs once the rules below it grew, and the
     # answer lost the pack's format. Naming it last keeps it the next step.
@@ -271,6 +295,81 @@ def test_the_section_7_prompt_cannot_be_read_back_as_an_answer():
     prompt = section[section.index("**Fill in:**"):]
     assert "none" not in prompt.lower()
     assert "`sensitive_paths`" in prompt
+    for template, heading in SECTION_7_TEMPLATES:
+        whole = template.read_text().partition(heading)[2].partition("\n## ")[0]
+        assert "none" not in whole.lower(), template
+
+
+SECTION_7_TEMPLATES = [
+    (STARTER / "docs" / "ai" / "PROJECT-CONTEXT.md", "## 7. Data sensitivity"),
+    (STARTER / ".github" / "copilot-instructions.md", "## Data sensitivity"),
+]
+
+SECTION_7_VISIBLE_BODY = {
+    "PROJECT-CONTEXT.md": [
+        "Sensitivity status: unreviewed",
+        "> **Fill in:** What regulated or client data exists? Where does it live?",
+        "> What must AI tools never access or reproduce?",
+        "> Then list the matching paths in `docs/ai/ai-kit.yaml` `sensitive_paths`, or write "
+        "here that this",
+        "> project holds no such data.",
+        "> Which AI policy applies to this project? Link it, or write here that the project "
+        "has no",
+        "> organization AI policy.",
+        "> When this section is answered, delete the status line above and this prompt.",
+    ],
+    "copilot-instructions.md": [
+        "Sensitivity status: unreviewed",
+        "> **Fill in:** (copy/condense from PROJECT-CONTEXT.md section 7)",
+        "> When this section is answered, delete the status line above and this prompt.",
+    ],
+}
+
+
+def _load_renderer():
+    path = STARTER / "tools" / "render_report.py"
+    spec = importlib.util.spec_from_file_location("render_report_for_templates", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["render_report_for_templates"] = mod  # dataclasses look the module up
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _installed(tmp_path, template):
+    relative = template.relative_to(STARTER)
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(template.read_text(), encoding="utf-8")
+    return relative.as_posix()
+
+
+def test_both_shipped_templates_read_as_unreviewed(tmp_path):
+    rr = _load_renderer()
+    for template, heading in SECTION_7_TEMPLATES:
+        relative = _installed(tmp_path, template)
+        assert rr._sensitivity_section_state(tmp_path, relative, heading, []) == "unreviewed"
+
+
+def test_the_visible_body_of_shipped_section_7_is_the_status_line_and_the_prompt():
+    for template, heading in SECTION_7_TEMPLATES:
+        text = re.sub(r"<!--.*?-->", "", template.read_text(), flags=re.S)
+        section = text.partition(heading)[2].partition("\n## ")[0]
+        lines = [x for x in section.splitlines() if x.strip() and x.strip() != "---"]
+        assert lines == SECTION_7_VISIBLE_BODY[template.name], template
+
+
+def test_deleting_from_the_shipped_section_never_answers_it(tmp_path):
+    rr = _load_renderer()
+    for template, heading in SECTION_7_TEMPLATES:
+        lines = template.read_text().splitlines()
+        no_status = [x for x in lines if x != "Sensitivity status: unreviewed"]
+        no_quotes = [x for x in no_status if not x.startswith(">")]
+        for variant in (no_status, no_quotes):
+            relative = template.relative_to(STARTER)
+            (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / relative).write_text("\n".join(variant) + "\n", encoding="utf-8")
+            state = rr._sensitivity_section_state(tmp_path, relative.as_posix(), heading, [])
+            assert state == "unanswered", (template, len(variant))
 
 
 def test_only_claude_skills_carry_the_arguments_placeholder(tmp_path):
@@ -415,3 +514,34 @@ def test_validate_rejects_missing_description(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="description"):
         gi.validate(reg, tmp_path)
+
+
+def test_an_unreviewed_section_is_stated_and_never_read_as_clear():
+    # The shipped section 7 holds a status line; the line must carry a fixed entry
+    # and keep every phrase that stops "none" claims.
+    gaps = _gaps_paragraph(_load_module())
+    assert "`Sensitivity status: unreviewed`" in gaps
+    assert "`project data sensitivity unreviewed; kit safeguards apply`" in gaps
+    for phrase in [
+        "Every workflow needs the project's data sensitivity",
+        "the guidance used in its place",
+        "the line must say data sensitivity is unknown, never that none apply",
+        # A kept status line beats any answer beside it, as in the renderer.
+        "A section that still holds that status line is unreviewed, whatever else it says, "
+        "and does not count as an answer",
+        "the line carries, for data sensitivity, the entry",
+        "Never say or imply that no sensitive data exists in a project whose section 7, or "
+        "the guidance used in its place, does not answer it",
+        "If either file, section 7 or the guidance used in its place, answers data "
+        "sensitivity, add no data-sensitivity entry",
+        "A status line beside an empty `sensitive_paths` settles nothing: data sensitivity "
+        "is unknown",
+    ]:
+        assert phrase in gaps, phrase
+
+
+def test_the_unreviewed_entry_needs_a_populated_list():
+    # A status line beside `sensitive_paths: []` ships no safeguards, so it falls
+    # through to unknown.
+    gaps = _gaps_paragraph(_load_module())
+    assert "and `sensitive_paths` is not empty" in gaps

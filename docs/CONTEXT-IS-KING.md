@@ -27,9 +27,14 @@ or risk:
 | **7. Data sensitivity** | The most critical section — tells the model what it must never access, generate, or transmit |
 | **8. Gotchas** | Prevents the model from suggesting things that have already burned the team |
 
-Section 7 (data sensitivity) is marked REQUIRED in the template for a reason. If it is
-blank, reviewers do not know whether the question was considered. Fill it in explicitly,
-even if the answer is "no regulated data present."
+Section 7 (data sensitivity) is marked REQUIRED in the template for a reason. It ships
+as `Sensitivity status: unreviewed`: the kit's protective defaults apply, reviews can
+approve when no other gate blocks, with a notice that nobody has assessed the project's
+data. Every workflow is instructed to say so in chat; check model output for compliance.
+That is a stated baseline, not a considered answer. Replace it with an explicit one,
+even if the answer is "no regulated data present." Blank, or the prompt left alone with no
+status line, is worse: reviewers cannot tell whether the question was considered, and
+reports block.
 
 ---
 

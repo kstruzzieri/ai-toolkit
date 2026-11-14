@@ -303,12 +303,19 @@ def test_each_documented_evidence_value_parses(evidence):
     assert rec.findings[0].evidence == evidence
 
 
-@pytest.mark.parametrize(("section_7", "status"), [("None here.", 0), ("> **Fill in:** x", 1)])
-def test_the_documented_record_gates_ci_through_the_command_line(tmp_path, section_7, status):
+@pytest.mark.parametrize(("section_7", "manifest", "status"), [
+    ("None here.", "sensitive_paths: []\n", 0),
+    ("> **Fill in:** x", "sensitive_paths: []\n", 1),
+    ("Sensitivity status: unreviewed\n\n> **Fill in:** x",
+     'sensitive_paths:\n  - "**/.env"\n', 0),
+])
+def test_the_documented_record_gates_ci_through_the_command_line(
+        tmp_path, section_7, manifest, status):
     """The verdict promise holds where CI sees it: the renderer's exit status, which also
-    checks section 7 of the checkout. Low findings derive APPROVE only once it is answered."""
+    checks section 7 of the checkout. Low findings derive APPROVE once it is answered, or
+    while it is unreviewed and sensitive_paths lists at least one glob; unanswered blocks."""
     (tmp_path / "docs" / "ai").mkdir(parents=True)
-    (tmp_path / "docs" / "ai" / "ai-kit.yaml").write_text("sensitive_paths: []\n")
+    (tmp_path / "docs" / "ai" / "ai-kit.yaml").write_text(manifest)
     (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text(
         f"## 7. Data sensitivity\n\n{section_7}\n")
     record = tmp_path / "r.txt"

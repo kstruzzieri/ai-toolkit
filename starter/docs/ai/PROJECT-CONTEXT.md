@@ -98,12 +98,29 @@
      exists in this project and where it lives. State explicitly what AI tools
      must never read, generate, or transmit.
 
+     The line `Sensitivity status: unreviewed` below marks this section as not yet
+     answered. While it stands, review reports carry a notice and the safeguards
+     configured in `docs/ai/ai-kit.yaml` (`sensitive_paths`, `review_escalators`)
+     apply; a report does not establish that sensitive data is absent. Anything
+     written inside a comment such as this one counts for nothing, so move your
+     answer into the body below, then delete the status line and the prompt.
+
      Cross-reference `docs/ai/ai-kit.yaml` -> `sensitive_paths`: globs in that
      list are automatically flagged by review prompts. Add any paths here that
      need human-readable explanation beyond the glob.
 
-     Examples of categories: PII, HIPAA, CUI, export-controlled, client survey
-     data, proprietary algorithms, licensed third-party datasets.
+     Draft answer to copy below and edit. Keep a line for each category that
+     applies, and say where it lives:
+       - Credentials and keys: <where they live, or write that the project holds no such data>
+       - Personal data (PII): <where it lives>
+       - Regulated data (HIPAA, CUI, export-controlled): <where it lives>
+       - Client-owned data (survey data, licensed datasets): <where it lives>
+       - Confidential material (proprietary algorithms, unreleased work): <where it lives>
+       - Production datasets and backups: <where they live>
+       AI tools must never read, generate, or transmit any of the above; use
+       synthetic examples instead.
+       AI policy: <link to the policy>, or write that the project has
+       no organization policy.
 
      If no regulated data is present, state that explicitly so reviewers know
      the question was considered.
@@ -112,12 +129,15 @@
      than copying it, since policies change. If no organization policy
      applies, say that explicitly too. -->
 
+Sensitivity status: unreviewed
+
 > **Fill in:** What regulated or client data exists? Where does it live?
 > What must AI tools never access or reproduce?
 > Then list the matching paths in `docs/ai/ai-kit.yaml` `sensitive_paths`, or write here that this
 > project holds no such data.
 > Which AI policy applies to this project? Link it, or write here that the project has no
 > organization AI policy.
+> When this section is answered, delete the status line above and this prompt.
 
 ---
 

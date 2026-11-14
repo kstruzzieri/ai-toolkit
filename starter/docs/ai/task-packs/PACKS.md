@@ -51,7 +51,11 @@ At the end, provide a summary:
 - Non-blocking notes: observations that do not block merge but are worth tracking.
 - Verdict: APPROVE, REQUEST_CHANGES, or NEEDS_HUMAN_REVIEW.
 
-Return NEEDS_HUMAN_REVIEW if any checklist item could not be evaluated from the diff alone.
+Return NEEDS_HUMAN_REVIEW if missing information prevents evaluating a concrete concern or
+completing a required check from the diff and available context. Name what it prevented.
+An unfilled template or absent optional specification alone does not block; disclose the
+limitation. Do not mark an unresolved applicable check NOT_APPLICABLE. Apply the core
+review's separate data-sensitivity and review-escalator gates as well.
 ```
 
 ---
@@ -277,7 +281,8 @@ Using the project context provided, explain:
 2. How it works — walk through the key steps or logic in order.
 3. Any non-obvious risks: data it reads, writes, or transmits; error paths that could silently fail; assumptions that could break under load or with unexpected input.
 
-Format:
+Format for your final response: start with the applicable Context gaps line described
+under Expected output, then these three sections:
 - Section 1: "What it does" — plain paragraph.
 - Section 2: "How it works" — numbered steps.
 - Section 3: "Key risks" — bullet list. If there are no risks worth noting, write "None identified."
@@ -289,7 +294,18 @@ Do not suggest refactors, improvements, or alternative approaches.
 
 ## Expected output
 
-A response in three clearly labelled sections:
+Start the final response with the wrapper's applicable context line. When its unreviewed
+state applies, copy this plain-text prefix exactly, appending other gaps after it:
+
+```text
+Context gaps: project data sensitivity unreviewed; kit safeguards apply
+```
+
+An earlier progress message does not replace this final-response line. Put no heading,
+preamble or announcement before it. Do not announce that you are about to explain.
+Return only the applicable context line and the three sections below. If sensitivity is
+answered or unknown, use the wrapper's corresponding rule instead. Below that line,
+provide these three clearly labelled sections:
 
 - **What it does**: one concise paragraph that a developer unfamiliar with this module could understand.
 - **How it works**: a numbered step-by-step walkthrough matching the actual code logic.
@@ -965,6 +981,8 @@ Deadline or sequencing constraint: {{ hard date, ordering dependency, or `none` 
 Using the project context, architecture, and file contents provided, produce an ordered implementation plan.
 
 Open the plan with one line, `Context gaps:`, naming any project context the plan needs (architecture, conventions, data sensitivity rules, the manifest's lists) that no provided document supplies, or `none`. Do not repeat a gap anywhere else, including as a Risk or an Unknown, with one exception: if `docs/ai/ai-kit.yaml` was not provided, `sensitive_paths` and `review_escalators` are unknown, so add one line under Human sign-off required asking a human to confirm that no step touches either.
+
+If section 7 of `PROJECT-CONTEXT.md`, or the guidance used in its place, holds `Sensitivity status: unreviewed`, neither of them answers data sensitivity, and `sensitive_paths` is not empty, the line carries `project data sensitivity unreviewed; kit safeguards apply` and is never `none`. A section that still holds that status line is unreviewed, whatever else it says, and does not count as an answer. Beside an empty `sensitive_paths`, the status line settles nothing: data sensitivity is unknown.
 
 Then use the following structure:
 
