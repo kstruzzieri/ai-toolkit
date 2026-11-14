@@ -50,6 +50,14 @@ def _init_repo(tmp_path):
     return repo
 
 
+def _bash(repo):
+    # On Windows a bare "bash" can resolve to System32's WSL launcher, which is searched
+    # before PATH. Use the Bash next to the shell Git for Windows runs hooks with.
+    if os.name == "nt":
+        return str(Path(_git(repo, "var", "GIT_SHELL_PATH").stdout.strip()).with_name("bash.exe"))
+    return "bash"
+
+
 def test_blocks_staged_secret(tmp_path):
     repo = _init_repo(tmp_path)
     (repo / "config.py").write_text(
@@ -140,13 +148,8 @@ def test_blocks_setup_smoke_test_value(tmp_path):
     match = re.search(r'^(.+) > /tmp/fake_secret\.txt$', setup, re.M)
     assert match, "SETUP.md smoke-test command not found"
     repo = _init_repo(tmp_path)
-    # On Windows a bare "bash" can resolve to System32's WSL launcher, which is searched
-    # before PATH. Use the Bash next to the shell Git for Windows runs hooks with.
-    bash = "bash"
-    if os.name == "nt":
-        bash = str(Path(_git(repo, "var", "GIT_SHELL_PATH").stdout.strip()).with_name("bash.exe"))
     value = subprocess.run(
-        [bash, "-c", match.group(1)], cwd=repo, capture_output=True, text=True, check=True
+        [_bash(repo), "-c", match.group(1)], cwd=repo, capture_output=True, text=True, check=True
     )
     (repo / "fake_secret.txt").write_text(value.stdout)
     _git(repo, "add", "fake_secret.txt")
@@ -478,6 +481,103 @@ def test_allows_edit_of_latin1_file_with_existing_secret(tmp_path):
     res = _git(repo, "commit", "-m", "edit", env=UTF8_LOCALE)
     assert res.returncode == 0, f"the edit adds no key: {res.stderr}"
     assert not res.stderr, f"a clean scan should be quiet: {res.stderr}"
+
+
+@pytest.mark.parametrize("held", ["", "name = demo\n"], ids=["in-a-new-file", "added-to-a-file"])
+def test_blocks_secret_on_a_line_that_starts_with_two_plus_signs(tmp_path, held):
+    # Regression (#42): the diff puts "+" in front of an added line, so text that starts
+    # with "++" read as the diff's own "+++ b/<path>" header and was dropped with it. Bash
+    # writes "++ " in front of each command it traces inside a command substitution, so a
+    # saved trace log holds a key on exactly such a line.
+    repo = _init_repo(tmp_path)
+    if held:
+        (repo / "trace.log").write_text(held)
+        _git(repo, "add", "trace.log")
+        assert _git(repo, "commit", "-m", "seed").returncode == 0
+    (repo / "trace.log").write_text(held + "++ " + FAKE_KEY_LINE)
+    _git(repo, "add", "trace.log")
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode != 0, "a secret on a line that starts with ++ should be blocked"
+    assert "BLOCKED: possible secret in trace.log" in res.stderr
+    assert "BLOCKED: possible secret (keyword=value) in trace.log" in res.stderr
+
+
+def test_strict_mode_reads_tokens_on_a_line_that_starts_with_two_plus_signs(tmp_path):
+    repo = _init_repo(tmp_path)
+    (repo / "trace.log").write_text("++ blob=" + "Ab1Cd2Ef3Gh4" * 2 + "\n")
+    _git(repo, "add", "trace.log")
+    res = _git(repo, "commit", "-m", "x", env={"SECRET_SCAN_STRICT": "1"})
+    assert res.returncode != 0, "strict mode should block a token on a line that starts with ++"
+    assert "BLOCKED (strict): high-entropy token in trace.log" in res.stderr
+
+
+@pytest.mark.parametrize("order", ["le", "be"])
+def test_blocks_secret_on_a_utf16_line_that_starts_with_two_plus_signs(tmp_path, order):
+    # On a later line of a UTF-16 file the "+" the diff adds is followed by a NUL, so the
+    # line never read as the header while the NUL bytes were deleted after the lines were
+    # picked. It must hold whichever comes first (#41 proposes deleting them before).
+    repo = _init_repo(tmp_path)
+    (repo / "trace.log").write_bytes(_utf16("name = demo\n++ " + FAKE_KEY_LINE, order))
+    _git(repo, "add", "trace.log")
+    res = _git(repo, "commit", "-m", "x", env=UTF8_LOCALE)
+    assert res.returncode != 0, "a secret on a UTF-16 line that starts with ++ should be blocked"
+    assert "BLOCKED: possible secret in trace.log" in res.stderr
+
+
+# A path that matches a structural pattern, built from fragments like FAKE_KEY_LINE.
+KEY_LIKE_NAME = "AKIA" + "QRSTUVWXYZABCDEF" + ".txt"
+
+
+def test_allows_clean_file_whose_path_looks_like_a_key(tmp_path):
+    # Only added text is scanned. The diff's header holds the path, and a path is not
+    # added text: the header must stay out of the scan however the added lines are picked.
+    repo = _init_repo(tmp_path)
+    (repo / KEY_LIKE_NAME).write_text("x = 1\n")
+    _git(repo, "add", KEY_LIKE_NAME)
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode == 0, f"a file is not blocked for its path: {res.stderr}"
+
+
+def test_allows_clean_file_replacing_a_symlink_at_a_path_that_looks_like_a_key(tmp_path):
+    # Git prints a type change as a deletion and a creation, so this one scan reads two
+    # headers, and both hold the path. Dropping the first "+" line of the diff would
+    # leave the second in the scan.
+    repo = _init_repo(tmp_path)
+    _git(repo, "config", "core.symlinks", "true")  # see the other type-change test
+    (repo / "target.cfg").write_text("x = 1\n")
+    try:
+        os.symlink("target.cfg", repo / KEY_LIKE_NAME)
+    except OSError as e:
+        pytest.skip(f"Windows creates symlinks only with Developer Mode or admin rights: {e}")
+    _git(repo, "add", "target.cfg", KEY_LIKE_NAME)
+    assert _git(repo, "commit", "-m", "link").returncode == 0
+    (repo / KEY_LIKE_NAME).unlink()
+    (repo / KEY_LIKE_NAME).write_text("x = 1\n")
+    _git(repo, "add", KEY_LIKE_NAME)
+    assert _staged_statuses(repo) == ["T"], "premise: Git must stage a type change"
+    res = _git(repo, "commit", "-m", "x")
+    assert res.returncode == 0, f"a file is not blocked for its path: {res.stderr}"
+
+
+def test_blocks_commit_when_the_staged_diff_cannot_be_read(tmp_path):
+    # The scan reads git diff output, and a diff that fails prints none, so every staged
+    # file would pass unread. Git older than 2.22 fails this way, on the option that marks
+    # the added lines; a damaged index stands in for it here. The hook is run directly:
+    # git commit would stop at the index before it ran the hook.
+    repo = _init_repo(tmp_path)
+    (repo / "app.cfg").write_text(FAKE_KEY_LINE)
+    _git(repo, "add", "app.cfg")
+    (tmp_path / "index").write_bytes(b"not an index")
+    res = subprocess.run(
+        [_bash(repo), ".githooks/pre-commit"],
+        cwd=repo,
+        env={**GIT_ENV, "GIT_INDEX_FILE": str(tmp_path / "index")},
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 1, f"a scan that cannot read the diff must not pass: {res.stderr}"
+    assert "Commit blocked" in res.stderr
+    assert "SKIP_SECRET_SCAN=1" in res.stderr
 
 
 def test_blocks_secret_replacing_binary_content(tmp_path):
