@@ -15,6 +15,16 @@ in a minor release.
 The commit guard blocks more. A commit it now blocks by mistake can go in with
 `SKIP_SECRET_SCAN=1`.
 
+- The guard scans UTF-16 text that starts with a byte-order mark, which Windows
+  PowerShell 5.1 writes by default from `>` and `Out-File`. It used to skip such a file as
+  binary, so a key redirected into a file there was committed with no warning. A binary
+  file that happens to start with the same two bytes is now scanned too. UTF-16 without
+  the mark is still skipped.
+- On macOS, and wherever `grep` is BusyBox grep, the guard scans a line that holds a byte
+  that is not valid UTF-8, such as an accented letter in Latin-1 or Windows-1252 text. In
+  a UTF-8 locale grep stopped reading the line at that byte, and dropped a line that
+  started with one, so a key after it was committed with no warning. Linux with GNU grep,
+  and Git for Windows, already blocked the same commit.
 - The guard scans an added line whose text starts with `++`. It used to drop such a line
   unread, with the diff's own header, so a key on it was committed with no warning. Bash
   starts lines this way in the trace it prints under `set -x`.
@@ -91,6 +101,18 @@ delete the status line.
 - The renderer also reads `sensitive_paths` entries that are not indented, which is valid
   YAML and the layout a default YAML dump writes. Such a list failed as having no entries,
   with advice to write `sensitive_paths: []`, which turns redaction off.
+
+### Known limits
+
+- The known limits listed for
+  [v1.0.0](https://github.com/kstruzzieri/ai-toolkit/releases/tag/v1.0.0) still hold,
+  except that the commit guard's NUL rule is narrower: it skips text with a NUL byte in
+  its first 8000 bytes only when the text does not start with a UTF-16 byte-order mark.
+  UTF-16 saved without the mark is still committed unscanned.
+- The commit guard was run by hand on files written by Windows PowerShell 5.1 itself, on
+  Windows 11 on ARM64 with Git for Windows 2.55: a key written with `>` is blocked, and a
+  harmless line appended with `>>` to a file that already holds a key commits. Issue #45
+  has the output. The guard's tests build their UTF-16 files with `printf` and `iconv`.
 
 ## v1.0.1 — 2026-11-11
 
