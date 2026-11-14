@@ -9,10 +9,22 @@ what may change only in a major version.
 
 ### Breaking
 
-Both cases close a safety gap, as `README.md` (Versioning and compatibility) allows in a
-minor release. No shipped v1.0 template contains the label, so no existing install is
-expected to hold either input. For both, write the answer in section 7 and delete the
-status line.
+Every case here closes a safety gap, as `README.md` (Versioning and compatibility) allows
+in a minor release.
+
+The commit guard blocks more. A commit it now blocks by mistake can go in with
+`SKIP_SECRET_SCAN=1`.
+
+- The guard scans an added line whose text starts with `++`. It used to drop such a line
+  unread, with the diff's own header, so a key on it was committed with no warning. Bash
+  starts lines this way in the trace it prints under `set -x`.
+- The guard needs Git 2.22 or newer, released in 2019, and blocks the commit when it
+  cannot read the staged changes. On an older Git that is every commit: update Git. A
+  failed read used to pass the commit unscanned.
+
+The other two are in section 7. No shipped v1.0 template contains the label, so no existing
+install is expected to hold either input. For both, write the answer in section 7 and
+delete the status line.
 
 - A section 7 whose only visible text is the bare label `Sensitivity status:` used to
   read as answered and now blocks, as an unanswered section 7 does.

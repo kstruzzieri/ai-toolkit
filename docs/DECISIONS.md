@@ -651,6 +651,32 @@ the locale, selects the lines this grep fails on in whatever locale it runs. The
 one more grep for each staged file, and on macOS a commit that passed because a line went
 unread can now be blocked, as it already was on Linux.
 
+**Added lines are picked by a marker the diff's header never carries, and a diff that fails
+blocks the commit.** The guard used to keep each line of the staged diff that starts with
+`+`, then drop each that starts with `+++`, to lose the header line `+++ b/<path>`. The
+diff prints added text behind a `+`, so text that starts with `++` reached that filter as
+`+++` and was dropped with the header: a key on such a line was committed with no warning,
+on every platform (#42). Bash writes `++ ` in front of each command it traces inside a
+command substitution, so a saved trace log holds keys on exactly such lines. The guard now
+has Git mark each added line with `_` (`--output-indicator-new`) and keeps the lines that
+start with it. The header keeps its `+` and no other line of the diff starts with `_`, so
+nothing has to tell a header from added text by what it looks like. Telling them apart by
+position was the other candidate, and its short form, dropping the first `+` line, is
+wrong: Git prints a type change, such as a symlink replaced by a file, as a deletion and a
+creation, so one scan reads two headers, and the second would be scanned as added text and
+block a file for its path. Following the header line by line takes `sed` or `awk`, which
+the hook does not otherwise use, or a Bash loop over every line of a large diff. The
+marker is `_` and not a character such as `>` because the `+` it replaces sat in front of
+every scanned line, where the strict-mode pattern counts it as part of a token that starts
+the line. Every character class in the patterns that holds `+` holds `_` too, so nothing
+that matched before stops matching. The option arrived in Git 2.22, in June 2019. An older Git
+rejects it and prints no diff, and a scan that reads nothing passes every commit. So the
+guard first runs the same diff with `--quiet`, and when Git fails it blocks the commit,
+naming the Git version and the bypass. That also closes what was already true: any failure
+of `git diff`, a damaged index for one, used to pass the commit unread. The cost is one
+more `git diff` for each commit, and that on a Git older than 2.22 every commit is blocked
+until Git is updated or the hook is bypassed.
+
 ---
 
 ## Merging to Main

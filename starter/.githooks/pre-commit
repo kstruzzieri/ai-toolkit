@@ -40,7 +40,24 @@ is_skipped() {
 found=0
 # The staged bytes, whatever the user's config: no colour codes, no external diff or
 # diff driver, no textconv filter. Any of those would replace the added lines.
-staged_diff=( git diff --cached -M --no-color --no-ext-diff --no-textconv )
+# --output-indicator-new puts "_" in front of each added line, where the default is "+".
+# The diff's own "+++ b/<path>" header keeps its "+", so the lines that start with "_" are
+# every added line and no header, whatever the added text starts with. Picking lines by
+# "+" and dropping "+++" dropped added text that starts with "++" along with the header.
+# "_" because no other line of the diff starts with it, and every character class in the
+# patterns that holds "+" holds "_" too, so the marker changes no match.
+staged_diff=( git diff --cached -M --no-color --no-ext-diff --no-textconv --output-indicator-new=_ )
+# That option is Git 2.22 (2019). An older Git rejects it and prints no diff, and a scan
+# that reads nothing passes every commit, so a diff that fails blocks the commit.
+# --quiet exits 1 when something is staged.
+"${staged_diff[@]}" --quiet 2>/dev/null || [ $? -eq 1 ] || {
+  {
+    echo "Commit blocked: the secret scan could not read the staged changes (git diff failed)."
+    echo "It needs Git 2.22 or newer; this is $(git --version 2>/dev/null || echo 'an unknown Git')."
+    echo "Bypass (documented): SKIP_SECRET_SCAN=1 git commit ...  (or git commit --no-verify)"
+  } >&2
+  exit 1
+}
 # Every staged status but deletion (lowercase d excludes): renames, copies and type
 # changes can add lines too. -M fixes rename pairing whatever diff.renames says, and a
 # rename is diffed with its source path so only the lines it adds are scanned; the new
@@ -66,13 +83,13 @@ while IFS= read -r -d '' status && IFS= read -r -d '' file; do
   fi
   # grep -a: a NUL byte later in the file, or on the old side, would make grep read the
   # diff as binary and print no lines.
-  # LC_ALL=C on the first grep: it picks a line by the "+" the diff puts in front, and in
-  # a UTF-8 locale macOS grep cannot match that "+" when the byte after it is not valid
-  # UTF-8, so a line that starts with such a byte would be dropped here, unscanned.
+  # LC_ALL=C on grep: it picks a line by the "_" the diff puts in front, and in a UTF-8
+  # locale macOS grep cannot match that "_" when the byte after it is not valid UTF-8,
+  # so a line that starts with such a byte would be dropped here, unscanned.
   # tr: every pattern is ASCII, and an ASCII character in UTF-16 is its own byte beside a
   # NUL, so with the NUL bytes gone the patterns match in either byte order. Bash drops
   # them from a substitution anyway, with a warning from 4.4 on.
-  added="$("${staged_diff[@]}" --text --unified=0 -- "${paths[@]}" | LC_ALL=C grep -aE '^\+' | grep -aEv '^\+\+\+' | LC_ALL=C tr -d '\000' || true)"
+  added="$("${staged_diff[@]}" --text --unified=0 -- "${paths[@]}" | LC_ALL=C grep -a '^_' | LC_ALL=C tr -d '\000' || true)"
   [ -z "$added" ] && continue
   # In a UTF-8 locale macOS grep stops reading a line at a byte that is not valid UTF-8:
   # an accented letter in Latin-1 text, or what is left of a UTF-16 mark or character.
