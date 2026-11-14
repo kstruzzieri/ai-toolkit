@@ -119,9 +119,15 @@ for every adopter. Typing the name ran the prompt file, so the second entry adde
 nothing. Documenting which entry to pick was rejected: the two entries look
 the same, so the docs could not tell anyone how to pick.
 
-The cost: `/ai-*` requires VS Code 1.109.3 or later with
+The cost: `/ai-*` requires VS Code 1.125.0 or later with
 `chat.useAgentSkills` on, as it is by default. Skills became generally available
 and enabled by default in 1.109; [slash invocation arrived in 1.109.3](https://code.visualstudio.com/updates/v1_109).
+The documented minimum was 1.109.3 until it was run by hand (issue #36): from 1.109.3 to
+1.124.2 the `/` menu lists each command twice, because those versions do not merge a skill
+found in both `.agents/skills/` and `.claude/skills/`. That is the duplicate this decision
+removes, so the minimum is 1.125.0, the oldest version that lists each command once.
+Shipping only one skill folder was not the fix: Claude Code reads `.claude/skills/` and
+Codex reads `.agents/skills/`.
 A Copilot client that reads prompt files but not skills, such as Visual Studio before its April 2026
 update, loses the commands; the kit only ever documented VS Code. In the Local harness the
 input box no longer shows the argument hint, because VS Code picks the

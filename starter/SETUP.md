@@ -271,8 +271,9 @@ The overlay ships callable workflows:
 - GitHub Copilot Chat in VS Code: type `/` and select the matching `/ai-*` skill. Copilot and
   Local harness sessions both read the overlay's `.agents/skills/<ai-name>/SKILL.md` files;
   `.claude/skills/` is also a supported location, and a skill found in both is listed once.
-  Slash commands need VS Code 1.109.3 or later. Skills are on by default from 1.109,
-  but invoking them from the `/` menu was added in 1.109.3. If the skills are
+  Slash commands need VS Code 1.125.0 or later. Versions from 1.109.3 to 1.124.2 also run
+  them, but list each command twice in the `/` menu, because they do not merge a skill
+  found in both folders; either entry runs the same skill. If the skills are
   missing from the menu, confirm the files exist in the open project and `chat.useAgentSkills`
   is enabled.
 
@@ -291,7 +292,7 @@ These routes follow the November 2026 VS Code documentation for
 [agent skills](https://code.visualstudio.com/docs/agent-customization/agent-skills),
 [prompt files](https://code.visualstudio.com/docs/agent-customization/prompt-files), and
 [AI settings](https://code.visualstudio.com/docs/agents/reference/ai-settings). The minimum
-slash-command version follows the [1.109 release notes](https://code.visualstudio.com/updates/v1_109).
+slash-command version, 1.125.0, is the oldest version run by hand that lists each command once.
 
 Each runs the matching workflow in `docs/ai/`.
 

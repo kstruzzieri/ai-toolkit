@@ -101,14 +101,24 @@ delete the status line.
 - The renderer also reads `sensitive_paths` entries that are not indented, which is valid
   YAML and the layout a default YAML dump writes. Such a list failed as having no entries,
   with advice to write `sensitive_paths: []`, which turns redaction off.
+- The documented VS Code minimum for `/ai-*` rises from 1.109.3 to 1.125.0, the oldest
+  version that lists each command once. From 1.109.3 to 1.124.2 the commands are in the
+  `/` menu but each appears twice, because those versions do not merge a skill found in
+  both `.agents/skills/` and `.claude/skills/`. Nothing in the kit changed.
 
 ### Known limits
 
 - The known limits listed for
   [v1.0.0](https://github.com/kstruzzieri/ai-toolkit/releases/tag/v1.0.0) still hold,
-  except that the commit guard's NUL rule is narrower: it skips text with a NUL byte in
-  its first 8000 bytes only when the text does not start with a UTF-16 byte-order mark.
-  UTF-16 saved without the mark is still committed unscanned.
+  with two exceptions. The commit guard's NUL rule is narrower: it skips text with a NUL
+  byte in its first 8000 bytes only when the text does not start with a UTF-16 byte-order
+  mark. UTF-16 saved without the mark is still committed unscanned. And the `/ai-*` VS Code
+  minimum is no longer untested.
+- The `/ai-*` VS Code minimum was run by hand on Windows 11 on ARM64, in a Local session.
+  1.125.0 with Copilot Chat 0.53.0 lists all ten commands once, and `/ai-explain` runs and
+  follows its pack. 1.109.3, 1.118.1, 1.123.0, 1.124.1 and 1.124.2 list each command
+  twice. Issue #36 has the versions. Other operating systems and the Copilot harness's
+  `/` menu were not run on 1.125.0.
 - The commit guard was run by hand on files written by Windows PowerShell 5.1 itself, on
   Windows 11 on ARM64 with Git for Windows 2.55: a key written with `>` is blocked, and a
   harmless line appended with `>>` to a file that already holds a key commits. Issue #45
