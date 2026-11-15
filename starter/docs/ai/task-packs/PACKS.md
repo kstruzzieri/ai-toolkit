@@ -636,7 +636,7 @@ Choose the path. Read the request and the code it touches, then state your call 
 
 Short path:
 1. Restate the change and name the tests, in at most three lines. Ask at most one question, with a recommended answer. Where `sensitive_paths` or `review_escalators` are unknown, the same message asks the person to confirm that no step touches either. If the files to change hold uncommitted changes that are not this job's, ask before editing them.
-2. Write docs/ai/state/work/<slug>.md (gitignored), one line each: `Status: in progress`, `Goal:`, `Decision:` (the one answer, or none), `Changed:` (files), `Next:`, `Last check:` (command -> result). Rewrite it after each test-first cycle.
+2. Write docs/ai/state/work/<slug>.md (gitignored), one line each: `Status: in progress`, `Goal:`, `Decision:` (the one answer, or none), `Changed:` (files), `Next:`, `Last check:` (command -> result). Rewrite it after each test-first cycle. Where you cannot write files, print it for the person to save.
 3. Run the test-first loop below.
 4. Show the command and its result, the changed files with line counts, and a drafted commit message. Set `Status: uncommitted`, then ask one question: Commit these? Recommend yes. On the default branch, the commit goes on a new branch named after the slug.
 5. Yes: commit only the files in `Changed:`, delete the short work file, and say so. No: leave the changes uncommitted and keep the file. Discard changes only when the person asks, naming the files. If the person asks for more, the job and its file stay.

@@ -596,8 +596,10 @@ def test_build_short_commit_takes_only_the_jobs_files():
 
 
 def _build_part(start, end):
-    text = " ".join(BUILD.read_text().split())
-    return text[text.index(start):text.index(end)]
+    # Within the prompt only: "Durable path:" also heads a Required context item.
+    text = " ".join(_section(BUILD.read_text(), "Prompt").split())
+    begin = text.index(start)
+    return text[begin:text.index(end, begin)]
 
 
 def test_build_durable_start_offers_agentflow_when_installed():
@@ -624,3 +626,18 @@ def test_build_next_run_asks_the_commit_question_again():
     # Live runs: Codex listed the uncommitted job first but asked whether to proceed instead.
     start = _build_part("Start:", "Choose the path.")
     assert "asks again, Commit these?, before any new work" in start
+
+
+def test_build_agentflow_steps_record_the_evidence_proof_needs():
+    # Live runs: finish-run --strict failed in both harnesses on steps without supporting
+    # evidence; command receipts from `agentflow run` do not count as support.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    assert "record-evidence" in text
+    assert "--supports <id>" in text
+    assert text.index("record-evidence") < text.index("complete-step <id>")
+
+
+def test_build_short_work_file_is_printed_when_files_cannot_be_written():
+    # Live runs: Codex in a read-only sandbox kept no work file at all.
+    short = _build_part("Short path:", "Durable path:")
+    assert "print it for the person to save" in short
