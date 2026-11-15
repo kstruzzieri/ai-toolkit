@@ -372,3 +372,27 @@ def test_escalator_matches_are_not_invented_as_severity_findings():
         assert "An escalator match alone is not a finding" in text
         assert "`NEEDS_HUMAN_REVIEW`" in text
         assert "`findings: none`" in text
+
+
+STAGES = ADVANCED / "build"
+
+
+def _words(path):
+    return len(path.read_text().split())
+
+
+def test_build_questions_stage_asks_one_question_with_a_recommendation():
+    path = STAGES / "questions.md"
+    text = " ".join(path.read_text().split())
+    for phrase in [
+        "One question per message",
+        "recommended answer",
+        "what the answer changes",
+        "Never ask what the code",
+        "two or three",
+        "one sensible way",
+        "replace it",
+        "plan-feature.md",
+    ]:
+        assert phrase in text, phrase
+    assert _words(path) <= 600
