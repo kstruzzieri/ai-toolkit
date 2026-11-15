@@ -1,6 +1,6 @@
 # Safety Rules (portable contract)
 
-This is the short-form safety contract referenced by task packs and review prompts in this kit. It mirrors the full guidance in the kit's `docs/SAFETY.md`. Keep this file in the project alongside `ai-kit.yaml`.
+This is the short-form safety contract referenced by task packs and review prompts in this kit. It mirrors the full guidance in the kit's `docs/SAFETY.md`. Keep this file in the project alongside `ai-kit.yaml`. Engineering and agent-oversight standards, each with an ID to cite, are in `docs/ai/standards.md`.
 
 ---
 

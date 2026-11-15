@@ -191,6 +191,7 @@ ai-toolkit/
 |   |   |-- ai-kit.yaml               # machine-readable safety manifest
 |   |   |-- invocations.yaml          # workflow registry (maintainer-side)
 |   |   |-- safety-rules.md           # portable safety rules
+|   |   |-- standards.md              # engineering and agent-oversight rules (stable IDs)
 |   |   |-- report-format.md          # report record grammar
 |   |   |-- task-packs/               # tiered task prompts (core/ and advanced/)
 |   |   +-- review/                   # review rubric, prompts, selector
