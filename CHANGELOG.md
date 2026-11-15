@@ -5,7 +5,13 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## Unreleased
+## v1.1.0 — 2026-11-15
+
+Safety fixes and protective defaults. The commit guard scans text it used to let through
+unscanned. A fresh install ships default `sensitive_paths` and an unreviewed
+data-sensitivity baseline, so a review can approve with a notice instead of blocking until
+someone answers section 7. The `/ai-*` VS Code minimum rises to 1.125.0. Some inputs now
+block that did not; Breaking lists them.
 
 ### Breaking
 
