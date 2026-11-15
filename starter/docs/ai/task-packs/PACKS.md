@@ -1046,6 +1046,7 @@ Paste the following into your AI chat before or alongside the prompt:
 2. The contents of `docs/ai/ai-kit.yaml`. Any step that touches a `sensitive_paths` glob or a `review_escalators` entry must be flagged in the plan. No other document supplies those two lists; without the manifest, the plan names them as a context gap.
 3. The file or module that will serve as the entry point for the change, and the files the feature will modify or extend. Do not paste the entire codebase. For every existing interface or shared state whose contract the feature changes, also paste its callers or readers and its tests, including automatically applied test fixtures — a repository search for its name finds them.
 4. If the feature involves a public API, database schema, or configuration format, paste the current version of that contract so the AI plans against the real interface, not an assumption.
+5. If an open work file for this feature exists under `docs/ai/work/`, paste it.
 
 ---
 
@@ -1125,7 +1126,7 @@ Stop and require human sign-off before any execution begins if:
 - Any step in the plan carries a Blast radius risk that affects a module used by more than the current feature — the scope must be reviewed and confirmed by a senior developer or tech lead before work starts.
 - Any step touches a path in `docs/ai/ai-kit.yaml` `sensitive_paths` or matches a `review_escalators` entry — treat this as a mandatory human gate, not an advisory one.
 - The AI's plan changes a public API contract, a database schema, or a configuration format without an explicit migration path — stop, write the migration strategy, and get it reviewed before proceeding.
-- Any Unknown is marked blocking — the feature is not understood well enough to plan safely; resolve it and re-run the pack.
+- Any Unknown is marked blocking — the feature is not understood well enough to plan safely; run `ai-build` to settle the unknowns, then re-run this pack.
 - A single deliverable exceeds a size where one developer can hold the full change in their head for the review — split it into smaller deliverables before work starts.
 
 ---

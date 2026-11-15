@@ -549,3 +549,11 @@ def test_build_short_sample_matches_the_documented_labels():
         for label in labels:
             assert label in body, (sample.name, label)
         assert "Status: uncommitted" in body
+
+
+def test_plan_feature_routes_blocking_unknowns_to_the_build_workflow():
+    text = (ADVANCED / "plan-feature.md").read_text()
+    escalation = " ".join(_section(text, "Escalation triggers").split())
+    assert "Any Unknown is marked blocking" in escalation
+    assert "ai-build" in escalation
+    assert "docs/ai/work/" in _section(text, "Required context")
