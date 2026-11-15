@@ -531,6 +531,46 @@ Inferring a baseline from mtimes, from the adopter's git history, or from "it
 looks unmodified" reintroduces exactly the silent-clobber failure the copy-only
 install was written to avoid.
 
+### Local installs
+
+**`--local` keeps the overlay out of the adopter's history, through
+`info/exclude`, not `.gitignore`.** Some adopters use the kit alone in a
+repository whose other contributors never asked for it. Committing a
+`.gitignore` change to hide the kit is itself a kit file in their history, so the
+installer writes a marked block to `$(git rev-parse --git-common-dir)/info/exclude`.
+It is the common dir because Git reads `info/exclude` only from there; a linked
+worktree has no exclude file of its own.
+
+**One anchored pattern per installed file, never a directory.** The overlay
+shares `docs/`, `tools/`, and `.claude/` with adopter content. The first local
+install was done by hand with `/tools/` and `/docs/ai/` patterns, which would also
+hide an adopter's own new script or doc from `git status` and from `git add -A`,
+with nothing to say so. The only broad patterns are `/docs/ai/state/`, the kit's
+own runtime output, and `*.kit-new`, a suffix the kit reserves for sidecars.
+
+**The block, not a flag, tells `--upgrade` the install is local.** An ignored
+manifest is otherwise indistinguishable from an accidental global ignore rule,
+which committed mode must keep refusing (exit 6, "add it with git add -f"). A
+flag the adopter must remember on every upgrade would fail into that misleading
+refusal. In local mode only the "is it tracked" preflight is skipped; `git status`
+still refuses a kit file the adopter committed and then edited. The preflight
+exists for reviewability. Classification and the claim checks are what protect
+an edit, and they run unchanged, so a local upgrade loses the Git diff of what it
+changed but never an adopter's edit.
+
+**The commit guard is skipped, recorded as `unmanaged`.** Installing
+`.githooks/pre-commit` into a repository whose `core.hooksPath` is already
+`.githooks` turns it on at once, from the next commit made in that
+clone, which is the opposite of a private install. The unmanaged tombstone
+reuses the existing rule that an adopter-owned path is never written, so no later
+upgrade adds it back. There is no flag to install it anyway: copying it into the
+hooks directory is one command, and SETUP says which.
+
+**The block is written before the manifest.** A run that fails after it rolls
+the files back, and a stale block naming absent paths hides nothing; a manifest
+published without its block would make the next upgrade treat a local install as
+committed and refuse.
+
 ---
 
 ## Agent Diagnostics

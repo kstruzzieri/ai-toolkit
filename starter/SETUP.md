@@ -104,7 +104,7 @@ its own status.
 
 | Status | Refused because |
 |---|---|
-| `2` | The arguments are not `<project>`, `--upgrade <project>`, or `--upgrade --dry-run <project>`. |
+| `2` | The arguments are not `<project>`, `--local <project>`, `--upgrade <project>`, or `--upgrade --dry-run <project>`. |
 | `3` | The target is not the root of a Git repository. |
 | `4` | The toolkit is not usable as a source: not the root of a Git checkout with a commit and a tracked `starter/`, or the POSIX `link` utility is missing. |
 | `5` | A destination directory is a symlink, or exists spelled differently from the kit's (`Docs/` for `docs/`). |
@@ -114,6 +114,32 @@ its own status.
 
 Commit the result, including `docs/ai/install-manifest.txt`, before the next upgrade; it refuses
 to run while that file has uncommitted changes.
+
+### Installing without committing kit files
+
+If the overlay is for you alone and no kit file should reach the project's history, install
+with `--local`:
+
+```bash
+path/to/ai-toolkit/tools/install-overlay.sh --local your-project
+```
+
+It installs the same files and the same manifest, then lists every path it installed in a
+marked block of the project's `.git/info/exclude` (the shared one, in a linked worktree), so
+`git status` stays clean and nothing needs committing. Each pattern names one file, so your own
+files in `docs/`, `tools/`, or `.claude/` stay visible. It skips the commit guard,
+`.githooks/pre-commit`, because a project whose `core.hooksPath` is already `.githooks` would
+start running it at once; to use it, copy it from the toolkit's `starter/.githooks/` into your
+hooks directory. Append `gitignore-additions.txt` below the block if you want its rules too.
+
+Upgrade the same way as any install, with `--upgrade` and no `--local`: the block marks the
+install as local. The upgrade then does not ask for anything to be committed, rewrites the block
+to match what it installed, and keeps `.kit-new` sidecars out of `git status`. Because Git
+does not see the kit files, it cannot show you what the upgrade changed; the plan lines are the
+record. An edited file is still never overwritten. Leave the block alone: deleting it makes the
+next upgrade treat the install as committed and refuse. Adapters written by
+`generate-context.sh` (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) are not in the block; add them
+below it if you generate them.
 
 ## Step 2: Fill in your project context
 

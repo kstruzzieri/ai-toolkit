@@ -47,7 +47,8 @@ happens to use.
   CONTEXT-IS-KING.
 - `tools/` — checkout-side utilities. `install-overlay.sh` installs the overlay,
   records the baseline in the adopter's `docs/ai/install-manifest.txt`, and
-  upgrades a recorded install in place (`--upgrade`, `--dry-run` to preview);
+  upgrades a recorded install in place (`--upgrade`, `--dry-run` to preview;
+  `--local` installs without committing anything to the target);
   `generate-context.sh` builds adapters in an adopter project;
   `generate_invocations.py` is the maintainer-only compiler for
   `starter/docs/ai/invocations.yaml`. `build-cheatsheet.sh` is also here.
