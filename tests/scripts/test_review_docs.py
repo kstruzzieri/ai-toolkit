@@ -465,7 +465,8 @@ def test_build_agentflow_stage_maps_every_work_file_part():
         "objective", "non_goals", "design_decisions", "design_decision_ids",
         "risk_level", "rollback_plan", "preconditions",
         "validate-plan", "lock-plan", "next-step --json", "claim-step",
-        "record-file-change", "complete-step", "finish-run --strict", "amend-step",
+        "record-file-change", "verify-step", "complete-step", "finish-run --strict",
+        "amend-step",
         "no work file", "no short path", "never commits or deletes",
     ]:
         assert token in text, token
@@ -517,7 +518,8 @@ def test_build_pack_runs_test_first_with_evidence():
 def test_build_pack_confirms_unknown_lists_and_checks_capabilities():
     text = " ".join(BUILD.read_text().split())
     for phrase in [
-        "`sensitive_paths`", "`review_escalators`", "confirm", "sign-off",
+        "`sensitive_paths`", "`review_escalators`", "sign-off",
+        "confirm that no step touches either",
         "edit files, run commands and commit", "labeled as the person's",
     ]:
         assert phrase in text, phrase
@@ -557,3 +559,37 @@ def test_plan_feature_routes_blocking_unknowns_to_the_build_workflow():
     assert "Any Unknown is marked blocking" in escalation
     assert "ai-build" in escalation
     assert "docs/ai/work/" in _section(text, "Required context")
+
+
+def test_build_durable_approval_confirms_unknown_lists():
+    # Review Focus 3: without ai-kit.yaml, both paths ask; the durable ask lives in questions.md.
+    text = " ".join((STAGES / "questions.md").read_text().split())
+    assert "confirm that no task touches `sensitive_paths` or `review_escalators`" in text
+    assert "never read an unknown list as empty" in text
+
+
+def test_build_agentflow_stage_verifies_each_step_before_completing_it():
+    # Agentflow 1.5.0 refuses complete-step until verify-step has passed.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    assert text.index("record-file-change") < text.index("verify-step") < text.index("complete-step")
+
+
+def test_build_agentflow_resume_never_skips_the_approval():
+    # next-step answers for an unlocked plan too, and claim-step does not refuse one.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    resume = text[text.index("Resume:"):]
+    assert "not locked" in resume
+    assert "claim no step" in resume
+
+
+def test_build_short_job_is_uncommitted_from_the_commit_question_on():
+    # A session that ends at the question, or a crash, must not leave finished edits unlisted.
+    text = " ".join(BUILD.read_text().split())
+    assert "`Status: uncommitted`, then ask one question: Commit these?" in text
+    assert "lists uncommitted jobs first (every open short file" in text
+
+
+def test_build_short_commit_takes_only_the_jobs_files():
+    # The short path has no isolation check, so other uncommitted work is normal.
+    text = " ".join(BUILD.read_text().split())
+    assert "commit only the files in `Changed:`" in text

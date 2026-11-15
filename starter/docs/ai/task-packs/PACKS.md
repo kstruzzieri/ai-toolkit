@@ -629,7 +629,7 @@ Request: {{ what to build or fix, or nothing to resume }}
 
 Start:
 1. In one line, say whether you can edit files, run commands and commit. Where you cannot, give the person the patch or command and wait for the result. Evidence the person reports is labeled as the person's, and a commit not made is reported as not made. Without file access, print each work file for the person to save, and accept it pasted back.
-2. Look for open work files: short ones under docs/ai/state/work/, durable ones under docs/ai/work/. Every run lists uncommitted jobs first (short files with `Status: uncommitted`), names their changed files, and asks again, Commit these?, before any new work. With no request, or a slug, resume as build/work-file.md says.
+2. Look for open work files: short ones under docs/ai/state/work/, durable ones under docs/ai/work/. Every run lists uncommitted jobs first (every open short file), names their changed files, and asks again, Commit these?, or whether to resume, before any new work. With no request, or a slug, resume as build/work-file.md says.
 3. If a `.agent/plan.lock.json` in this worktree belongs to this branch's work, or a durable job starts where `agentflow --version` reports 1.x, read build/agentflow.md (Agentflow mode: no work file, and no short path while a locked plan is active).
 
 Choose the path. Read the request and the code it touches, then state your call in one line: `Path: short (<reason>)` or `Path: durable (<reason>)`. The person can override it in one word at any point. Short only when all hold: it fits one session and one commit; at most one question needs answering; it changes no public interface, schema, configuration format or shared utility; it touches no path matching `sensitive_paths` or `review_escalators`; no reasons need to outlive the chat. Everything else is durable. In doubt, durable. Short work that outgrows these stops and switches to durable (build/work-file.md, Isolation).
@@ -638,8 +638,8 @@ Short path:
 1. Restate the change and name the tests, in at most three lines. Ask at most one question, with a recommended answer. Where `sensitive_paths` or `review_escalators` are unknown, the same message asks the person to confirm that no step touches either. If the files to change hold uncommitted changes that are not this job's, ask before editing them.
 2. Write docs/ai/state/work/<slug>.md (gitignored), one line each: `Status: in progress`, `Goal:`, `Decision:` (the one answer, or none), `Changed:` (files), `Next:`, `Last check:` (command -> result). Rewrite it after each test-first cycle.
 3. Run the test-first loop below.
-4. Show the command and its result, the changed files with line counts, and a drafted commit message. Ask one question: Commit these? Recommend yes. On the default branch, the commit goes on a new branch named after the slug.
-5. Yes: commit, delete the short work file, and say so. No: leave the changes uncommitted, set `Status: uncommitted` with the changed files listed, and keep the file. Discard changes only when the person asks, naming the files. If the person asks for more, the job and its file stay.
+4. Show the command and its result, the changed files with line counts, and a drafted commit message. Set `Status: uncommitted`, then ask one question: Commit these? Recommend yes. On the default branch, the commit goes on a new branch named after the slug.
+5. Yes: commit only the files in `Changed:`, delete the short work file, and say so. No: leave the changes uncommitted and keep the file. Discard changes only when the person asks, naming the files. If the person asks for more, the job and its file stay.
 A short work file is never deleted while its changes are uncommitted.
 
 Durable path:
