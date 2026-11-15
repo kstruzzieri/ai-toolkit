@@ -454,3 +454,18 @@ def test_build_finish_stage_gates_on_review_and_moves_decisions_before_deleting(
     first_delete = text.index("delete the work file")
     assert text.index("commit message body") < first_delete
     assert _words(path) <= 600
+
+
+def test_build_agentflow_stage_maps_every_work_file_part():
+    path = STAGES / "agentflow.md"
+    text = " ".join(path.read_text().split())
+    for token in [
+        ".agent/plan.lock.json", "agentflow --version", "Track this job with Agentflow?",
+        "objective", "non_goals", "design_decisions", "design_decision_ids",
+        "risk_level", "rollback_plan", "preconditions",
+        "validate-plan", "lock-plan", "next-step --json", "claim-step",
+        "record-file-change", "complete-step", "finish-run --strict", "amend-step",
+        "no work file", "no short path", "never commits or deletes",
+    ]:
+        assert token in text, token
+    assert _words(path) <= 600
