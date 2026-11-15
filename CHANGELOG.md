@@ -27,7 +27,10 @@ what may change only in a major version.
 
 ### Known limits
 
-- Live runs of `ai-build` in Claude Code, Codex and Copilot are pending.
+- `ai-build` was run live in Claude Code 2.1.319 and Codex CLI 0.166.0, each with its default
+  model, on the six scenarios in `fixtures/demo/README.md`. All six pass in both after two rounds
+  of wording fixes, and each harness resumed a job the other had interrupted. Copilot in VS Code
+  is not yet run.
 
 ## v1.1.0 — 2026-11-15
 
