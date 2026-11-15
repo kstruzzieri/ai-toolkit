@@ -396,3 +396,45 @@ def test_build_questions_stage_asks_one_question_with_a_recommendation():
     ]:
         assert phrase in text, phrase
     assert _words(path) <= 600
+
+
+WORK_FILE_STATUSES = {"designing", "approved", "in progress", "reviewing", "abandoned"}
+WORK_FILE_SAMPLES = REPO_ROOT / "fixtures" / "build" / "work-files"
+
+
+def _work_file_fields(text):
+    return dict(re.findall(r"(?m)^(Status|Step|Branch|Approved): (.+)$", text))
+
+
+def test_build_work_file_stage_documents_the_format():
+    path = STAGES / "work-file.md"
+    text = path.read_text()
+    flat = " ".join(text.split())
+    for token in [
+        "docs/ai/work/", "docs/ai/state/work/",
+        "Status:", "Step:", "Branch:", "Approved:",
+        "## Goal", "## Decisions", "## Risks", "## Tasks", "## Checkpoint",
+        "Sign-off:", "- [ ]", "Done:", "Next:", "Blocked:", "Last check:",
+        "git worktree add", "--git-common-dir", "default branch",
+    ]:
+        assert token in text, token
+    for status in WORK_FILE_STATUSES:
+        assert status in text, status
+    assert "Status: done" not in text
+    for phrase in ["rewritten, never appended", "never resume one on a guess",
+                   "list them and ask", "compare `git status`"]:
+        assert phrase in flat, phrase
+    assert _words(path) <= 600
+
+
+def test_build_sample_work_files_match_the_documented_format():
+    samples = sorted(WORK_FILE_SAMPLES.glob("*.md"))
+    assert {_work_file_fields(p.read_text())["Status"] for p in samples} == WORK_FILE_STATUSES
+    for p in samples:
+        text = p.read_text()
+        assert _work_file_fields(text).keys() >= {"Status", "Step", "Branch", "Approved"}, p.name
+        headings = [h for h in re.findall(r"(?m)^## .+$", text) if h != "## Risks"]
+        assert headings == ["## Goal", "## Decisions", "## Tasks", "## Checkpoint"], p.name
+        checkpoint = text.partition("## Checkpoint")[2]
+        for label in ["Done:", "Next:", "Blocked:", "Last check:"]:
+            assert label in checkpoint, (p.name, label)
