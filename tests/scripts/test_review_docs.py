@@ -438,3 +438,19 @@ def test_build_sample_work_files_match_the_documented_format():
         checkpoint = text.partition("## Checkpoint")[2]
         for label in ["Done:", "Next:", "Blocked:", "Last check:"]:
             assert label in checkpoint, (p.name, label)
+
+
+def test_build_finish_stage_gates_on_review_and_moves_decisions_before_deleting():
+    path = STAGES / "finish.md"
+    text = " ".join(path.read_text().split())
+    for phrase in [
+        "ai-review", "REQUEST_CHANGES", "NEEDS_HUMAN_REVIEW",
+        "unticked task", "go-ahead", "re-review",
+        "commit message body", "pull request description", "same commit",
+        "push and open the pull request", "local only",
+        "Never deleted automatically", "older than 30 days",
+    ]:
+        assert phrase in text, phrase
+    first_delete = text.index("delete the work file")
+    assert text.index("commit message body") < first_delete
+    assert _words(path) <= 600
