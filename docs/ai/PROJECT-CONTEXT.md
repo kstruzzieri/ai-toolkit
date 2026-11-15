@@ -7,7 +7,7 @@
      Note what is deliberately absent: generated root adapters. CLAUDE.md,
      AGENTS.md, and .github/copilot-instructions.md are hand-written pointers;
      GEMINI.md is absent, and tools/generate-context.sh is NOT run here. starter/
-     IS the overlay; installing it at the root would duplicate 20 generated
+     IS the overlay; installing it at the root would duplicate 22 generated
      artifacts, every task pack, and the review docs, creating a second copy that
      drifts from the shipped one. This file is the durable home for facts about
      working in this repo -- not a demo of the adapter step. -->

@@ -46,6 +46,12 @@ workflows:
     argument_hint: "<feature description> <entry point> <deadline or sequencing constraint>"
     aliases: ["create plan", "plan feature"]
     harnesses: [claude, codex, copilot]
+  - slug: ai-build
+    source: docs/ai/task-packs/advanced/build.md
+    description: Use when a feature or fix should go from request to tested, committed change, with process sized to the work.
+    argument_hint: "[request]"
+    aliases: ["build feature", "build workflow"]
+    harnesses: [claude, codex, copilot]
   - slug: ai-frontend
     source: docs/ai/task-packs/advanced/frontend-design.md
     description: Use when designing or implementing frontend UI that must fit an existing product and avoid generic generated patterns.

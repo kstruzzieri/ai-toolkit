@@ -44,7 +44,7 @@ Six packs covering the everyday, low-risk operations that make up most developme
 
 ### Advanced
 
-Nine packs for complex or higher-risk work: feature planning, frontend design, platform audits, merged-work closure, security checks, API design, performance optimization, architecture review, and documentation writing. These packs include more detailed escalation triggers and expect slower, more deliberate review by the developer before any output is applied.
+Ten packs for complex or higher-risk work: feature planning, building a change test-first, frontend design, platform audits, merged-work closure, security checks, API design, performance optimization, architecture review, and documentation writing. These packs include more detailed escalation triggers and expect slower, more deliberate review by the developer before any output is applied.
 
 Advanced packs are still tool-neutral and copy-pasteable, but the tasks they cover warrant more caution — read the escalation triggers section carefully before using them.
 
@@ -61,6 +61,7 @@ Advanced packs are still tool-neutral and copy-pasteable, but the tasks they cov
 | core | `core/refactor.md` | Refactor a code block without changing external behavior |
 | core | `core/commit-message.md` | Write a conventional commit message from a staged diff |
 | advanced | `advanced/plan-feature.md` | Break a feature request into a scoped implementation plan |
+| advanced | `advanced/build.md` | Take a request to a tested change by a short or a durable path |
 | advanced | `advanced/frontend-design.md` | Build product-specific, accessible frontend UI using existing primitives |
 | advanced | `advanced/platform-audit.md` | Produce an evidence-backed map of platform architecture and gaps |
 | advanced | `advanced/close-merged-work.md` | Verify a merge, Agentflow proof, tracker closure, and remaining handoff |

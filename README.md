@@ -87,7 +87,7 @@ hand-written hook), and setting `core.hooksPath` to `.githooks` disables it sile
 for the pre-commit framework. The installer runs the same check and prints a warning in place of
 its `core.hooksPath` step.
 
-Workflow commands (`/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`,
+Workflow commands (`/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-build`, `/ai-frontend`,
 `/ai-audit-platform`, `/ai-close-merged-work`, `/ai-commit-msg`, and the existing
 test/refactor/explain helpers) are prebuilt in `starter/` and work immediately on copy —
 Claude Code invokes them as `/ai-*`, Codex as `$ai-*`, and Copilot Chat as `/ai-*`.
@@ -263,8 +263,8 @@ tests that also hold one.
 
 | Surface | Promise | Defined in |
 |---|---|---|
-| Workflow commands | `ai-audit-platform`, `ai-close-merged-work`, `ai-commit-msg`, `ai-debug`, `ai-explain`, `ai-frontend`, `ai-plan-feature`, `ai-refactor`, `ai-review`, and `ai-write-tests` keep their names in all three harnesses: `.claude/skills/<name>/SKILL.md` for Claude Code, `.agents/skills/<name>/SKILL.md` for Codex and Copilot. | `starter/SETUP.md` Step 4 |
-| Installed entry points | These keep their paths: `docs/ai/PROJECT-CONTEXT.md` (section 7 stays `## 7. Data sensitivity`), `docs/ai/ai-kit.yaml` (`sensitive_paths`), `docs/ai/safety-rules.md`, `docs/ai/report-format.md`, `.github/copilot-instructions.md` (`## Data sensitivity`), `.githooks/pre-commit`, `tools/render_report.py`, `gitignore-additions.txt`, the manifest at `docs/ai/install-manifest.txt`, and saved records under `docs/ai/state/reports/`. | `starter/SETUP.md` |
+| Workflow commands | `ai-audit-platform`, `ai-build`, `ai-close-merged-work`, `ai-commit-msg`, `ai-debug`, `ai-explain`, `ai-frontend`, `ai-plan-feature`, `ai-refactor`, `ai-review`, and `ai-write-tests` keep their names in all three harnesses: `.claude/skills/<name>/SKILL.md` for Claude Code, `.agents/skills/<name>/SKILL.md` for Codex and Copilot. | `starter/SETUP.md` Step 4 |
+| Installed entry points | These keep their paths: `docs/ai/PROJECT-CONTEXT.md` (section 7 stays `## 7. Data sensitivity`), `docs/ai/ai-kit.yaml` (`sensitive_paths`), `docs/ai/safety-rules.md`, `docs/ai/report-format.md`, `.github/copilot-instructions.md` (`## Data sensitivity`), `.githooks/pre-commit`, `tools/render_report.py`, `gitignore-additions.txt`, the manifest at `docs/ai/install-manifest.txt`, saved records under `docs/ai/state/reports/`, and work files under `docs/ai/work/` and `docs/ai/state/work/`. | `starter/SETUP.md` |
 | Report records | A record written as `starter/docs/ai/report-format.md` describes keeps parsing, and derives the same verdict from the same checkout, in every 1.x renderer. | `starter/docs/ai/report-format.md` |
 | Report renderer | Arguments `record`, `--root` (required), `--output`, and `--validate`. Exit `0` means the derived verdict is `APPROVE`, `1` that it blocks, `2` that the record or tool failed. An unexpected error also exits `1`, with a traceback, so only `0` means approved. | `starter/SETUP.md`, Optional: report records |
 | Install manifest | Every 1.x installer upgrades an install recorded by any release from `v0.1.0` on. A new manifest version arrives only with automatic migration on the first upgrade; an older installer refuses a newer manifest rather than guessing. | `docs/DECISIONS.md`, Install and Upgrade |
