@@ -121,6 +121,7 @@ def test_advanced_pack_prompts_represent_every_declared_input():
         },
         "platform-audit.md": {"scope", "audience", "depth"},
         "close-merged-work.md": {"pull request", "tracker item", "worktree"},
+        "build.md": {"request"},
     }
     for filename, labels in expected.items():
         assert labels <= _prompt_input_labels(ADVANCED / filename)
@@ -469,3 +470,82 @@ def test_build_agentflow_stage_maps_every_work_file_part():
     ]:
         assert token in text, token
     assert _words(path) <= 600
+
+
+BUILD = ADVANCED / "build.md"
+SHORT_SAMPLES = REPO_ROOT / "fixtures" / "build" / "short-work-files"
+SCHEMA = ["Inputs", "Required context", "Prompt", "Expected output",
+          "Verification steps", "Escalation triggers"]
+
+
+def test_build_pack_has_the_six_sections_in_order_and_fits_its_budget():
+    text = BUILD.read_text()
+    positions = [text.index(f"\n## {name}\n") for name in SCHEMA]
+    assert positions == sorted(positions)
+    assert _words(BUILD) <= 1100
+
+
+def test_build_pack_names_each_stage_by_relative_path():
+    text = BUILD.read_text()
+    for name in ("questions.md", "work-file.md", "finish.md", "agentflow.md"):
+        assert f"build/{name}" in text, name
+        assert (STAGES / name).is_file(), name
+
+
+def test_build_pack_short_path_never_drops_uncommitted_edits():
+    text = " ".join(BUILD.read_text().split())
+    for phrase in [
+        "Path: short", "Path: durable", "In doubt, durable",
+        "docs/ai/state/work/", "Status: uncommitted", "Commit these?",
+        "lists uncommitted jobs first",
+        "never deleted while its changes are uncommitted", "default branch",
+        "Agentflow mode", ".agent/plan.lock.json",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_build_pack_runs_test_first_with_evidence():
+    text = " ".join(BUILD.read_text().split())
+    for phrase in [
+        "Never all tests first", "fail for the expected reason",
+        "public interfaces", "reproduces the bug", "Refactor only on green",
+        "cannot be tested automatically", "in the same message as the command",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_build_pack_confirms_unknown_lists_and_checks_capabilities():
+    text = " ".join(BUILD.read_text().split())
+    for phrase in [
+        "`sensitive_paths`", "`review_escalators`", "confirm", "sign-off",
+        "edit files, run commands and commit", "labeled as the person's",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_build_pack_keeps_the_gates():
+    text = " ".join(BUILD.read_text().split())
+    for phrase in [
+        "one approval", "the person picks", "blocking unknown",
+        "unless the person says yes", "Never bypass",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_build_files_never_assume_the_default_branch_name():
+    for path in [BUILD, *STAGES.glob("*.md")]:
+        text = path.read_text()
+        assert "main branch" not in text, path.name
+        assert "`main`" not in text, path.name
+
+
+def test_build_short_sample_matches_the_documented_labels():
+    text = BUILD.read_text()
+    labels = ["Status:", "Goal:", "Decision:", "Changed:", "Next:", "Last check:"]
+    for label in labels:
+        assert label in text, label
+    for sample in SHORT_SAMPLES.glob("*.md"):
+        body = sample.read_text()
+        for label in labels:
+            assert label in body, (sample.name, label)
+        assert "Status: uncommitted" in body
