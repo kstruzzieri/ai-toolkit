@@ -593,3 +593,34 @@ def test_build_short_commit_takes_only_the_jobs_files():
     # The short path has no isolation check, so other uncommitted work is normal.
     text = " ".join(BUILD.read_text().split())
     assert "commit only the files in `Changed:`" in text
+
+
+def _build_part(start, end):
+    text = " ".join(BUILD.read_text().split())
+    return text[text.index(start):text.index(end)]
+
+
+def test_build_durable_start_offers_agentflow_when_installed():
+    # Live runs: three of three durable starts skipped the check while it sat in a condition.
+    durable = _build_part("Durable path:", "Test-first loop:")
+    assert "run `agentflow --version`" in durable
+    assert "Track this job with Agentflow?" in durable
+
+
+def test_build_capability_check_is_a_labeled_line():
+    # Live runs: Codex skipped an unlabeled "say whether" sentence in every short run.
+    start = _build_part("Start:", "Choose the path.")
+    assert "one line, `Can:`" in start
+
+
+def test_build_restricted_runs_hand_over_tests_and_commit():
+    # Live runs: with writes blocked, Codex handed over a patch and stopped.
+    start = _build_part("Start:", "Choose the path.")
+    assert "the test runs and the commit included" in start
+    assert "Where you cannot write files, print each work file" in start
+
+
+def test_build_next_run_asks_the_commit_question_again():
+    # Live runs: Codex listed the uncommitted job first but asked whether to proceed instead.
+    start = _build_part("Start:", "Choose the path.")
+    assert "asks again, Commit these?, before any new work" in start

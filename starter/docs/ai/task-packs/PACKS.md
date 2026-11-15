@@ -607,7 +607,7 @@ Stop and require senior human review before the design proceeds if:
 
 # Pack: Build
 
-Use this pack to take a request to a tested, committed change by a short or a durable path. Each job keeps a small work file until it is verifiably done.
+Use this pack to take a request to a tested, committed change by a short or a durable path.
 
 ## Inputs
 
@@ -628,11 +628,11 @@ Take this request to a tested change.
 Request: {{ what to build or fix, or nothing to resume }}
 
 Start:
-1. In one line, say whether you can edit files, run commands and commit. Where you cannot, give the person the patch or command and wait for the result. Evidence the person reports is labeled as the person's, and a commit not made is reported as not made. Without file access, print each work file for the person to save, and accept it pasted back.
-2. Look for open work files: short ones under docs/ai/state/work/, durable ones under docs/ai/work/. Every run lists uncommitted jobs first (every open short file), names their changed files, and asks again, Commit these?, or whether to resume, before any new work. With no request, or a slug, resume as build/work-file.md says.
-3. If a `.agent/plan.lock.json` in this worktree belongs to this branch's work, or a durable job starts where `agentflow --version` reports 1.x, read build/agentflow.md (Agentflow mode: no work file, and no short path while a locked plan is active).
+1. State in one line, `Can:`, which of edit files, run commands and commit you can do. Where you cannot, hand the person each patch and command in turn, the test runs and the commit included, and wait for each result. Evidence the person reports is labeled as the person's, and a commit not made is reported as not made. Where you cannot write files, print each work file for the person to save, and accept it pasted back.
+2. Look for open work files: short ones under docs/ai/state/work/, durable ones under docs/ai/work/. Every run lists uncommitted jobs first (every open short file), names their changed files, and asks again, Commit these?, before any new work; for one still in progress, ask whether to resume it. With no request, or a slug, resume as build/work-file.md says.
+3. If a `.agent/plan.lock.json` in this worktree belongs to this branch's work, read build/agentflow.md (Agentflow mode: no work file, and no short path while a locked plan is active).
 
-Choose the path. Read the request and the code it touches, then state your call in one line: `Path: short (<reason>)` or `Path: durable (<reason>)`. The person can override it in one word at any point. Short only when all hold: it fits one session and one commit; at most one question needs answering; it changes no public interface, schema, configuration format or shared utility; it touches no path matching `sensitive_paths` or `review_escalators`; no reasons need to outlive the chat. Everything else is durable. In doubt, durable. Short work that outgrows these stops and switches to durable (build/work-file.md, Isolation).
+Choose the path. Read the request and the code it touches, then state your call in one line: `Path: short (<reason>)` or `Path: durable (<reason>)`. The person can override it at any point. Short only when all hold: it fits one session and one commit; at most one question needs answering; it changes no public interface, schema, configuration format or shared utility; it touches no path matching `sensitive_paths` or `review_escalators`; no reasons need to outlive the chat. Everything else is durable. In doubt, durable. Short work that outgrows these stops and switches to durable (build/work-file.md, Isolation).
 
 Short path:
 1. Restate the change and name the tests, in at most three lines. Ask at most one question, with a recommended answer. Where `sensitive_paths` or `review_escalators` are unknown, the same message asks the person to confirm that no step touches either. If the files to change hold uncommitted changes that are not this job's, ask before editing them.
@@ -643,7 +643,7 @@ Short path:
 A short work file is never deleted while its changes are uncommitted.
 
 Durable path:
-1. The isolation check, then the work file with `Status: designing`: build/work-file.md.
+1. The isolation check (build/work-file.md). Then run `agentflow --version`: if it reports 1.x, ask once, Track this job with Agentflow?, and on yes follow build/agentflow.md. Otherwise write the work file with `Status: designing`.
 2. Questions, approaches, the task plan and one approval: build/questions.md. Where real alternatives exist, the person picks. No code before the approval.
 3. Each task: the test-first loop, tick its box, rewrite the checkpoint, and commit the code and the work file together. Before a task marked `Sign-off:`, stop for the person's sign-off, whatever the session. With several pull requests, stop at the end of each phase unless the person says to continue.
 4. Finish: build/finish.md.
@@ -662,13 +662,13 @@ Gates:
 - A step that touches `sensitive_paths` or matches `review_escalators` needs the person's sign-off first, on either path. Never read an unknown list as empty.
 - A blocking unknown stops work, and so does a blocking review finding.
 - Never push, open a pull request, merge, rewrite history or run destructive commands unless the person says yes. Deleting a finished job's own work file is the one deletion made unasked.
-- Commits go through the project's hooks, commit guard included. Never bypass them.
+- Commits go through the project's hooks. Never bypass them.
 - docs/ai/safety-rules.md applies throughout, and no work file quotes code, tool output, or secret or sensitive values.
 ```
 
 ## Expected output
 
-After the `Context gaps:` line, a `Path:` line, or the open work files when resuming. Short: a test seen failing, then passing, the changed files with line counts, a drafted commit message and one commit question. Durable: one question per message, one approval, a commit per task, the review gate, and a closing commit that holds the decisions and deletes the work file.
+After the `Context gaps:` line, the `Can:` and `Path:` lines, or the open work files. Short: a test seen failing, then passing, line counts, a drafted commit message and one commit question. Durable: one question per message, one approval, a commit per task, the review gate, and a closing commit holding the decisions.
 
 ## Verification steps
 

@@ -103,6 +103,9 @@ A minimal shopping-cart project the agent builds on:
   adds a quantity above one, so they pass with the bug present.
 - `conftest.py` — puts this folder on the import path, so `pytest` run here finds `shop`.
   Without it the tests cannot import the package.
+- `.gitignore` — ignores `__pycache__/` and `.pytest_cache/`. Without it every test run leaves
+  untracked files, which the isolation check reads as someone else's changes and which fail
+  Agentflow's drift audit.
 
 **Red/green starting state (verify before the session):**
 
