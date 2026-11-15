@@ -569,6 +569,87 @@ mistakes, and each prevents an observed failure:
 
 ---
 
+## Build Workflow
+
+`ai-build` takes a request to a tested, committed change. Its design went through an
+external review pass whose findings were all folded in before any pack was written.
+Several of its limits read as missing features.
+
+**One command chooses between two paths.** The agent reads the request and the code it
+touches, states `Path: short` or `Path: durable` with a reason, and the person can
+override it in one word. Separate design, plan and build commands were rejected: the
+person would pick the entry point, so sizing would be split; each handoff would reload the
+project context; and each name would be frozen for 1.x. Three sizes were rejected too:
+any job with two reasonable approaches became "large", with two approvals and phase
+bookkeeping, even for a one-line fix. Two paths separate the need for a decision from the
+need for phased delivery. The cost is that the agent's call can be wrong, so it is stated
+where the person sees it, and a doubtful call goes durable.
+
+**Every job keeps a work file, and the file is deleted when the job is done.** A short job
+writes `docs/ai/state/work/<slug>.md`, which is gitignored; a durable job commits
+`docs/ai/work/<slug>.md` on its branch, so the file follows the work to another worktree,
+machine or tool. Without a file on disk, a compacted context, a crash or a new session
+loses the job, and each harness's own task list is local to one machine and session. A
+file kept forever was rejected: spec folders that are never removed accumulate and go
+stale. The decisions survive instead in the closing commit message and in the pull request
+description, both because squash settings differ: this repository keeps branch commit
+messages on a squash merge, others keep only the description. The file is deleted only
+after they are copied out, and only on a checkable signal: every task ticked, the full
+suite green with its evidence shown, no blocking review finding, and every manual check
+confirmed. A work file is task state for one job, not memory: it records what the person
+approved and where the job stands, and carries no authority beyond that approval.
+
+**A short job ends with one question, and its file outlives uncommitted edits.** The
+question is "Commit these?", with yes recommended. On no, the changes stay uncommitted,
+the file is kept as `Status: uncommitted`, and every later run lists such jobs first and
+asks again. Deleting the file on a no would leave edits in the working tree with nothing
+pointing at them, and the next session would build on changes nobody remembers making.
+Committing without asking would put a change on the branch that the person had not
+accepted.
+
+**Isolation is checked when a session starts, never mid-session.** Durable work that finds
+uncommitted changes that are not its own, or another open work file in the main checkout,
+stops and gives a `git worktree add` command for a path beside the repository; it runs the
+command only if asked. Moving a running session into a new worktree does not work in every
+harness. Under `codex sandbox -P :workspace` (Codex CLI 0.166.0, macOS, 2026-11-15), Codex
+started in a linked worktree edited files there normally, but Codex started in the main
+checkout could not edit a worktree beside it, and it kept every `.git` read-only in both,
+so commits need an approval or an allow rule either way. The suggested path sits beside
+the repository because a worktree nested inside it, such as `.claude/worktrees/`, is
+picked up by test runners and linters.
+
+**No subagents.** The packs never dispatch subagents, run tasks in parallel, or add a
+reviewer per task. Some harnesses have those and others do not, and a prompt-only kit that
+relies on them works in one harness only. The review gate is the kit's own `ai-review`,
+run once on the finished change.
+
+**Word budgets are enforced by a test.** The entry pack is at most 1,100 words and each
+stage file at most 600, counted over the whole file. A short job reads the entry pack
+only; a durable job reads at most about 2,900 words of new instructions, 3,500 in
+Agentflow mode. The process this replaces spends about 8,700 words on its brainstorm,
+plan, subagent and test-first instructions alone. Without a budget, each live-run fix adds
+a sentence and the short path drifts toward that weight. The cost is that a fix has to
+find its room by cutting something.
+
+**Agentflow and the kit split the work, and neither needs the other.** When a durable job
+uses Agentflow, its locked plan, ledgers and receipts are the record and there is no work
+file: `ai-build` runs the conversation (questions, approaches, approval, the test-first
+loop, commit and push questions, the review gate and the pull request draft), and
+Agentflow holds the plan, progress, resume point and evidence. Keeping both would put one
+plan in two places that drift apart. The mode is detected from `.agent/plan.lock.json`, or
+offered once when Agentflow 1.x is installed; `.agent/` follows Agentflow's own artifact
+policy, so `ai-build` never commits or deletes it. While a locked plan is active there is
+no short path, because an edit outside the plan's steps fails Agentflow's drift audit.
+
+**Only the work-file paths are promised, not the format.** Resuming depends on finding the
+files, so `docs/ai/work/` and `docs/ai/state/work/` join the installed entry points in
+`README.md`. The format is documented in the stage file but not frozen: a work file lives
+only as long as one job, so freezing it would make every wording fix a major version. A
+minor release keeps resuming files written by the release before it; the sample work files
+under `fixtures/build/` pin the documented format.
+
+---
+
 ## Compatibility
 
 `README.md` (Versioning and compatibility) lists what 1.x promises adopters. Several of
