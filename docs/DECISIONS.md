@@ -581,6 +581,14 @@ outrank `info/exclude`. After publication, install and real upgrade verify the
 effective rules for their local paths, manifest and new sidecars; exposed paths
 are named and the applied run exits `9` instead of claiming they are private.
 
+**One worktree cannot remove another's exclusions.** When multiple worktrees
+are registered, a local install or upgrade that would remove a pattern from the
+shared block refuses with exit `6`; dry-run refuses too. Its inventory cannot
+prove the other worktrees no longer need a pattern. This conservative refusal
+avoids scanning their files or persisting a second per-worktree ownership ledger.
+Review the shared block across all worktrees before removing obsolete patterns
+by hand; additions and matching inventories still work.
+
 ---
 
 ## Agent Diagnostics

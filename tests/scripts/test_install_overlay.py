@@ -3243,3 +3243,34 @@ def test_local_upgrade_reports_new_paths_exposed_by_gitignore_negation(tmp_path,
     assert rel in res.stderr
     assert "kept out of Git by the local-install block" not in res.stdout
     assert f"?? {rel}" in _status(target)
+
+
+@pytest.mark.parametrize("upgrade", [False, True])
+def test_local_install_refuses_to_drop_other_worktrees_exclusions(tmp_path, upgrade):
+    kit = _make_kit(tmp_path / "kit", {"docs/private.md": "private\n"})
+    main = _local_target(tmp_path, kit)
+    (main / "README").write_text("adopter\n")
+    _commit_all(main, "adopter readme")
+    linked = tmp_path / "linked"
+    subprocess.run(["git", "worktree", "add", "-q", str(linked)], cwd=main, check=True)
+    if upgrade:
+        assert _install_local(linked, kit).returncode == 0
+    exclude_before = _exclude_file(main).read_bytes()
+    linked_before = _tree_snapshot(linked)
+    _evolve_kit(kit, remove=["docs/private.md"])
+
+    if upgrade:
+        preview = _upgrade(linked, kit=kit, dry_run=True)
+        assert preview.returncode == 6, (preview.stdout, preview.stderr)
+        assert _tree_snapshot(linked) == linked_before
+        res = _upgrade(linked, kit=kit)
+    else:
+        res = _install_local(linked, kit)
+
+    assert res.returncode == 6, (res.stdout, res.stderr)
+    assert "shared" in res.stderr
+    assert "worktree" in res.stderr
+    assert _exclude_file(main).read_bytes() == exclude_before
+    assert (main / "docs/private.md").read_text() == "private\n"
+    assert _status(main) == _status(linked) == ""
+    assert _tree_snapshot(linked) == linked_before

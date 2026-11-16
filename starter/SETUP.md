@@ -108,7 +108,7 @@ its own status.
 | `3` | The target is not the root of a Git repository. |
 | `4` | The toolkit is not usable as a source: not the root of a Git checkout with a commit and a tracked `starter/`, or the POSIX `link` utility is missing. |
 | `5` | A destination directory is a symlink, or exists spelled differently from the kit's (`Docs/` for `docs/`). |
-| `6` | The manifest or the project is not in a state the run can trust: no manifest for `--upgrade`, a manifest already there for a plain install, a manifest this installer did not write (v1 included), one from another Git object format or malformed, uncommitted changes to managed paths, or another run holding the lock. |
+| `6` | The manifest or the project is not in a state the run can trust: no manifest for `--upgrade`, a manifest already there for a plain install, a manifest this installer did not write (v1 included), one from another Git object format or malformed, uncommitted changes to managed paths, another run holding the lock, or a local install removing exclusions shared with other worktrees. |
 | `7` | The kit's `starter/` holds something the installer cannot record exactly, such as a symlink, an unmerged path, or a name with a tab or line break. |
 | `8` | A file in the project or the kit changed while the run was writing; it rolled back what it had written. |
 
@@ -149,6 +149,11 @@ below it if you generate them.
 If the kit drops a file you edited, its existing exclusion stays while the orphaned file
 remains on disk, including on later upgrades. Existing adopter files the installer skipped
 keep their original visibility.
+
+With multiple registered worktrees, install and upgrade (including `--dry-run`) refuse with
+exit `6` if the new block would remove an existing pattern. Another worktree may still need
+it. Review the shared block across all worktrees, remove only patterns none still needs,
+then rerun. Adding patterns and installing the same inventory remain supported.
 
 ## Step 2: Fill in your project context
 

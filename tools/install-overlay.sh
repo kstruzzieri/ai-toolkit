@@ -333,12 +333,44 @@ exclude_patterns() {
   printf '%s\n' "$@" | sed 's/[][*?\\]/\\&/g; s|^|/|'
 }
 
+exclude_block_patterns() {
+  awk -v b="$exclude_begin" -v e="$exclude_end" '
+    $0 == b { inside = 1; next }
+    $0 == e { inside = 0 }
+    inside
+  ' "$1"
+}
+
+# A common exclude file governs every linked worktree. This inventory cannot
+# authorize removing patterns another worktree may still need.
+check_shared_exclusions() {
+  local worktrees prior proposed pattern
+  [ -f "$exclude_file" ] && grep -qxF "$exclude_begin" "$exclude_file" || return 0
+  worktrees=$(git_target worktree list --porcelain) || {
+    echo "error: cannot inspect worktrees before replacing shared local exclusions" >&2
+    exit 6
+  }
+  [ "$(printf '%s\n' "$worktrees" | grep -c '^worktree ')" -gt 1 ] || return 0
+  prior=$(exclude_block_patterns "$exclude_file")
+  proposed=$(exclude_patterns "$@" "$manifest_rel")
+  proposed="$proposed"$'\n'"/docs/ai/state/"$'\n'"*.kit-new"
+  while IFS= read -r pattern; do
+    [ -n "$pattern" ] || continue
+    if ! grep -qxF -- "$pattern" <<<"$proposed"; then
+      echo "error: refusing to remove a local exclusion shared with other worktrees: $pattern" >&2
+      echo "       Review the shared block in $exclude_file across all worktrees first." >&2
+      exit 6
+    fi
+  done <<<"$prior"
+}
+
 # Replaces the marked block with one anchored, escaped pattern per path, keeping
 # every other line. One pattern per FILE, never a directory: the overlay shares
 # docs/, tools/, and .claude/ with the adopter's own files, and a directory
 # pattern would hide those too. *.kit-new is the kit's reserved sidecar suffix.
 write_exclude_block() {
   local tmp
+  check_shared_exclusions "$@"
   mkdir -p "$(dirname "$exclude_file")"
   tmp=$(mktemp "$exclude_file.XXXXXX")
   {
@@ -1263,6 +1295,26 @@ while IFS= read -r p; do
   plan_note+=("$note")
 done <<<"$union"
 
+if [ "$local_mode" = yes ]; then
+  local_rels=()
+  prior_patterns=$(exclude_block_patterns "$exclude_file")
+  for ((i = 0; i < ${#plan_entry[@]}; i++)); do
+    rel=${plan_path[$i]}
+    case ${plan_entry[$i]} in
+      managed\ *) local_rels+=("$rel") ;;
+      unmanaged\ *)
+        # Orphaned edits stay private on every later run; collisions that were
+        # never installed must keep their adopter's original visibility.
+        if { [ -e "$target/$rel" ] || [ -L "$target/$rel" ]; } &&
+          grep -qxF -- "$(exclude_patterns "$rel")" <<<"$prior_patterns"; then
+          local_rels+=("$rel")
+        fi
+        ;;
+    esac
+  done
+  check_shared_exclusions ${local_rels[@]+"${local_rels[@]}"}
+fi
+
 # --- Plan output ---------------------------------------------------------------
 if [ "$source_dirty" = yes ]; then
   echo "note: source starter/ has uncommitted changes; upgrading to its working-tree bytes"
@@ -1453,26 +1505,6 @@ chmod 644 "$manifest_tmp"
   printf '%s' "$entries" | LC_ALL=C sort -t$'\t' -k2,2
 } >"$manifest_tmp"
 if [ "$local_mode" = yes ]; then
-  local_rels=()
-  prior_patterns=$(awk -v b="$exclude_begin" -v e="$exclude_end" '
-    $0 == b { inside = 1; next }
-    $0 == e { inside = 0 }
-    inside
-  ' "$exclude_file")
-  for ((i = 0; i < ${#plan_entry[@]}; i++)); do
-    rel=${plan_path[$i]}
-    case ${plan_entry[$i]} in
-      managed\ *) local_rels+=("$rel") ;;
-      unmanaged\ *)
-        # Orphaned edits stay private on every later run; collisions that were
-        # never installed must keep their adopter's original visibility.
-        if { [ -e "$target/$rel" ] || [ -L "$target/$rel" ]; } &&
-          grep -qxF -- "$(exclude_patterns "$rel")" <<<"$prior_patterns"; then
-          local_rels+=("$rel")
-        fi
-        ;;
-    esac
-  done
   write_exclude_block ${local_rels[@]+"${local_rels[@]}"}
 fi
 manifest_claim=$(mktemp "$manifest.previous.XXXXXX")
