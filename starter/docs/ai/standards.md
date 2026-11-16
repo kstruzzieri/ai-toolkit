@@ -111,8 +111,8 @@ Why: excess permissions turn a model error or an injected instruction into real 
 
 Checked 2026-11-12 unless noted.
 
-- Shared Development Principles, the origin of ENG-01 to ENG-08 (source excerpt captured 2026-11-15):
-  https://github.com/kstruzzieri/ai-toolkit/blob/003fae3270ab660e8f0acadda3093062b4746064/docs/DEVELOPMENT-PRINCIPLES.md
+- Shared Development Principles, the origin of ENG-01 to ENG-08: source excerpt captured
+  2026-11-15 in the kit's `docs/DEVELOPMENT-PRINCIPLES.md`.
 - METR, Hugging Face incident investigation report, August 2026 (checked 2026-11-04):
   https://metr.org/hugging-face-incident-report-aug-2026.pdf
 - OWASP Top 10 for LLM Applications 2025: https://genai.owasp.org/llm-top-10/
