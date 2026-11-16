@@ -475,6 +475,8 @@ fi
 # processes cannot interleave. Dry-run takes no lock: it must leave nothing.
 manifest_lock="$manifest.lock"
 manifest_lock_held=no
+exclude_lock="$exclude_file.ai-toolkit-lock"
+exclude_lock_held=no
 if [ "$dry_run" = no ]; then
   mkdir -p "$(dirname "$manifest")"
   if ! mkdir "$manifest_lock" 2>/dev/null; then
@@ -583,10 +585,25 @@ cleanup_transaction() {
   if [ "$manifest_lock_held" = yes ]; then
     rmdir "$manifest_lock" 2>/dev/null || true
   fi
+  if [ "$exclude_lock_held" = yes ]; then
+    rmdir "$exclude_lock" 2>/dev/null || true
+  fi
   exit "$status"
 }
 if [ "$dry_run" = no ]; then
   trap cleanup_transaction EXIT
+fi
+
+# Per-worktree manifest locks cannot serialize writes to common info/exclude.
+# Hold this lock through checks, publication and rollback, not just the rename.
+if [ "$dry_run" = no ] && [ "$local_mode" = yes ]; then
+  mkdir -p "$(dirname "$exclude_file")"
+  if ! mkdir "$exclude_lock" 2>/dev/null; then
+    echo "error: another local install or foreign path holds the shared exclude lock: $exclude_lock" >&2
+    echo "       If no local install is running, remove the stale lock and rerun." >&2
+    exit 6
+  fi
+  exclude_lock_held=yes
 fi
 
 # --- Manifest parsing (upgrade) ----------------------------------------------

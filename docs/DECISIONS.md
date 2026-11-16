@@ -594,6 +594,13 @@ avoids scanning their files or persisting a second per-worktree ownership ledger
 Review the shared block across all worktrees before removing obsolete patterns
 by hand; additions and matching inventories still work.
 
+**Local transactions also hold a common-directory exclude lock.** Each
+worktree's manifest has its own lock, so two concurrent installs could both
+approve a block replacement before either published, then expose the first
+install's files when the second replaces it. The shared lock is held through
+checks, publication and rollback, and a competing run refuses with exit `6`.
+Dry-run takes no lock and writes nothing.
+
 ---
 
 ## Agent Diagnostics

@@ -3277,3 +3277,62 @@ def test_local_install_refuses_to_drop_other_worktrees_exclusions(tmp_path, upgr
     assert (main / "docs/private.md").read_text() == "private\n"
     assert _status(main) == _status(linked) == ""
     assert _tree_snapshot(linked) == linked_before
+
+
+def test_concurrent_local_installs_cannot_replace_each_others_exclusions(tmp_path):
+    kit_a = _make_kit(tmp_path / "kit-a", {"docs/a-private.md": "a\n"})
+    kit_b = _make_kit(tmp_path / "kit-b", {"docs/b-private.md": "b\n"})
+    main = _init_repo(tmp_path / "main")
+    (main / "README").write_text("adopter\n")
+    _commit_all(main, "adopter readme")
+    linked = tmp_path / "linked"
+    subprocess.run(["git", "worktree", "add", "-q", str(linked)], cwd=main, check=True)
+    real_mv = shutil.which("mv")
+    assert real_mv
+    wrappers = tmp_path / "bin"
+    wrappers.mkdir()
+    wrapper = wrappers / "mv"
+    wrapper.write_text(
+        '#!/usr/bin/env bash\n'
+        'if [[ "${!#}" == "$RACE_EXCLUDE" ]]; then\n'
+        '  touch "$RACE_GATE.ready"\n'
+        '  while [[ ! -e "$RACE_GATE.release" ]]; do sleep 0.01; done\n'
+        'fi\n'
+        f'exec "{real_mv}" "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    gates = [tmp_path / "first", tmp_path / "second"]
+    processes = []
+    try:
+        for kit, target, gate in zip([kit_a, kit_b], [main, linked], gates, strict=True):
+            env = {
+                **os.environ,
+                "PATH": f"{wrappers}{os.pathsep}{os.environ['PATH']}",
+                "RACE_EXCLUDE": str(_exclude_file(main)),
+                "RACE_GATE": str(gate),
+            }
+            proc = subprocess.Popen(
+                ["bash", str(_kit_script(kit)), "--local", str(target)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+            )
+            processes.append(proc)
+            deadline = time.monotonic() + 5
+            while not gate.with_suffix(".ready").exists() and proc.poll() is None:
+                assert time.monotonic() < deadline, "installer did not reach exclude publication"
+                time.sleep(0.01)
+        gates[0].with_suffix(".release").touch()
+        first = processes[0].communicate(timeout=10)
+        gates[1].with_suffix(".release").touch()
+        second = processes[1].communicate(timeout=10)
+    finally:
+        for gate in gates:
+            gate.with_suffix(".release").touch()
+        for proc in processes:
+            proc.communicate(timeout=10)
+
+    assert processes[0].returncode == 0, first
+    assert processes[1].returncode == 6, second
+    assert "lock" in second[1]
+    assert _status(main) == _status(linked) == ""
+    assert (main / "docs/a-private.md").read_text() == "a\n"
+    assert not (linked / MANIFEST_REL).exists()

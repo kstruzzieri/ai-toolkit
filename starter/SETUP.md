@@ -158,6 +158,10 @@ exit `6` if the new block would remove an existing pattern. Another worktree may
 it. Review the shared block across all worktrees, remove only patterns none still needs,
 then rerun. Adding patterns and installing the same inventory remain supported.
 
+Real local installs and upgrades hold a shared exclude lock across worktrees. A competing
+run refuses with exit `6`; rerun when the other finishes. If a killed run leaves the lock
+named in the error, remove it only after confirming no local install or upgrade is running.
+
 ## Step 2: Fill in your project context
 
 Open `docs/ai/PROJECT-CONTEXT.md` and fill in the project-specific sections (name, stack, architecture, off-limits paths, etc.). Every AI tool that reads this file will use it as grounding context.
