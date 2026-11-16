@@ -571,6 +571,16 @@ the files back, and a stale block naming absent paths hides nothing; a manifest
 published without its block would make the next upgrade treat a local install as
 committed and refuse.
 
+**Orphaned local files keep their existing exclusion.** An edited file the kit
+drops becomes `unmanaged`, but remains private on every later upgrade while it
+exists. Only an existing pattern is retained for an unmanaged path: hiding every
+unmanaged entry would also hide adopter files skipped at install.
+
+**Writing the block does not prove Git ignores a path.** `.gitignore` negations
+outrank `info/exclude`. After publication, install and real upgrade verify the
+effective rules for their local paths, manifest and new sidecars; exposed paths
+are named and the applied run exits `9` instead of claiming they are private.
+
 ---
 
 ## Agent Diagnostics

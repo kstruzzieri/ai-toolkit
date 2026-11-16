@@ -328,11 +328,15 @@ is_template() {
   return 1
 }
 
+# shortcut: a path ending in a space would need it escaped; upgrade if the kit ships one.
+exclude_patterns() {
+  printf '%s\n' "$@" | sed 's/[][*?\\]/\\&/g; s|^|/|'
+}
+
 # Replaces the marked block with one anchored, escaped pattern per path, keeping
 # every other line. One pattern per FILE, never a directory: the overlay shares
 # docs/, tools/, and .claude/ with the adopter's own files, and a directory
 # pattern would hide those too. *.kit-new is the kit's reserved sidecar suffix.
-# ponytail: a path ending in a space would need it escaped; no kit path does.
 write_exclude_block() {
   local tmp
   mkdir -p "$(dirname "$exclude_file")"
@@ -346,12 +350,29 @@ write_exclude_block() {
       ' "$exclude_file"
     fi
     echo "$exclude_begin"
-    printf '%s\n' "$@" "$manifest_rel" | LC_ALL=C sort -u | sed 's/[][*?\\]/\\&/g; s|^|/|'
+    exclude_patterns "$@" "$manifest_rel" | LC_ALL=C sort -u
     echo "/docs/ai/state/"
     echo "*.kit-new"
     echo "$exclude_end"
   } >"$tmp"
   mv -f "$tmp" "$exclude_file"
+}
+
+# .gitignore negations outrank info/exclude. Check Git's effective answer rather
+# than claiming privacy just because the block was written.
+verify_local_exclusions() {
+  local rel exposed=""
+  for rel in "$@" "$manifest_rel"; do
+    if [ -z "$(ignored_by "$rel")" ]; then
+      exposed="$exposed  $rel (not ignored)"$'\n'
+    fi
+  done
+  if [ -n "$exposed" ]; then
+    echo "warning: local-install paths remain visible to Git:" >&2
+    printf '%s' "$exposed" >&2
+    echo "       Check for .gitignore negations or tracked paths before staging anything." >&2
+    return 1
+  fi
 }
 
 # --- Manifest inspection (shared) -------------------------------------------
@@ -799,6 +820,10 @@ if [ "$mode" = install ]; then
   manifest_published=yes
   echo "Recorded the install baseline in $manifest_rel"
   if [ "$local_mode" = yes ]; then
+    if ! verify_local_exclusions ${created_rels[@]+"${created_rels[@]}"}; then
+      echo "exit 9: install applied; the paths above need your ignore rules adjusted" >&2
+      exit 9
+    fi
     echo "Kept every installed path out of Git with a marked block in $exclude_file"
     if [ "$hook_skipped" = yes ]; then
       echo "Skipped the commit guard (.githooks/pre-commit). To run it, copy"
@@ -1428,11 +1453,27 @@ chmod 644 "$manifest_tmp"
   printf '%s' "$entries" | LC_ALL=C sort -t$'\t' -k2,2
 } >"$manifest_tmp"
 if [ "$local_mode" = yes ]; then
-  managed_rels=()
+  local_rels=()
+  prior_patterns=$(awk -v b="$exclude_begin" -v e="$exclude_end" '
+    $0 == b { inside = 1; next }
+    $0 == e { inside = 0 }
+    inside
+  ' "$exclude_file")
   for ((i = 0; i < ${#plan_entry[@]}; i++)); do
-    case ${plan_entry[$i]} in managed\ *) managed_rels+=("${plan_path[$i]}") ;; esac
+    rel=${plan_path[$i]}
+    case ${plan_entry[$i]} in
+      managed\ *) local_rels+=("$rel") ;;
+      unmanaged\ *)
+        # Orphaned edits stay private on every later run; collisions that were
+        # never installed must keep their adopter's original visibility.
+        if { [ -e "$target/$rel" ] || [ -L "$target/$rel" ]; } &&
+          grep -qxF -- "$(exclude_patterns "$rel")" <<<"$prior_patterns"; then
+          local_rels+=("$rel")
+        fi
+        ;;
+    esac
   done
-  write_exclude_block ${managed_rels[@]+"${managed_rels[@]}"}
+  write_exclude_block ${local_rels[@]+"${local_rels[@]}"}
 fi
 manifest_claim=$(mktemp "$manifest.previous.XXXXXX")
 if ! mv "$manifest" "$manifest_claim"; then
@@ -1478,6 +1519,10 @@ for ((i = 0; i < ${#plan_path[@]}; i++)); do
 done
 
 # --- Summary ------------------------------------------------------------------------
+if [ "$local_mode" = yes ] &&
+  ! verify_local_exclusions ${local_rels[@]+"${local_rels[@]}"} ${created_rels[@]+"${created_rels[@]}"}; then
+  human_action=yes
+fi
 echo "Upgrade complete: $updated updated, $added added, $removed removed."
 if [ "$(hash_landed "$manifest")" != "$manifest_original_oid" ]; then
   if [ "$local_mode" = yes ]; then
@@ -1494,7 +1539,7 @@ for ((i = 0; i < ${#plan_path[@]}; i++)); do
   fi
 done
 if [ -n "$added_list" ] && [ "$local_mode" = yes ]; then
-  echo "Added files (kept out of Git by the local-install block):"
+  echo "Added files (local install):"
   printf '%s' "$added_list"
 elif [ -n "$added_list" ]; then
   echo "Added files (untracked until you add them):"

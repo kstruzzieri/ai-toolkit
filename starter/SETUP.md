@@ -132,6 +132,11 @@ files in `docs/`, `tools/`, or `.claude/` stay visible. It skips the commit guar
 start running it at once; to use it, copy it from the toolkit's `starter/.githooks/` into your
 hooks directory. Append `gitignore-additions.txt` below the block if you want its rules too.
 
+The installer checks that Git actually ignores the installed paths and manifest. A
+`.gitignore` negation can override `info/exclude`; if any path remains visible, the install
+is applied but exits `9` and names the exposed paths. Adjust those rules before staging files.
+Real upgrades check their installed paths and new sidecars too.
+
 Upgrade the same way as any install, with `--upgrade` and no `--local`: the block marks the
 install as local. The upgrade then does not ask for anything to be committed, rewrites the block
 to match what it installed, and keeps `.kit-new` sidecars out of `git status`. Because Git
@@ -140,6 +145,10 @@ record. An edited file is still never overwritten. Leave the block alone: deleti
 next upgrade treat the install as committed and refuse. Adapters written by
 `generate-context.sh` (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) are not in the block; add them
 below it if you generate them.
+
+If the kit drops a file you edited, its existing exclusion stays while the orphaned file
+remains on disk, including on later upgrades. Existing adopter files the installer skipped
+keep their original visibility.
 
 ## Step 2: Fill in your project context
 

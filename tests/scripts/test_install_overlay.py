@@ -3174,3 +3174,72 @@ def test_local_upgrade_still_refuses_a_tracked_edit(tmp_path):
 
     assert res.returncode == 6, (res.stdout, res.stderr)
     assert "docs/pack.md (uncommitted changes)" in res.stderr
+
+
+@pytest.mark.parametrize("rel", ["docs/pack.md", "docs/a [pack]?.md"])
+def test_local_upgrade_keeps_an_orphan_private_across_later_runs(tmp_path, rel):
+    kit = _make_kit(tmp_path / "kit", {rel: "v1\n"})
+    target = _local_target(tmp_path, kit)
+    (target / rel).write_text("MINE\n")
+    _evolve_kit(kit, remove=[rel])
+
+    res = _upgrade(target, kit=kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)[rel] == "ORPHANED"
+    assert _read_manifest(target)[rel][0] == "unmanaged"
+    assert (target / rel).read_text() == "MINE\n"
+    assert _status(target) == ""
+    assert _upgrade(target, kit=kit).returncode == 0
+    assert _status(target) == ""
+
+
+def test_local_upgrade_does_not_hide_an_adopter_collision(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/mine.md": "kit\n"})
+    target = _init_repo(tmp_path / "proj")
+    (target / "docs").mkdir()
+    (target / "docs/mine.md").write_text("MINE\n")
+    assert _install_local(target, kit).returncode == 0
+
+    assert _upgrade(target, kit=kit).returncode == 0
+
+    assert _status(target) == "?? docs/mine.md"
+    assert "/docs/mine.md\n" not in _exclude_file(target).read_text()
+
+
+@pytest.mark.parametrize("rel", ["SETUP.md", MANIFEST_REL])
+def test_local_install_reports_paths_exposed_by_gitignore_negation(tmp_path, rel):
+    kit = _make_kit(tmp_path / "kit", {})
+    target = _init_repo(tmp_path / "proj")
+    (target / ".gitignore").write_text(f"!/{rel}\n")
+    _commit_all(target, "adopter ignore rules")
+
+    res = _install_local(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert "not ignored" in res.stderr
+    assert rel in res.stderr
+    assert "Kept every installed path out of Git" not in res.stdout
+    assert f"?? {rel}" in _status(target)
+    assert (target / MANIFEST_REL).exists()
+
+
+@pytest.mark.parametrize("sidecar", [False, True])
+def test_local_upgrade_reports_new_paths_exposed_by_gitignore_negation(tmp_path, sidecar):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _local_target(tmp_path, kit)
+    rel = "docs/new.md"
+    if sidecar:
+        (target / "docs/pack.md").write_text("MINE\n")
+        rel = "docs/pack.md.kit-new"
+    (target / ".gitignore").write_text(f"!/{rel}\n")
+    _commit_all(target, "adopter ignore rules")
+    _evolve_kit(kit, {"docs/pack.md" if sidecar else rel: "v2\n"})
+
+    res = _upgrade(target, kit=kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert "not ignored" in res.stderr
+    assert rel in res.stderr
+    assert "kept out of Git by the local-install block" not in res.stdout
+    assert f"?? {rel}" in _status(target)
