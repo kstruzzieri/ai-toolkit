@@ -531,6 +531,76 @@ Inferring a baseline from mtimes, from the adopter's git history, or from "it
 looks unmodified" reintroduces exactly the silent-clobber failure the copy-only
 install was written to avoid.
 
+### Local installs
+
+**`--local` keeps the overlay out of the adopter's history, through
+`info/exclude`, not `.gitignore`.** Some adopters use the kit alone in a
+repository whose other contributors never asked for it. Committing a
+`.gitignore` change to hide the kit is itself a kit file in their history, so the
+installer writes a marked block to `$(git rev-parse --git-common-dir)/info/exclude`.
+It is the common dir because Git reads `info/exclude` only from there; a linked
+worktree has no exclude file of its own.
+
+**One anchored pattern per installed file, never a directory.** The overlay
+shares `docs/`, `tools/`, and `.claude/` with adopter content. The first local
+install was done by hand with `/tools/` and `/docs/ai/` patterns, which would also
+hide an adopter's own new script or doc from `git status` and from `git add -A`,
+with nothing to say so. The only broad patterns are `/docs/ai/state/`, the kit's
+own runtime output, and `*.kit-new`, a suffix the kit reserves for sidecars.
+
+**The block, not a flag, tells `--upgrade` the install is local.** An ignored
+manifest is otherwise indistinguishable from an accidental global ignore rule,
+which committed mode must keep refusing (exit 6, "add it with git add -f"). A
+flag the adopter must remember on every upgrade would fail into that misleading
+refusal. In local mode only the "is it tracked" preflight is skipped; `git status`
+still refuses a kit file the adopter committed and then edited. The preflight
+exists for reviewability. Classification and the claim checks are what protect
+an edit, and they run unchanged, so a local upgrade loses the Git diff of what it
+changed but never an adopter's edit.
+
+**The commit guard is skipped, recorded as `unmanaged`.** Installing
+`.githooks/pre-commit` into a repository whose `core.hooksPath` is already
+`.githooks` turns it on at once, from the next commit made in that
+clone, which is the opposite of a private install. The unmanaged tombstone
+reuses the existing rule that an adopter-owned path is never written, so no later
+upgrade adds it back. There is no flag to install it anyway: copying it into the
+hooks directory is one command, and SETUP says which.
+
+**The block is written before the manifest.** A run that fails after it rolls
+the files back, and a stale block naming absent paths hides nothing; a manifest
+published without its block would make the next upgrade treat a local install as
+committed and refuse.
+
+During upgrade that first block retains every prior exclusion until manifest
+publication succeeds. A rollback can restore a removed file, so dropping its
+pattern earlier would expose the restored file to Git. A successful upgrade
+prunes obsolete patterns only after the manifest is published.
+
+**Orphaned local files keep their existing exclusion.** An edited file the kit
+drops becomes `unmanaged`, but remains private on every later upgrade while it
+exists. Only an existing pattern is retained for an unmanaged path: hiding every
+unmanaged entry would also hide adopter files skipped at install.
+
+**Writing the block does not prove Git ignores a path.** `.gitignore` negations
+outrank `info/exclude`. After publication, install and real upgrade verify the
+effective rules for their local paths, manifest and new sidecars; exposed paths
+are named and the applied run exits `9` instead of claiming they are private.
+
+**One worktree cannot remove another's exclusions.** When multiple worktrees
+are registered, a local install or upgrade that would remove a pattern from the
+shared block refuses with exit `6`; dry-run refuses too. Its inventory cannot
+prove the other worktrees no longer need a pattern. This conservative refusal
+avoids scanning their files or persisting a second per-worktree ownership ledger.
+Review the shared block across all worktrees before removing obsolete patterns
+by hand; additions and matching inventories still work.
+
+**Local transactions also hold a common-directory exclude lock.** Each
+worktree's manifest has its own lock, so two concurrent installs could both
+approve a block replacement before either published, then expose the first
+install's files when the second replaces it. The shared lock is held through
+checks, publication and rollback, and a competing run refuses with exit `6`.
+Dry-run takes no lock and writes nothing.
+
 ---
 
 ## Agent Diagnostics

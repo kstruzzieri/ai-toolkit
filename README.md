@@ -43,6 +43,12 @@ ignore file is the usual cause), the installer warns and names the rule; stage t
 `cp -Rn path/to/ai-toolkit/starter/. your-project/` will also copy untracked build artifacts
 sitting in `starter/` and tells you nothing about collisions.
 
+To use the kit in a project without committing any of it, install with `--local`
+(`install-overlay.sh --local your-project`). Every installed path, the manifest included, goes
+into a marked block of the project's `.git/info/exclude` instead of the history, the commit
+guard is skipped, and a later `--upgrade` recognizes the block and needs no commit.
+`starter/SETUP.md` Step 1 has the details.
+
 When the toolkit changes, pull the newer checkout (on a checkout made at a tag, `git fetch --tags`
 and check out the newer tag, or `git checkout main && git pull`) and upgrade in place:
 
@@ -269,7 +275,7 @@ tests that also hold one.
 | Report records | A record written as `starter/docs/ai/report-format.md` describes keeps parsing, and derives the same verdict from the same checkout, in every 1.x renderer. | `starter/docs/ai/report-format.md` |
 | Report renderer | Arguments `record`, `--root` (required), `--output`, and `--validate`. Exit `0` means the derived verdict is `APPROVE`, `1` that it blocks, `2` that the record or tool failed. An unexpected error also exits `1`, with a traceback, so only `0` means approved. | `starter/SETUP.md`, Optional: report records |
 | Install manifest | Every 1.x installer upgrades an install recorded by any release from `v0.1.0` on. A new manifest version arrives only with automatic migration on the first upgrade; an older installer refuses a newer manifest rather than guessing. | `docs/DECISIONS.md`, Install and Upgrade |
-| Installer | `install-overlay.sh <project>`, `--upgrade <project>`, and `--upgrade --dry-run <project>`, in that order. Exit `0` means done, `9` done with a path that needs you, any other status refused or rolled back. Upgrade plan lines are `STATUS<TAB>path`, and each status word keeps its meaning. It never overwrites an edited or adopter-owned file and never restores a deleted one. | `starter/SETUP.md` Step 1 |
+| Installer | `install-overlay.sh <project>`, `--local <project>`, `--upgrade <project>`, and `--upgrade --dry-run <project>`, in that order. Exit `0` means done, `9` done with a path that needs you, any other status refused or rolled back. Upgrade plan lines are `STATUS<TAB>path`, and each status word keeps its meaning. It never overwrites an edited or adopter-owned file and never restores a deleted one. | `starter/SETUP.md` Step 1 |
 | Commit guard | `.githooks/pre-commit` blocks a commit that adds text matching its secret patterns, and `SKIP_SECRET_SCAN=1` bypasses it for one commit. | `starter/SETUP.md` Step 3 |
 | Adapter generator | `tools/generate-context.sh`, run from the project root, writes `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and `.github/copilot-instructions.md`, replaces only files it generated or the untouched starter template, and refuses anything else before writing. | `starter/SETUP.md` Step 2 |
 
