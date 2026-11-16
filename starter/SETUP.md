@@ -150,6 +150,9 @@ If the kit drops a file you edited, its existing exclusion stays while the orpha
 remains on disk, including on later upgrades. Existing adopter files the installer skipped
 keep their original visibility.
 
+An upgrade retains the old exclusions until its manifest is published, so a rollback
+also keeps restored files private. Obsolete patterns are pruned after a successful upgrade.
+
 With multiple registered worktrees, install and upgrade (including `--dry-run`) refuse with
 exit `6` if the new block would remove an existing pattern. Another worktree may still need
 it. Review the shared block across all worktrees, remove only patterns none still needs,

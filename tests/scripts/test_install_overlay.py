@@ -2392,9 +2392,10 @@ def test_upgrade_preserves_a_destination_that_changes_after_planning(tmp_path):
     assert after == before, "an abort must leave no staged temp files behind"
 
 
-def test_upgrade_rolls_everything_back_when_manifest_publication_fails(tmp_path):
+@pytest.mark.parametrize("local", [False, True])
+def test_upgrade_rolls_everything_back_when_manifest_publication_fails(tmp_path, local):
     kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n", "docs/gone.md": "v1\n"})
-    target = _installed_target(tmp_path, kit)
+    target = _local_target(tmp_path, kit) if local else _installed_target(tmp_path, kit)
     (target / "docs" / "edited.md").write_text("MINE\n")
     _commit_all(target, "adopter file")
     _evolve_kit(
@@ -2439,6 +2440,8 @@ def test_upgrade_rolls_everything_back_when_manifest_publication_fails(tmp_path)
     assert _tree_snapshot(target) == before, (
         "a failed upgrade must be a byte-for-byte no-op, temp files included"
     )
+    if local:
+        assert _status(target) == "", "restored local files must remain private"
 
 
 def test_upgrade_exits_9_when_a_claim_changes_after_verification(tmp_path):

@@ -382,9 +382,16 @@ write_exclude_block() {
       ' "$exclude_file"
     fi
     echo "$exclude_begin"
-    exclude_patterns "$@" "$manifest_rel" | LC_ALL=C sort -u
-    echo "/docs/ai/state/"
-    echo "*.kit-new"
+    {
+      exclude_patterns "$@" "$manifest_rel"
+      # Rollback may restore a removed file: keep its old exclusion until the
+      # new manifest commits the removal, then prune the block after publication.
+      if [ "$mode" = upgrade ] && [ "$manifest_published" = no ]; then
+        exclude_block_patterns "$exclude_file"
+      fi
+      echo "/docs/ai/state/"
+      echo "*.kit-new"
+    } | LC_ALL=C sort -u
     echo "$exclude_end"
   } >"$tmp"
   mv -f "$tmp" "$exclude_file"
@@ -1549,6 +1556,10 @@ for ((i = 0; i < ${#plan_path[@]}; i++)); do
   [ -z "${plan_stage[$i]}" ] || rm -f -- "${plan_stage[$i]}"
   [ -z "${plan_side_stage[$i]}" ] || rm -f -- "${plan_side_stage[$i]}"
 done
+
+if [ "$local_mode" = yes ]; then
+  write_exclude_block ${local_rels[@]+"${local_rels[@]}"}
+fi
 
 # --- Summary ------------------------------------------------------------------------
 if [ "$local_mode" = yes ] &&

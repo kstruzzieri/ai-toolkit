@@ -571,6 +571,11 @@ the files back, and a stale block naming absent paths hides nothing; a manifest
 published without its block would make the next upgrade treat a local install as
 committed and refuse.
 
+During upgrade that first block retains every prior exclusion until manifest
+publication succeeds. A rollback can restore a removed file, so dropping its
+pattern earlier would expose the restored file to Git. A successful upgrade
+prunes obsolete patterns only after the manifest is published.
+
 **Orphaned local files keep their existing exclusion.** An edited file the kit
 drops becomes `unmanaged`, but remains private on every later upgrade while it
 exists. Only an existing pattern is retained for an unmanaged path: hiding every
