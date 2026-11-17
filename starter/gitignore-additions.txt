@@ -1,5 +1,8 @@
 # Append these entries to your project's .gitignore to harden it for AI-assisted workflows.
+# For a --local install, append them to .git/info/exclude below the ai-toolkit block instead.
 # They block accidental commits of secrets and regenerated AI local state.
+# Check each rule against your tree first: secrets/ ignores every directory named
+# secrets, test fixtures included.
 
 # --- AI toolkit: secret/safety hardening ---
 .env
@@ -14,5 +17,6 @@ secrets/
 **/service-account*.json
 # AI workflow local state (regenerated)
 # Keep this narrow. Broadening it to docs/ai/ would also ignore
-# docs/ai/install-manifest.txt, the upgrade baseline that has to stay tracked.
+# docs/ai/install-manifest.txt, the upgrade baseline a committed install has to
+# keep tracked. A --local install already keeps the manifest out of Git.
 docs/ai/state/
