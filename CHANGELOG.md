@@ -29,8 +29,11 @@ what may change only in a major version.
 
 - `ai-build` was run live in Claude Code 2.1.319 and Codex CLI 0.166.0, each with its default
   model, on the six scenarios in `fixtures/demo/README.md`. All six pass in both after two rounds
-  of wording fixes, and each harness resumed a job the other had interrupted. Copilot in VS Code
-  is not yet run.
+  of wording fixes, and each harness resumed a job the other had interrupted. In VS Code 1.146.0
+  with its built-in Copilot Chat 0.74.0 and the default auto model, all six pass after one more
+  round of wording fixes; resuming an interrupted Agentflow job was not exercised there. Copilot
+  asks the person to approve each terminal command, so a declined command is how it learns it
+  cannot run commands, and it adds its own `Co-authored-by` trailer to commits.
 
 ## v1.1.0 — 2026-11-15
 
