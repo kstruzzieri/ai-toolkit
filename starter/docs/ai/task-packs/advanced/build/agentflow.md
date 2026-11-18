@@ -8,7 +8,7 @@ Detect it; never assume it.
 
 - A `.agent/plan.lock.json` in this worktree, for this branch's work: Agentflow mode.
 - Otherwise, at the start of a durable job, run `agentflow --version` (or the project's documented no-install invocation). If it reports a 1.x version, ask once: "Track this job with Agentflow?" Recommend yes when the project's agent instructions mention Agentflow. On no, or without Agentflow 1.x, use the work file (`work-file.md`) and say why.
-- The short path never starts Agentflow. While a locked plan is active on the branch there is no short path: an edit outside the plan's steps fails Agentflow's drift audit, so even a small change goes through the durable path as a plan amendment (`agentflow amend-plan`).
+- The short path never starts Agentflow. While a locked plan is on the branch, including one whose steps are all complete, there is no short path: an edit outside the plan's steps fails Agentflow's drift audit, so even a small change goes through the durable path as a plan amendment (`agentflow amend-plan`).
 
 ## Mapping
 

@@ -678,3 +678,10 @@ def test_build_closing_commit_uses_one_message_flag_per_paragraph():
     # Copilot live run: one `-m` holding "\n" escapes left literal backslash-n in the body.
     text = " ".join((STAGES / "finish.md").read_text().split())
     assert "one `-m` per paragraph" in text
+
+
+def test_build_agentflow_finished_plan_still_takes_amendments():
+    # Codex live run: with every step of the locked plan complete, a new request on the
+    # branch took the short path in a separate worktree instead of amending the plan.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    assert "including one whose steps are all complete" in text
