@@ -31,7 +31,7 @@ STARTER_COPILOT="$TOOLKIT_ROOT/starter/.github/copilot-instructions.md"
 # form: a project keeps the one it installed until it first generates. When
 # starter/.github/copilot-instructions.md changes after a release, add that release's
 # blob here; the test over every release tag fails until you do.
-RELEASED_COPILOT_TEMPLATES="9ccd409c76db6e621364429b9a311a409728fa4c 7ebc8610509d3869342af17edaf51d090f74d533 dbb6e7fe2f75ff57d72fa39a0eacebb708046690"
+RELEASED_COPILOT_TEMPLATES="9ccd409c76db6e621364429b9a311a409728fa4c 7ebc8610509d3869342af17edaf51d090f74d533 dbb6e7fe2f75ff57d72fa39a0eacebb708046690 37a3c1ac7223e10653918755beb1a6263fc1cf3f"
 
 # A marker on a line of its own makes a file generated output; a CR before the LF is a
 # Windows checkout, not an edit. install-overlay.sh applies the same rule, so its

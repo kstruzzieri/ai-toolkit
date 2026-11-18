@@ -17,17 +17,17 @@ def _load_module():
     return mod
 
 
-def test_registry_has_ten_ai_prefixed_workflows_with_real_sources():
+def test_registry_has_eleven_ai_prefixed_workflows_with_real_sources():
     import yaml
     reg = yaml.safe_load(REGISTRY.read_text())
     workflows = reg["workflows"]
-    assert len(workflows) == 10
+    assert len(workflows) == 11
     slugs = {w["slug"] for w in workflows}
     assert slugs == {
         "ai-debug", "ai-write-tests", "ai-refactor",
         "ai-explain", "ai-commit-msg", "ai-review",
         "ai-plan-feature", "ai-frontend", "ai-audit-platform",
-        "ai-close-merged-work",
+        "ai-close-merged-work", "ai-build",
     }
     for w in workflows:
         assert w["slug"].startswith("ai-")
@@ -54,6 +54,7 @@ def test_advanced_argument_hints_represent_every_workflow_input():
             {"pull request", "worktree"},
             {"tracker item"},
         ),
+        "ai-build": (set(), {"request"}),
     }
     for slug, (required, optional) in expected.items():
         tokens = re.findall(r"<([^>]+)>|\[([^\]]+)\]", workflows[slug]["argument_hint"])
@@ -438,7 +439,9 @@ def test_full_pipeline_and_idempotent_in_tmp(tmp_path):
     gi.cleanup_stale(root, manifest)
     gi.inject_index(reg, root)
 
-    assert len(manifest) == 20                # 10 workflows x 2 skill roots
+    assert len(manifest) == 22                # 11 workflows x 2 skill roots
+    assert (root / ".claude" / "skills" / "ai-build" / "SKILL.md").is_file()
+    assert (root / ".agents" / "skills" / "ai-build" / "SKILL.md").is_file()
     assert (root / ".claude" / "skills" / "ai-review" / "SKILL.md").is_file()
     assert (root / ".agents" / "skills" / "ai-debug" / "SKILL.md").is_file()
     assert (root / ".agents" / "skills" / "ai-close-merged-work" / "SKILL.md").is_file()

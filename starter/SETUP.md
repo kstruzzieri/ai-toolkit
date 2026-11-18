@@ -313,7 +313,7 @@ It scans only the lines a commit adds, and it does not scan:
 
 The overlay ships callable workflows:
 
-- Claude Code: type `/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-frontend`, `/ai-audit-platform`, `/ai-close-merged-work`, or `/ai-commit-msg` (test/refactor/explain helpers remain available).
+- Claude Code: type `/ai-debug`, `/ai-review`, `/ai-plan-feature`, `/ai-build`, `/ai-frontend`, `/ai-audit-platform`, `/ai-close-merged-work`, or `/ai-commit-msg` (test/refactor/explain helpers remain available).
 - OpenAI Codex: mention the matching `$ai-*` skill or select it from `/skills`.
 - GitHub Copilot Chat in VS Code: type `/` and select the matching `/ai-*` skill. Copilot and
   Local harness sessions both read the overlay's `.agents/skills/<ai-name>/SKILL.md` files;

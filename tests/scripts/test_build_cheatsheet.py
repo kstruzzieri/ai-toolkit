@@ -21,3 +21,4 @@ def test_cheatsheet_has_both_tiers_and_all_packs():
         "close-merged-work",
     ]:
         assert pack in text, f"{pack} missing from cheatsheet"
+    assert "<!-- pack: build -->" in text

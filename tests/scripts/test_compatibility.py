@@ -43,6 +43,7 @@ MANIFEST_REL = "docs/ai/install-manifest.txt"
 
 COMMANDS = (
     "ai-audit-platform",
+    "ai-build",
     "ai-close-merged-work",
     "ai-commit-msg",
     "ai-debug",
@@ -329,3 +330,13 @@ def test_the_documented_record_gates_ci_through_the_command_line(
     )
 
     assert res.returncode == status, res.stdout + res.stderr
+
+
+def test_work_file_paths_are_promised():
+    readme = (REPO_ROOT / "README.md").read_text()
+    row = next(line for line in readme.splitlines() if line.startswith("| Installed entry points"))
+    for path in ("docs/ai/work/", "docs/ai/state/work/"):
+        assert path in row, path
+    stage = (STARTER / "docs" / "ai" / "task-packs" / "advanced" / "build" / "work-file.md").read_text()
+    for path in ("docs/ai/work/", "docs/ai/state/work/"):
+        assert path in stage, path

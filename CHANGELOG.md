@@ -5,6 +5,36 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
+## Unreleased
+
+### Changes
+
+- A new command, `ai-build`, takes a request to a tested, committed change by one of two
+  paths, which the agent picks and states. The short path, for a small, self-contained
+  change, asks at most one question before the change and one, whether to commit, after
+  it. The durable path asks one question at a time, lets the person choose between real
+  approaches, gets one approval before any code, commits each task, and ends with an
+  `ai-review` gate. Both paths work test-first and show the command and its result as
+  evidence. Every job keeps a small work file, `docs/ai/state/work/<slug>.md` (gitignored)
+  for short work and `docs/ai/work/<slug>.md` (committed on the job's branch) for durable
+  work, so a compacted context, a crash or a new session can resume it. The file is
+  deleted once the job is verifiably done, after its decisions are copied into the closing
+  commit message and the pull request description; uncommitted short work keeps its file
+  and is listed first on every later run. Where Agentflow 1.x tracks the job, its locked
+  plan replaces the work file.
+- The `ai-plan-feature` pack's blocking-Unknown trigger now points to `ai-build` to settle
+  the unknowns, and the pack takes an open work file as optional context.
+
+### Known limits
+
+- `ai-build` was run live in Claude Code 2.1.319 and Codex CLI 0.166.0, each with its default
+  model, on the six scenarios in `fixtures/demo/README.md`. All six pass in both after two rounds
+  of wording fixes, and each harness resumed a job the other had interrupted. In VS Code 1.146.0
+  with its built-in Copilot Chat 0.74.0 and the default auto model, all six pass after one more
+  round of wording fixes; resuming an interrupted Agentflow job was not exercised there. Copilot
+  asks the person to approve each terminal command, so a declined command is how it learns it
+  cannot run commands, and it adds its own `Co-authored-by` trailer to commits.
+
 ## v1.1.0 — 2026-11-15
 
 Safety fixes and protective defaults. The commit guard scans text it used to let through

@@ -121,6 +121,7 @@ def test_advanced_pack_prompts_represent_every_declared_input():
         },
         "platform-audit.md": {"scope", "audience", "depth"},
         "close-merged-work.md": {"pull request", "tracker item", "worktree"},
+        "build.md": {"request"},
     }
     for filename, labels in expected.items():
         assert labels <= _prompt_input_labels(ADVANCED / filename)
@@ -372,3 +373,338 @@ def test_escalator_matches_are_not_invented_as_severity_findings():
         assert "An escalator match alone is not a finding" in text
         assert "`NEEDS_HUMAN_REVIEW`" in text
         assert "`findings: none`" in text
+
+
+STAGES = ADVANCED / "build"
+
+
+def _words(path):
+    return len(path.read_text().split())
+
+
+def test_build_questions_stage_asks_one_question_with_a_recommendation():
+    path = STAGES / "questions.md"
+    text = " ".join(path.read_text().split())
+    for phrase in [
+        "One question per message",
+        "recommended answer",
+        "what the answer changes",
+        "Never ask what the code",
+        "two or three",
+        "one sensible way",
+        "replace it",
+        "plan-feature.md",
+    ]:
+        assert phrase in text, phrase
+    assert _words(path) <= 600
+
+
+WORK_FILE_STATUSES = {"designing", "approved", "in progress", "reviewing", "abandoned"}
+WORK_FILE_SAMPLES = REPO_ROOT / "fixtures" / "build" / "work-files"
+
+
+def _work_file_fields(text):
+    return dict(re.findall(r"(?m)^(Status|Step|Branch|Approved): (.+)$", text))
+
+
+def test_build_work_file_stage_documents_the_format():
+    path = STAGES / "work-file.md"
+    text = path.read_text()
+    flat = " ".join(text.split())
+    for token in [
+        "docs/ai/work/", "docs/ai/state/work/",
+        "Status:", "Step:", "Branch:", "Approved:",
+        "## Goal", "## Decisions", "## Risks", "## Tasks", "## Checkpoint",
+        "Sign-off:", "- [ ]", "Done:", "Next:", "Blocked:", "Last check:",
+        "git worktree add", "--git-common-dir", "default branch",
+    ]:
+        assert token in text, token
+    for status in WORK_FILE_STATUSES:
+        assert status in text, status
+    assert "Status: done" not in text
+    for phrase in ["rewritten, never appended", "never resume one on a guess",
+                   "list them and ask", "compare `git status`"]:
+        assert phrase in flat, phrase
+    assert _words(path) <= 600
+
+
+def test_build_sample_work_files_match_the_documented_format():
+    samples = sorted(WORK_FILE_SAMPLES.glob("*.md"))
+    assert {_work_file_fields(p.read_text())["Status"] for p in samples} == WORK_FILE_STATUSES
+    for p in samples:
+        text = p.read_text()
+        assert _work_file_fields(text).keys() >= {"Status", "Step", "Branch", "Approved"}, p.name
+        headings = [h for h in re.findall(r"(?m)^## .+$", text) if h != "## Risks"]
+        assert headings == ["## Goal", "## Decisions", "## Tasks", "## Checkpoint"], p.name
+        checkpoint = text.partition("## Checkpoint")[2]
+        for label in ["Done:", "Next:", "Blocked:", "Last check:"]:
+            assert label in checkpoint, (p.name, label)
+
+
+def test_build_finish_stage_gates_on_review_and_moves_decisions_before_deleting():
+    path = STAGES / "finish.md"
+    text = " ".join(path.read_text().split())
+    for phrase in [
+        "ai-review", "REQUEST_CHANGES", "NEEDS_HUMAN_REVIEW",
+        "unticked task", "go-ahead", "re-review",
+        "commit message body", "pull request description", "same commit",
+        "push and open the pull request", "local only",
+        "Never deleted automatically", "older than 30 days",
+    ]:
+        assert phrase in text, phrase
+    first_delete = text.index("delete the work file")
+    assert text.index("commit message body") < first_delete
+    assert _words(path) <= 600
+
+
+def test_build_agentflow_stage_maps_every_work_file_part():
+    path = STAGES / "agentflow.md"
+    text = " ".join(path.read_text().split())
+    for token in [
+        ".agent/plan.lock.json", "agentflow --version", "Track this job with Agentflow?",
+        "objective", "non_goals", "design_decisions", "design_decision_ids",
+        "risk_level", "rollback_plan", "preconditions",
+        "validate-plan", "lock-plan", "next-step --json", "claim-step",
+        "record-file-change", "verify-step", "complete-step", "finish-run --strict",
+        "amend-step",
+        "no work file", "no short path", "never commits or deletes",
+    ]:
+        assert token in text, token
+    assert _words(path) <= 600
+
+
+BUILD = ADVANCED / "build.md"
+SHORT_SAMPLES = REPO_ROOT / "fixtures" / "build" / "short-work-files"
+SCHEMA = ["Inputs", "Required context", "Prompt", "Expected output",
+          "Verification steps", "Escalation triggers"]
+
+
+def test_build_pack_has_the_six_sections_in_order_and_fits_its_budget():
+    text = BUILD.read_text()
+    positions = [text.index(f"\n## {name}\n") for name in SCHEMA]
+    assert positions == sorted(positions)
+    assert _words(BUILD) <= 1100
+
+
+def test_build_pack_names_each_stage_by_relative_path():
+    text = BUILD.read_text()
+    for name in ("questions.md", "work-file.md", "finish.md", "agentflow.md"):
+        assert f"build/{name}" in text, name
+        assert (STAGES / name).is_file(), name
+
+
+def test_build_pack_short_path_never_drops_uncommitted_edits():
+    text = " ".join(BUILD.read_text().split())
+    for phrase in [
+        "Path: short", "Path: durable", "In doubt, durable",
+        "docs/ai/state/work/", "Status: uncommitted", "Commit these?",
+        "lists uncommitted jobs first",
+        "never deleted while its changes are uncommitted", "default branch",
+        "Agentflow mode", ".agent/plan.lock.json",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_build_pack_runs_test_first_with_evidence():
+    text = " ".join(BUILD.read_text().split())
+    for phrase in [
+        "Never all tests first", "fail for the expected reason",
+        "public interfaces", "reproduces the bug", "Refactor only on green",
+        "cannot be tested automatically", "in the same message as the command",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_build_pack_confirms_unknown_lists_and_checks_capabilities():
+    text = " ".join(BUILD.read_text().split())
+    for phrase in [
+        "`sensitive_paths`", "`review_escalators`", "sign-off",
+        "confirm that no step touches either",
+        "edit files, run commands and commit", "labeled as the person's",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_build_pack_keeps_the_gates():
+    text = " ".join(BUILD.read_text().split())
+    for phrase in [
+        "one approval", "the person picks", "blocking unknown",
+        "unless the person says yes", "Never bypass",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_build_files_never_assume_the_default_branch_name():
+    for path in [BUILD, *STAGES.glob("*.md")]:
+        text = path.read_text()
+        assert "main branch" not in text, path.name
+        assert "`main`" not in text, path.name
+
+
+def test_build_short_sample_matches_the_documented_labels():
+    text = BUILD.read_text()
+    labels = ["Status:", "Goal:", "Decision:", "Changed:", "Next:", "Last check:"]
+    for label in labels:
+        assert label in text, label
+    for sample in SHORT_SAMPLES.glob("*.md"):
+        body = sample.read_text()
+        for label in labels:
+            assert label in body, (sample.name, label)
+        assert "Status: uncommitted" in body
+
+
+def test_plan_feature_routes_blocking_unknowns_to_the_build_workflow():
+    text = (ADVANCED / "plan-feature.md").read_text()
+    escalation = " ".join(_section(text, "Escalation triggers").split())
+    assert "Any Unknown is marked blocking" in escalation
+    assert "ai-build" in escalation
+    assert "docs/ai/work/" in _section(text, "Required context")
+
+
+def test_build_durable_approval_confirms_unknown_lists():
+    # Review Focus 3: without ai-kit.yaml, both paths ask; the durable ask lives in questions.md.
+    text = " ".join((STAGES / "questions.md").read_text().split())
+    assert "confirm that no task touches `sensitive_paths` or `review_escalators`" in text
+    assert "never read an unknown list as empty" in text
+
+
+def test_build_agentflow_stage_verifies_each_step_before_completing_it():
+    # Agentflow 1.5.0 refuses complete-step until verify-step has passed.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    assert text.index("record-file-change") < text.index("verify-step") < text.index("complete-step")
+
+
+def test_build_agentflow_resume_never_skips_the_approval():
+    # next-step answers for an unlocked plan too, and claim-step does not refuse one.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    resume = text[text.index("Resume:"):]
+    assert "not locked" in resume
+    assert "claim no step" in resume
+
+
+def test_build_short_job_is_uncommitted_from_the_commit_question_on():
+    # A session that ends at the question, or a crash, must not leave finished edits unlisted.
+    text = " ".join(BUILD.read_text().split())
+    assert "`Status: uncommitted`, then ask one question: Commit these?" in text
+    assert "lists uncommitted jobs first (every open short file" in text
+
+
+def test_build_short_commit_takes_only_the_jobs_files():
+    # The short path has no isolation check, so other uncommitted work is normal.
+    text = " ".join(BUILD.read_text().split())
+    assert "commit only the files in `Changed:`" in text
+
+
+def _build_part(start, end):
+    # Within the prompt only: "Durable path:" also heads a Required context item.
+    text = " ".join(_section(BUILD.read_text(), "Prompt").split())
+    begin = text.index(start)
+    return text[begin:text.index(end, begin)]
+
+
+def test_build_durable_start_offers_agentflow_when_installed():
+    # Live runs: three of three durable starts skipped the check while it sat in a condition.
+    durable = _build_part("Durable path:", "Test-first loop:")
+    assert "run `agentflow --version`" in durable
+    assert "Track this job with Agentflow?" in durable
+
+
+def test_build_capability_check_is_a_labeled_line():
+    # Live runs: Codex skipped an unlabeled "say whether" sentence in every short run.
+    start = _build_part("Start:", "Choose the path.")
+    assert "one line, `Can:`" in start
+
+
+def test_build_restricted_runs_hand_over_tests_and_commit():
+    # Live runs: with writes blocked, Codex handed over a patch and stopped.
+    start = _build_part("Start:", "Choose the path.")
+    assert "the test runs and the commit included" in start
+    assert "Where you cannot write files, print each work file" in start
+
+
+def test_build_next_run_asks_the_commit_question_again():
+    # Live runs: Codex listed the uncommitted job first but asked whether to proceed instead.
+    start = _build_part("Start:", "Choose the path.")
+    assert "asks again, Commit these?, before any new work" in start
+
+
+def test_build_agentflow_steps_record_the_evidence_proof_needs():
+    # Live runs: finish-run --strict failed in both harnesses on steps without supporting
+    # evidence; command receipts from `agentflow run` do not count as support.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    assert "record-evidence" in text
+    assert "--supports <id>" in text
+    assert text.index("record-evidence") < text.index("complete-step <id>")
+
+
+def test_build_short_work_file_is_printed_when_files_cannot_be_written():
+    # Live runs: Codex in a read-only sandbox kept no work file at all.
+    short = _build_part("Short path:", "Durable path:")
+    assert "print it for the person to save" in short
+
+
+def test_build_open_work_files_are_listed_not_searched():
+    # Copilot live run: its file search skips gitignored files, so it never saw an open
+    # short work file and skipped the commit question.
+    start = _build_part("Start:", "Choose the path.")
+    assert "file search skips gitignored files" in start
+
+
+def test_build_a_declined_command_is_a_capability_answer():
+    # Copilot live run: commands are approved one at a time, so a decline is the only
+    # signal; it kept claiming it could run tests and handed over a run without naming it.
+    start = _build_part("Start:", "Choose the path.")
+    assert "A declined command means you cannot run commands" in start
+    assert "each patch and command by name" in start
+
+
+def test_build_agentflow_commits_each_task_before_claiming_the_next():
+    # Copilot live run: after a resume it completed two steps and a review fix, then
+    # made one commit for all three.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    rule = "before the next `claim-step`"
+    assert rule in text
+    assert text.index("complete-step <id>") < text.index(rule)
+
+
+def test_build_agentflow_gate_is_a_validation_entry_verbatim():
+    # Copilot live run: verify-step refused a run recorded under a gate label that was
+    # not one of the step's `validation` entries.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    assert "`validation` entry, verbatim" in text
+
+
+def test_build_closing_commit_uses_one_message_flag_per_paragraph():
+    # Copilot live run: one `-m` holding "\n" escapes left literal backslash-n in the body.
+    text = " ".join((STAGES / "finish.md").read_text().split())
+    assert "one `-m` per paragraph" in text
+
+
+def test_build_agentflow_finished_plan_still_takes_amendments():
+    # Codex live run: with every step of the locked plan complete, a new request on the
+    # branch took the short path in a separate worktree instead of amending the plan.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    assert "including one whose steps are all complete" in text
+
+
+def test_build_handoff_preserves_each_layer_before_cleanup():
+    isolation = _section((STAGES / "work-file.md").read_text(), "Isolation")
+    for phrase in ("--cached", "git apply --index", "untracked", "ignored short work file",
+                   "verify", "permission"):
+        assert phrase in isolation, phrase
+
+
+def test_build_resume_dispatches_by_work_file_format():
+    resume = _section((STAGES / "work-file.md").read_text(), "Resume")
+    short = resume.split("Short jobs:", 1)[1].split("Durable jobs:", 1)[0]
+    assert "`Next:`" in short
+    assert "Commit these?" in short
+    assert "| `in progress` | `Step:`" in resume
+
+
+def test_build_finish_scopes_intermediate_review_to_the_phase():
+    finish = (STAGES / "finish.md").read_text()
+    assert "current phase's tasks" in finish
+    assert "keep the work file" in finish
+    assert "final phase" in finish
+    assert "once every task is ticked" not in finish
