@@ -1,6 +1,6 @@
 [project]
 name = "ai-toolkit"
-version = "1.1.0"
+version = "1.2.0"
 description = "AI dev workflow toolkit (review cycle, prompts, CI scaffolding, adopter installers)."
 requires-python = ">=3.12"
 dependencies = []
