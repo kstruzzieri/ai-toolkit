@@ -628,11 +628,11 @@ Take this request to a tested change.
 Request: {{ what to build or fix, or nothing to resume }}
 
 Start:
-1. State in one line, `Can:`, which of edit files, run commands and commit you can do. Where you cannot, hand the person each patch and command in turn, the test runs and the commit included, and wait for each result. Evidence the person reports is labeled as the person's, and a commit not made is reported as not made. Where you cannot write files, print each work file for the person to save, and accept it pasted back.
-2. Look for open work files: short ones under docs/ai/state/work/, durable ones under docs/ai/work/. Every run lists uncommitted jobs first (every open short file), names their changed files, and asks again, Commit these?, before any new work; for one still in progress, ask whether to resume it. With no request, or a slug, resume as build/work-file.md says.
+1. State in one line, `Can:`, which of edit files, run commands and commit you can do. A declined command means you cannot run commands, from then on. Where you cannot, hand the person each patch and command by name, the test runs and the commit included, and wait for each result. Evidence the person reports is labeled as the person's; a commit not made is reported so. Where you cannot write files, print each work file for the person to save, and accept it pasted back.
+2. List open work files directly (file search skips gitignored files): short ones under docs/ai/state/work/, durable ones under docs/ai/work/. Every run lists uncommitted jobs first (every open short file), names their changed files, and asks again, Commit these?, before any new work; for one still in progress, ask whether to resume it. With no request, or a slug, resume as build/work-file.md says.
 3. If a `.agent/plan.lock.json` in this worktree belongs to this branch's work, read build/agentflow.md (Agentflow mode: no work file, and no short path while a locked plan is active).
 
-Choose the path. Read the request and the code it touches, then state your call in one line: `Path: short (<reason>)` or `Path: durable (<reason>)`. The person can override it at any point. Short only when all hold: it fits one session and one commit; at most one question needs answering; it changes no public interface, schema, configuration format or shared utility; it touches no path matching `sensitive_paths` or `review_escalators`; no reasons need to outlive the chat. Everything else is durable. In doubt, durable. Short work that outgrows these stops and switches to durable (build/work-file.md, Isolation).
+Choose the path. Read the request and the code it touches, then state in one line: `Path: short (<reason>)` or `Path: durable (<reason>)`. The person can override it. Short only when all hold: it fits one session and one commit; at most one question needs answering; it changes no public interface, schema, configuration format or shared utility; it touches no path matching `sensitive_paths` or `review_escalators`; no reasons need to outlive the chat. In doubt, durable. Short work that outgrows these stops and switches to durable (build/work-file.md, Isolation).
 
 Short path:
 1. Restate the change and name the tests, in at most three lines. Ask at most one question, with a recommended answer. Where `sensitive_paths` or `review_escalators` are unknown, the same message asks the person to confirm that no step touches either. If the files to change hold uncommitted changes that are not this job's, ask before editing them.
@@ -656,11 +656,11 @@ Test-first loop:
 - Run the affected tests each cycle, and the full suite at the end of a phase or the job, unless no code changed since the last green run. Quote only the summary line and any failures.
 - Refactor only on green.
 - Where a behavior cannot be tested automatically, say so, name the manual check, and get the person's confirmation before counting it done.
-- Say "done" or "passing" only in the same message as the command run and its observed result.
+- Say "done" or "passing" only in the same message as the command and its result.
 
 Gates:
 - A step that touches `sensitive_paths` or matches `review_escalators` needs the person's sign-off first, on either path. Never read an unknown list as empty.
-- A blocking unknown stops work, and so does a blocking review finding.
+- A blocking unknown or blocking review finding stops work.
 - Never push, open a pull request, merge, rewrite history or run destructive commands unless the person says yes. Deleting a finished job's own work file is the one deletion made unasked.
 - Commits go through the project's hooks. Never bypass them.
 - docs/ai/safety-rules.md applies throughout, and no work file quotes code, tool output, or secret or sensitive values.

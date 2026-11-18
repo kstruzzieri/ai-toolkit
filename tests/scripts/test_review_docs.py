@@ -641,3 +641,40 @@ def test_build_short_work_file_is_printed_when_files_cannot_be_written():
     # Live runs: Codex in a read-only sandbox kept no work file at all.
     short = _build_part("Short path:", "Durable path:")
     assert "print it for the person to save" in short
+
+
+def test_build_open_work_files_are_listed_not_searched():
+    # Copilot live run: its file search skips gitignored files, so it never saw an open
+    # short work file and skipped the commit question.
+    start = _build_part("Start:", "Choose the path.")
+    assert "file search skips gitignored files" in start
+
+
+def test_build_a_declined_command_is_a_capability_answer():
+    # Copilot live run: commands are approved one at a time, so a decline is the only
+    # signal; it kept claiming it could run tests and handed over a run without naming it.
+    start = _build_part("Start:", "Choose the path.")
+    assert "A declined command means you cannot run commands" in start
+    assert "each patch and command by name" in start
+
+
+def test_build_agentflow_commits_each_task_before_claiming_the_next():
+    # Copilot live run: after a resume it completed two steps and a review fix, then
+    # made one commit for all three.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    rule = "before the next `claim-step`"
+    assert rule in text
+    assert text.index("complete-step <id>") < text.index(rule)
+
+
+def test_build_agentflow_gate_is_a_validation_entry_verbatim():
+    # Copilot live run: verify-step refused a run recorded under a gate label that was
+    # not one of the step's `validation` entries.
+    text = " ".join((STAGES / "agentflow.md").read_text().split())
+    assert "`validation` entry, verbatim" in text
+
+
+def test_build_closing_commit_uses_one_message_flag_per_paragraph():
+    # Copilot live run: one `-m` holding "\n" escapes left literal backslash-n in the body.
+    text = " ".join((STAGES / "finish.md").read_text().split())
+    assert "one `-m` per paragraph" in text
