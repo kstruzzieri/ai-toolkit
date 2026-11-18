@@ -5,7 +5,12 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## Unreleased
+## v1.2.0 — 2026-11-18
+
+A build workflow. A new command, `ai-build`, takes a request to a tested, committed change,
+by a short path for a small, self-contained fix or a durable path for work that needs
+decisions, and keeps a work file so an interrupted job can resume. Nothing in this release
+is breaking.
 
 ### Changes
 
