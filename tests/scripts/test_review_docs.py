@@ -685,3 +685,26 @@ def test_build_agentflow_finished_plan_still_takes_amendments():
     # branch took the short path in a separate worktree instead of amending the plan.
     text = " ".join((STAGES / "agentflow.md").read_text().split())
     assert "including one whose steps are all complete" in text
+
+
+def test_build_handoff_preserves_each_layer_before_cleanup():
+    isolation = _section((STAGES / "work-file.md").read_text(), "Isolation")
+    for phrase in ("--cached", "git apply --index", "untracked", "ignored short work file",
+                   "verify", "permission"):
+        assert phrase in isolation, phrase
+
+
+def test_build_resume_dispatches_by_work_file_format():
+    resume = _section((STAGES / "work-file.md").read_text(), "Resume")
+    short = resume.split("Short jobs:", 1)[1].split("Durable jobs:", 1)[0]
+    assert "`Next:`" in short
+    assert "Commit these?" in short
+    assert "| `in progress` | `Step:`" in resume
+
+
+def test_build_finish_scopes_intermediate_review_to_the_phase():
+    finish = (STAGES / "finish.md").read_text()
+    assert "current phase's tasks" in finish
+    assert "keep the work file" in finish
+    assert "final phase" in finish
+    assert "once every task is ticked" not in finish

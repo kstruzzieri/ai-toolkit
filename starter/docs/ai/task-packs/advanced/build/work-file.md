@@ -1,6 +1,6 @@
 # Build stage: the durable work file
 
-A durable job keeps its state in `docs/ai/work/<slug>.md`, committed on its branch so it follows the job to any worktree, machine or tool. Short jobs use `docs/ai/state/work/<slug>.md`, in the entry pack's format; resuming checks both folders. Slug: two to five lowercase, hyphenated words from the goal.
+Durable jobs commit `docs/ai/work/<slug>.md` on their branch. Short jobs use `docs/ai/state/work/<slug>.md`. Slugs are two to five lowercase, hyphenated words from the goal.
 
 ## Format
 
@@ -33,26 +33,29 @@ Done: <...>. Next: <...>. Blocked: <... or none>.
 Last check: <command> -> <result>, <date>.
 ```
 
-- `## Risks` only when there are risks; phase headings only with several pull requests.
-- `## Checkpoint` is rewritten, never appended to: git history keeps the progress record. After each task, tick it, rewrite the checkpoint and `Step:`, and commit them with the task's code.
-- No code, tool output, transcripts, or secret or sensitive values. Paths may be named.
-- There is no done status: a finished job's file is deleted (`finish.md`). Every file that is not `abandoned` is open.
+- Include risks only when present and phases only for multiple pull requests.
+- The checkpoint is rewritten, never appended to. Tick each finished task, update `Step:` and the checkpoint, and commit them with the code.
+- Exclude code, output, transcripts and sensitive values. Every file except `abandoned` is open until deleted at finish.
 
 ## Isolation
 
-Check when the session starts, before the work file is first written; never mid-session. In a linked worktree, `git rev-parse --git-dir` differs from `--git-common-dir`.
+Check at session start, before writing. In a linked worktree, `git rev-parse --git-dir` differs from `--git-common-dir`.
 
-- Stop when the checkout holds uncommitted changes that are not this job's, or when it is the main checkout and another open work file exists. Give the person `git worktree add <path beside the repository> -b <branch>` to open their tool in; run it only if asked.
-- Otherwise branch in place. Durable work never commits on the default branch.
-- Short work that turns durable: with only this job's changes in the checkout, branch in place. Otherwise stop, list this job's files, and give commands that carry them and the short work file to a new worktree (a patch from `git diff -- <files>`, applied there); remove them here only when the person says so.
+- For unrelated edits, or another open job in the main checkout, stop. Offer `git worktree add <path beside the repository> -b <branch>`; run only if asked. Otherwise branch in place, off the default branch before committing.
+- When short work turns durable, branch in place if only this job has edits. Otherwise list its paths. If a path mixes jobs, stop for the person to separate them.
+- Generate both patches in the source, limited to the job's tracked paths. In a clean worktree at the same HEAD, replay its staged patch (`git diff --cached --binary --no-renames --no-ext-diff --no-textconv -- <paths>`) with `git apply --index`, then its unstaged patch (`git diff --binary --no-renames --no-ext-diff --no-textconv -- <paths>`) with `git apply`. Skip empty patches. Copy job-owned untracked files and the ignored short work file at their relative paths, preserving modes and symlinks. Stop on collisions or errors. Before cleanup, verify both diffs match and compare copied contents, modes and symlink targets against the source. Remove originals only with explicit permission.
 
 ## Branches
 
-One branch and pull request by default. With several, each phase is a branch, and phase N+1 starts from the default branch after phase N merges; to continue before then, stay on the same branch, and its pull request covers both. The last phase's pull request deletes the work file.
+Default to one branch and pull request. Start each later phase from the default branch after the previous phase merges. To continue sooner, stay on the same branch and include both phases in its pull request. Only the final phase deletes the work file.
 
 ## Resume
 
-Run with no request, or with a slug. When exactly one open file applies (a durable file whose `Branch:` names the current branch, or the slug given), first compare `git status` and the latest commits with its checkpoint, and say what differs. Then resume by status:
+Match a supplied slug directly. Without one, consider local short jobs and durable files naming the current branch. For ambiguous or missing matches, list them and ask; never resume one on a guess. For a match, compare `git status` and recent commits with the recorded progress and report differences.
+
+Short jobs: for `in progress`, confirm resumption at `Next:` using `Last check:`. For `uncommitted`, ask “Commit these?” before new work.
+
+Durable jobs:
 
 | Status | Resume at |
 |---|---|
@@ -60,7 +63,5 @@ Run with no request, or with a slug. When exactly one open file applies (a durab
 | `approved` | the first unticked task |
 | `in progress` | `Step:`, not the first unticked box |
 | `reviewing` | the review gate (`finish.md`) |
-
-When more than one applies (an uncommitted short job and a durable file for this branch, say), or none does, list them and ask; never resume one on a guess, since an open file on the default branch may be a teammate's.
 
 Without file access, print the work file after each change for the person to save; accept it pasted back.

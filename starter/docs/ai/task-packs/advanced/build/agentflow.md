@@ -25,6 +25,8 @@ Detect it; never assume it.
 
 ## Sequence
 
+For multiple pull requests, scope each locked plan to its phase in a separate worktree. Carry approved decisions forward.
+
 1. The questions (`questions.md`) fill an unlocked plan: `agentflow init`, then the plan fields above, with `.agent/` in `allowed_files`, then `agentflow validate-plan .agent/plan.lock.json` until it passes.
 2. Approval: show the objective, decisions, risks and steps, and ask for one yes. On yes, run `agentflow lock-plan .agent/plan.lock.json`, then `agentflow init-execution`.
 3. Each task: `agentflow claim-step <id> --agent <name>`; the test-first loop, with each test run through `agentflow run --step <id> --gate <gate> -- <command>`, the gate a step `validation` entry, verbatim; `agentflow record-evidence --id <evidence id> --claim <what passed> --source <the run> --supports <id>` for the passing run, since `finish-run --strict` counts a step as proven only through evidence, not command receipts; `agentflow record-file-change --step <id> --path <path>` for each changed file; `agentflow verify-step <id>`, which must pass before `agentflow complete-step <id>`. Then commit that task's code alone, before the next `claim-step`. Before a step whose `preconditions` name a sign-off, stop for it.

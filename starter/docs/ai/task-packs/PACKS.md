@@ -645,8 +645,8 @@ A short work file is never deleted while its changes are uncommitted.
 Durable path:
 1. The isolation check (build/work-file.md). Then run `agentflow --version`: if it reports 1.x, ask once, Track this job with Agentflow?, and on yes follow build/agentflow.md. Otherwise write the work file with `Status: designing`.
 2. Questions, approaches, the task plan and one approval: build/questions.md. Where real alternatives exist, the person picks. No code before the approval.
-3. Each task: the test-first loop, tick its box, rewrite the checkpoint, and commit the code and the work file together. Before a task marked `Sign-off:`, stop for the person's sign-off, whatever the session. With several pull requests, stop at the end of each phase unless the person says to continue.
-4. Finish: build/finish.md.
+3. Each task: the test-first loop, tick its box, rewrite the checkpoint, and commit the code and the work file together. Before a task marked `Sign-off:`, stop for the person's sign-off, whatever the session.
+4. At each phase boundary follow build/finish.md. Stop unless the person requests the next phase.
 
 Test-first loop:
 - One failing test, then the least code that passes it, then the next. Never all tests first.
