@@ -2392,9 +2392,10 @@ def test_upgrade_preserves_a_destination_that_changes_after_planning(tmp_path):
     assert after == before, "an abort must leave no staged temp files behind"
 
 
-def test_upgrade_rolls_everything_back_when_manifest_publication_fails(tmp_path):
+@pytest.mark.parametrize("local", [False, True])
+def test_upgrade_rolls_everything_back_when_manifest_publication_fails(tmp_path, local):
     kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n", "docs/gone.md": "v1\n"})
-    target = _installed_target(tmp_path, kit)
+    target = _local_target(tmp_path, kit) if local else _installed_target(tmp_path, kit)
     (target / "docs" / "edited.md").write_text("MINE\n")
     _commit_all(target, "adopter file")
     _evolve_kit(
@@ -2439,6 +2440,8 @@ def test_upgrade_rolls_everything_back_when_manifest_publication_fails(tmp_path)
     assert _tree_snapshot(target) == before, (
         "a failed upgrade must be a byte-for-byte no-op, temp files included"
     )
+    if local:
+        assert _status(target) == "", "restored local files must remain private"
 
 
 def test_upgrade_exits_9_when_a_claim_changes_after_verification(tmp_path):
@@ -2993,3 +2996,343 @@ def test_setup_explains_every_upgrade_status():
     assert len(statuses) >= 10, "the installer's status assignments changed form"
     setup = (REPO_ROOT / "starter" / "SETUP.md").read_text()
     assert not {s for s in statuses if f"\n| `{s}` |" not in setup}
+
+
+# ---------------------------------------------------------------------------
+# Local mode: install and upgrade without committing any kit file
+# ---------------------------------------------------------------------------
+
+EXCLUDE_BEGIN = "# >>> ai-toolkit overlay (local install; tools/install-overlay.sh rewrites this block) >>>"
+EXCLUDE_END = "# <<< ai-toolkit overlay <<<"
+
+
+def _install_local(target, kit=None):
+    script = _kit_script(kit) if kit else SCRIPT
+    return subprocess.run(
+        ["bash", str(script), "--local", str(target)], capture_output=True, text=True
+    )
+
+
+def _exclude_file(target):
+    common = _git("rev-parse", "--git-common-dir", cwd=target)
+    return (target / common).resolve() / "info" / "exclude"
+
+
+def _status(target):
+    return _git("status", "--porcelain", "--untracked-files=all", cwd=target)
+
+
+def test_local_install_leaves_nothing_for_git_to_commit(tmp_path):
+    target = _init_repo(tmp_path / "proj")
+
+    res = _install_local(target)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert (target / "docs" / "ai" / "PROJECT-CONTEXT.md").exists()
+    assert (target / MANIFEST_REL).exists()
+    assert _status(target) == ""
+    exclude = _exclude_file(target).read_text()
+    assert exclude.count(EXCLUDE_BEGIN) == 1
+    assert exclude.count(EXCLUDE_END) == 1
+    # Every pattern is one anchored file, so the block can never hide adopter files.
+    assert "/docs/ai/PROJECT-CONTEXT.md\n" in exclude
+    assert f"/{MANIFEST_REL}\n" in exclude
+    assert "/tools/\n" not in exclude
+    # The committed-install advice is wrong here, and the warning would fire on every path.
+    for advice in ("git add -f", "ignored by", "Commit this", "core.hooksPath .githooks"):
+        assert advice not in res.stdout
+
+
+def test_local_install_skips_the_commit_guard_hook(tmp_path):
+    # A repo whose core.hooksPath is already .githooks would run it at once.
+    target = _init_repo(tmp_path / "proj")
+    subprocess.run(["git", "config", "core.hooksPath", ".githooks"], cwd=target, check=True)
+
+    res = _install_local(target)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert not (target / ".githooks" / "pre-commit").exists()
+    assert _read_manifest(target)[".githooks/pre-commit"][0] == "unmanaged"
+    assert "starter/.githooks/pre-commit" in res.stdout
+
+
+def test_local_install_keeps_existing_exclude_lines(tmp_path):
+    target = _init_repo(tmp_path / "proj")
+    exclude = _exclude_file(target)
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    exclude.write_text("# mine\nscratch/\n")
+
+    assert _install_local(target).returncode == 0
+
+    text = exclude.read_text()
+    assert text.startswith("# mine\nscratch/\n")
+    assert text.count(EXCLUDE_BEGIN) == 1
+
+
+def test_local_install_writes_the_shared_exclude_from_a_linked_worktree(tmp_path):
+    main = _init_repo(tmp_path / "main")
+    (main / "README").write_text("x\n")
+    _commit_all(main, "init")
+    linked = tmp_path / "linked"
+    subprocess.run(["git", "worktree", "add", "-q", str(linked)], cwd=main, check=True)
+
+    assert _install_local(linked).returncode == 0
+
+    assert EXCLUDE_BEGIN in (main / ".git" / "info" / "exclude").read_text()
+    assert _status(linked) == ""
+
+
+@pytest.mark.parametrize("args", [["--local"], ["--local", "--upgrade", "TARGET"],
+                                  ["--upgrade", "--local", "TARGET"],
+                                  ["--local", "TARGET", "extra"]])
+def test_cli_rejects_malformed_local_invocations(tmp_path, args):
+    target = _init_repo(tmp_path / "proj")
+    argv = [str(target) if a == "TARGET" else a for a in args]
+
+    res = subprocess.run(["bash", str(SCRIPT), *argv], capture_output=True, text=True)
+
+    assert res.returncode == 2
+    assert "usage:" in res.stderr
+
+
+def _local_target(tmp_path, kit):
+    target = _init_repo(tmp_path / "proj")
+    res = _install_local(target, kit)
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    return target
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_local_upgrade_runs_without_a_commit(tmp_path, dry_run):
+    # Nothing is tracked: the committed-install preflight would refuse every path.
+    kit = _make_kit(
+        tmp_path / "kit", {"docs/pack.md": "v1\n", "docs/gone.md": "gone\n"}
+    )
+    target = _local_target(tmp_path, kit)
+    _evolve_kit(kit, {"docs/pack.md": "v2\n", "docs/new.md": "new\n"}, remove=["docs/gone.md"])
+    before = _tree_snapshot(target)
+    exclude_before = _exclude_file(target).read_text()
+
+    res = _upgrade(target, kit=kit, dry_run=dry_run)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    plan = _plan(res)
+    assert plan["docs/pack.md"] == "UPDATED"
+    assert plan["docs/new.md"] == "ADDED"
+    assert plan["docs/gone.md"] == "REMOVED"
+    assert "git add -f" not in res.stdout
+    assert "commit it" not in res.stdout
+    if dry_run:
+        assert _tree_snapshot(target) == before
+        assert _exclude_file(target).read_text() == exclude_before
+        return
+    assert (target / "docs" / "pack.md").read_text() == "v2\n"
+    assert (target / "docs" / "new.md").read_text() == "new\n"
+    assert not (target / "docs" / "gone.md").exists()
+    assert _status(target) == ""
+    exclude = _exclude_file(target).read_text()
+    assert exclude.count(EXCLUDE_BEGIN) == 1
+    assert "/docs/gone.md\n" not in exclude
+    assert _upgrade(target, kit=kit).returncode == 0
+
+
+def test_local_upgrade_preserves_an_edit_and_hides_its_sidecar(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _local_target(tmp_path, kit)
+    (target / "docs" / "pack.md").write_text("MINE\n")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit=kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)["docs/pack.md"] == "CONFLICT"
+    assert (target / "docs" / "pack.md").read_text() == "MINE\n"
+    assert (target / "docs" / "pack.md.kit-new").read_text() == "v2\n"
+    assert _status(target) == ""
+
+
+def test_local_upgrade_never_installs_the_skipped_hook(tmp_path):
+    kit = _make_kit(
+        tmp_path / "kit", {".githooks/pre-commit": ("#!/bin/sh\nexit 0\n", True)}
+    )
+    target = _local_target(tmp_path, kit)
+    _evolve_kit(kit, {".githooks/pre-commit": ("#!/bin/sh\nexit 1\n", True)})
+
+    res = _upgrade(target, kit=kit)
+
+    assert res.returncode == 0, (res.stdout, res.stderr)
+    assert not (target / ".githooks" / "pre-commit").exists()
+
+
+def test_local_upgrade_still_refuses_a_tracked_edit(tmp_path):
+    # A kit file the adopter chose to commit after all keeps the committed rule.
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _local_target(tmp_path, kit)
+    subprocess.run(["git", "add", "-f", "docs/pack.md"], cwd=target, check=True)
+    _commit_all(target, "track one kit file")
+    (target / "docs" / "pack.md").write_text("MINE\n")
+    _evolve_kit(kit, {"docs/pack.md": "v2\n"})
+
+    res = _upgrade(target, kit=kit)
+
+    assert res.returncode == 6, (res.stdout, res.stderr)
+    assert "docs/pack.md (uncommitted changes)" in res.stderr
+
+
+@pytest.mark.parametrize("rel", ["docs/pack.md", "docs/a [pack]?.md"])
+def test_local_upgrade_keeps_an_orphan_private_across_later_runs(tmp_path, rel):
+    kit = _make_kit(tmp_path / "kit", {rel: "v1\n"})
+    target = _local_target(tmp_path, kit)
+    (target / rel).write_text("MINE\n")
+    _evolve_kit(kit, remove=[rel])
+
+    res = _upgrade(target, kit=kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert _plan(res)[rel] == "ORPHANED"
+    assert _read_manifest(target)[rel][0] == "unmanaged"
+    assert (target / rel).read_text() == "MINE\n"
+    assert _status(target) == ""
+    assert _upgrade(target, kit=kit).returncode == 0
+    assert _status(target) == ""
+
+
+def test_local_upgrade_does_not_hide_an_adopter_collision(tmp_path):
+    kit = _make_kit(tmp_path / "kit", {"docs/mine.md": "kit\n"})
+    target = _init_repo(tmp_path / "proj")
+    (target / "docs").mkdir()
+    (target / "docs/mine.md").write_text("MINE\n")
+    assert _install_local(target, kit).returncode == 0
+
+    assert _upgrade(target, kit=kit).returncode == 0
+
+    assert _status(target) == "?? docs/mine.md"
+    assert "/docs/mine.md\n" not in _exclude_file(target).read_text()
+
+
+@pytest.mark.parametrize("rel", ["SETUP.md", MANIFEST_REL])
+def test_local_install_reports_paths_exposed_by_gitignore_negation(tmp_path, rel):
+    kit = _make_kit(tmp_path / "kit", {})
+    target = _init_repo(tmp_path / "proj")
+    (target / ".gitignore").write_text(f"!/{rel}\n")
+    _commit_all(target, "adopter ignore rules")
+
+    res = _install_local(target, kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert "not ignored" in res.stderr
+    assert rel in res.stderr
+    assert "Kept every installed path out of Git" not in res.stdout
+    assert f"?? {rel}" in _status(target)
+    assert (target / MANIFEST_REL).exists()
+
+
+@pytest.mark.parametrize("sidecar", [False, True])
+def test_local_upgrade_reports_new_paths_exposed_by_gitignore_negation(tmp_path, sidecar):
+    kit = _make_kit(tmp_path / "kit", {"docs/pack.md": "v1\n"})
+    target = _local_target(tmp_path, kit)
+    rel = "docs/new.md"
+    if sidecar:
+        (target / "docs/pack.md").write_text("MINE\n")
+        rel = "docs/pack.md.kit-new"
+    (target / ".gitignore").write_text(f"!/{rel}\n")
+    _commit_all(target, "adopter ignore rules")
+    _evolve_kit(kit, {"docs/pack.md" if sidecar else rel: "v2\n"})
+
+    res = _upgrade(target, kit=kit)
+
+    assert res.returncode == 9, (res.stdout, res.stderr)
+    assert "not ignored" in res.stderr
+    assert rel in res.stderr
+    assert "kept out of Git by the local-install block" not in res.stdout
+    assert f"?? {rel}" in _status(target)
+
+
+@pytest.mark.parametrize("upgrade", [False, True])
+def test_local_install_refuses_to_drop_other_worktrees_exclusions(tmp_path, upgrade):
+    kit = _make_kit(tmp_path / "kit", {"docs/private.md": "private\n"})
+    main = _local_target(tmp_path, kit)
+    (main / "README").write_text("adopter\n")
+    _commit_all(main, "adopter readme")
+    linked = tmp_path / "linked"
+    subprocess.run(["git", "worktree", "add", "-q", str(linked)], cwd=main, check=True)
+    if upgrade:
+        assert _install_local(linked, kit).returncode == 0
+    exclude_before = _exclude_file(main).read_bytes()
+    linked_before = _tree_snapshot(linked)
+    _evolve_kit(kit, remove=["docs/private.md"])
+
+    if upgrade:
+        preview = _upgrade(linked, kit=kit, dry_run=True)
+        assert preview.returncode == 6, (preview.stdout, preview.stderr)
+        assert _tree_snapshot(linked) == linked_before
+        res = _upgrade(linked, kit=kit)
+    else:
+        res = _install_local(linked, kit)
+
+    assert res.returncode == 6, (res.stdout, res.stderr)
+    assert "shared" in res.stderr
+    assert "worktree" in res.stderr
+    assert _exclude_file(main).read_bytes() == exclude_before
+    assert (main / "docs/private.md").read_text() == "private\n"
+    assert _status(main) == _status(linked) == ""
+    assert _tree_snapshot(linked) == linked_before
+
+
+def test_concurrent_local_installs_cannot_replace_each_others_exclusions(tmp_path):
+    kit_a = _make_kit(tmp_path / "kit-a", {"docs/a-private.md": "a\n"})
+    kit_b = _make_kit(tmp_path / "kit-b", {"docs/b-private.md": "b\n"})
+    main = _init_repo(tmp_path / "main")
+    (main / "README").write_text("adopter\n")
+    _commit_all(main, "adopter readme")
+    linked = tmp_path / "linked"
+    subprocess.run(["git", "worktree", "add", "-q", str(linked)], cwd=main, check=True)
+    real_mv = shutil.which("mv")
+    assert real_mv
+    wrappers = tmp_path / "bin"
+    wrappers.mkdir()
+    wrapper = wrappers / "mv"
+    wrapper.write_text(
+        '#!/usr/bin/env bash\n'
+        'if [[ "${!#}" == "$RACE_EXCLUDE" ]]; then\n'
+        '  touch "$RACE_GATE.ready"\n'
+        '  while [[ ! -e "$RACE_GATE.release" ]]; do sleep 0.01; done\n'
+        'fi\n'
+        f'exec "{real_mv}" "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    gates = [tmp_path / "first", tmp_path / "second"]
+    processes = []
+    try:
+        for kit, target, gate in zip([kit_a, kit_b], [main, linked], gates, strict=True):
+            env = {
+                **os.environ,
+                "PATH": f"{wrappers}{os.pathsep}{os.environ['PATH']}",
+                "RACE_EXCLUDE": str(_exclude_file(main)),
+                "RACE_GATE": str(gate),
+            }
+            proc = subprocess.Popen(
+                ["bash", str(_kit_script(kit)), "--local", str(target)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+            )
+            processes.append(proc)
+            deadline = time.monotonic() + 5
+            while not gate.with_suffix(".ready").exists() and proc.poll() is None:
+                assert time.monotonic() < deadline, "installer did not reach exclude publication"
+                time.sleep(0.01)
+        gates[0].with_suffix(".release").touch()
+        first = processes[0].communicate(timeout=10)
+        gates[1].with_suffix(".release").touch()
+        second = processes[1].communicate(timeout=10)
+    finally:
+        for gate in gates:
+            gate.with_suffix(".release").touch()
+        for proc in processes:
+            proc.communicate(timeout=10)
+
+    assert processes[0].returncode == 0, first
+    assert processes[1].returncode == 6, second
+    assert "lock" in second[1]
+    assert _status(main) == _status(linked) == ""
+    assert (main / "docs/a-private.md").read_text() == "a\n"
+    assert not (linked / MANIFEST_REL).exists()

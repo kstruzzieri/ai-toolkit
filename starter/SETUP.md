@@ -104,16 +104,63 @@ its own status.
 
 | Status | Refused because |
 |---|---|
-| `2` | The arguments are not `<project>`, `--upgrade <project>`, or `--upgrade --dry-run <project>`. |
+| `2` | The arguments are not `<project>`, `--local <project>`, `--upgrade <project>`, or `--upgrade --dry-run <project>`. |
 | `3` | The target is not the root of a Git repository. |
 | `4` | The toolkit is not usable as a source: not the root of a Git checkout with a commit and a tracked `starter/`, or the POSIX `link` utility is missing. |
 | `5` | A destination directory is a symlink, or exists spelled differently from the kit's (`Docs/` for `docs/`). |
-| `6` | The manifest or the project is not in a state the run can trust: no manifest for `--upgrade`, a manifest already there for a plain install, a manifest this installer did not write (v1 included), one from another Git object format or malformed, uncommitted changes to managed paths, or another run holding the lock. |
+| `6` | The manifest or the project is not in a state the run can trust: no manifest for `--upgrade`, a manifest already there for a plain install, a manifest this installer did not write (v1 included), one from another Git object format or malformed, uncommitted changes to managed paths, another run holding the lock, or a local install removing exclusions shared with other worktrees. |
 | `7` | The kit's `starter/` holds something the installer cannot record exactly, such as a symlink, an unmerged path, or a name with a tab or line break. |
 | `8` | A file in the project or the kit changed while the run was writing; it rolled back what it had written. |
 
 Commit the result, including `docs/ai/install-manifest.txt`, before the next upgrade; it refuses
 to run while that file has uncommitted changes.
+
+### Installing without committing kit files
+
+If the overlay is for you alone and no kit file should reach the project's history, install
+with `--local`:
+
+```bash
+path/to/ai-toolkit/tools/install-overlay.sh --local your-project
+```
+
+It installs the same files and the same manifest, then lists every path it installed in a
+marked block of the project's `.git/info/exclude` (the shared one, in a linked worktree), so
+`git status` stays clean and nothing needs committing. Each pattern names one file, so your own
+files in `docs/`, `tools/`, or `.claude/` stay visible. It skips the commit guard,
+`.githooks/pre-commit`, because a project whose `core.hooksPath` is already `.githooks` would
+start running it at once; to use it, copy it from the toolkit's `starter/.githooks/` into your
+hooks directory. Append `gitignore-additions.txt` below the block if you want its rules too.
+
+The installer checks that Git actually ignores the installed paths and manifest. A
+`.gitignore` negation can override `info/exclude`; if any path remains visible, the install
+is applied but exits `9` and names the exposed paths. Adjust those rules before staging files.
+Real upgrades check their installed paths and new sidecars too.
+
+Upgrade the same way as any install, with `--upgrade` and no `--local`: the block marks the
+install as local. The upgrade then does not ask for anything to be committed, rewrites the block
+to match what it installed, and keeps `.kit-new` sidecars out of `git status`. Because Git
+does not see the kit files, it cannot show you what the upgrade changed; the plan lines are the
+record. An edited file is still never overwritten. Leave the block alone: deleting it makes the
+next upgrade treat the install as committed and refuse. Adapters written by
+`generate-context.sh` (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) are not in the block; add them
+below it if you generate them.
+
+If the kit drops a file you edited, its existing exclusion stays while the orphaned file
+remains on disk, including on later upgrades. Existing adopter files the installer skipped
+keep their original visibility.
+
+An upgrade retains the old exclusions until its manifest is published, so a rollback
+also keeps restored files private. Obsolete patterns are pruned after a successful upgrade.
+
+With multiple registered worktrees, install and upgrade (including `--dry-run`) refuse with
+exit `6` if the new block would remove an existing pattern. Another worktree may still need
+it. Review the shared block across all worktrees, remove only patterns none still needs,
+then rerun. Adding patterns and installing the same inventory remain supported.
+
+Real local installs and upgrades hold a shared exclude lock across worktrees. A competing
+run refuses with exit `6`; rerun when the other finishes. If a killed run leaves the lock
+named in the error, remove it only after confirming no local install or upgrade is running.
 
 ## Step 2: Fill in your project context
 

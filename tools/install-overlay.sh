@@ -7,7 +7,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: tools/install-overlay.sh [--upgrade [--dry-run]] <target-project-dir>" >&2
+  echo "usage: tools/install-overlay.sh [--local | --upgrade [--dry-run]] <target-project-dir>" >&2
   exit 2
 }
 
@@ -15,11 +15,15 @@ usage() {
 # never be mistaken for a target directory and acted on.
 mode=install
 dry_run=no
+local_mode=no
 case $# in
   1) target=$1 ;;
   2)
-    [ "$1" = "--upgrade" ] || usage
-    mode=upgrade
+    case $1 in
+      --upgrade) mode=upgrade ;;
+      --local) local_mode=yes ;;
+      *) usage ;;
+    esac
     target=$2
     ;;
   3)
@@ -51,6 +55,17 @@ target_git_dir=$(cd "$target_git_dir" && pwd -P)
 target_common_dir=$(git -C "$target" rev-parse --git-common-dir)
 case $target_common_dir in /*) ;; *) target_common_dir="$target/$target_common_dir" ;; esac
 target_common_dir=$(cd "$target_common_dir" && pwd -P)
+
+# Local mode keeps every kit file out of the target's commits. Git reads
+# info/exclude from the COMMON dir only, so a linked worktree shares it. The
+# marked block is also how --upgrade knows an install is local: nothing about an
+# ignored file can say whether ignoring it was a choice or an accident.
+exclude_file="$target_common_dir/info/exclude"
+exclude_begin="# >>> ai-toolkit overlay (local install; tools/install-overlay.sh rewrites this block) >>>"
+exclude_end="# <<< ai-toolkit overlay <<<"
+if [ "$mode" = upgrade ] && [ -f "$exclude_file" ] && grep -qxF "$exclude_begin" "$exclude_file"; then
+  local_mode=yes
+fi
 
 command -v link >/dev/null || {
   echo "error: the POSIX link utility is required for exact-path publication" >&2
@@ -313,6 +328,92 @@ is_template() {
   return 1
 }
 
+# shortcut: a path ending in a space would need it escaped; upgrade if the kit ships one.
+exclude_patterns() {
+  printf '%s\n' "$@" | sed 's/[][*?\\]/\\&/g; s|^|/|'
+}
+
+exclude_block_patterns() {
+  awk -v b="$exclude_begin" -v e="$exclude_end" '
+    $0 == b { inside = 1; next }
+    $0 == e { inside = 0 }
+    inside
+  ' "$1"
+}
+
+# A common exclude file governs every linked worktree. This inventory cannot
+# authorize removing patterns another worktree may still need.
+check_shared_exclusions() {
+  local worktrees prior proposed pattern
+  [ -f "$exclude_file" ] && grep -qxF "$exclude_begin" "$exclude_file" || return 0
+  worktrees=$(git_target worktree list --porcelain) || {
+    echo "error: cannot inspect worktrees before replacing shared local exclusions" >&2
+    exit 6
+  }
+  [ "$(printf '%s\n' "$worktrees" | grep -c '^worktree ')" -gt 1 ] || return 0
+  prior=$(exclude_block_patterns "$exclude_file")
+  proposed=$(exclude_patterns "$@" "$manifest_rel")
+  proposed="$proposed"$'\n'"/docs/ai/state/"$'\n'"*.kit-new"
+  while IFS= read -r pattern; do
+    [ -n "$pattern" ] || continue
+    if ! grep -qxF -- "$pattern" <<<"$proposed"; then
+      echo "error: refusing to remove a local exclusion shared with other worktrees: $pattern" >&2
+      echo "       Review the shared block in $exclude_file across all worktrees first." >&2
+      exit 6
+    fi
+  done <<<"$prior"
+}
+
+# Replaces the marked block with one anchored, escaped pattern per path, keeping
+# every other line. One pattern per FILE, never a directory: the overlay shares
+# docs/, tools/, and .claude/ with the adopter's own files, and a directory
+# pattern would hide those too. *.kit-new is the kit's reserved sidecar suffix.
+write_exclude_block() {
+  local tmp
+  check_shared_exclusions "$@"
+  mkdir -p "$(dirname "$exclude_file")"
+  tmp=$(mktemp "$exclude_file.XXXXXX")
+  {
+    if [ -f "$exclude_file" ]; then
+      awk -v b="$exclude_begin" -v e="$exclude_end" '
+        $0 == b { skip = 1; next }
+        skip && $0 == e { skip = 0; next }
+        !skip
+      ' "$exclude_file"
+    fi
+    echo "$exclude_begin"
+    {
+      exclude_patterns "$@" "$manifest_rel"
+      # Rollback may restore a removed file: keep its old exclusion until the
+      # new manifest commits the removal, then prune the block after publication.
+      if [ "$mode" = upgrade ] && [ "$manifest_published" = no ]; then
+        exclude_block_patterns "$exclude_file"
+      fi
+      echo "/docs/ai/state/"
+      echo "*.kit-new"
+    } | LC_ALL=C sort -u
+    echo "$exclude_end"
+  } >"$tmp"
+  mv -f "$tmp" "$exclude_file"
+}
+
+# .gitignore negations outrank info/exclude. Check Git's effective answer rather
+# than claiming privacy just because the block was written.
+verify_local_exclusions() {
+  local rel exposed=""
+  for rel in "$@" "$manifest_rel"; do
+    if [ -z "$(ignored_by "$rel")" ]; then
+      exposed="$exposed  $rel (not ignored)"$'\n'
+    fi
+  done
+  if [ -n "$exposed" ]; then
+    echo "warning: local-install paths remain visible to Git:" >&2
+    printf '%s' "$exposed" >&2
+    echo "       Check for .gitignore negations or tracked paths before staging anything." >&2
+    return 1
+  fi
+}
+
 # --- Manifest inspection (shared) -------------------------------------------
 # The manifest is the baseline an in-place upgrade needs; nothing else can tell
 # untouched kit content from an adopter edit. It lives outside docs/ai/state/ on
@@ -374,6 +475,8 @@ fi
 # processes cannot interleave. Dry-run takes no lock: it must leave nothing.
 manifest_lock="$manifest.lock"
 manifest_lock_held=no
+exclude_lock="$exclude_file.ai-toolkit-lock"
+exclude_lock_held=no
 if [ "$dry_run" = no ]; then
   mkdir -p "$(dirname "$manifest")"
   if ! mkdir "$manifest_lock" 2>/dev/null; then
@@ -482,10 +585,25 @@ cleanup_transaction() {
   if [ "$manifest_lock_held" = yes ]; then
     rmdir "$manifest_lock" 2>/dev/null || true
   fi
+  if [ "$exclude_lock_held" = yes ]; then
+    rmdir "$exclude_lock" 2>/dev/null || true
+  fi
   exit "$status"
 }
 if [ "$dry_run" = no ]; then
   trap cleanup_transaction EXIT
+fi
+
+# Per-worktree manifest locks cannot serialize writes to common info/exclude.
+# Hold this lock through checks, publication and rollback, not just the rename.
+if [ "$dry_run" = no ] && [ "$local_mode" = yes ]; then
+  mkdir -p "$(dirname "$exclude_file")"
+  if ! mkdir "$exclude_lock" 2>/dev/null; then
+    echo "error: another local install or foreign path holds the shared exclude lock: $exclude_lock" >&2
+    echo "       If no local install is running, remove the stale lock and rerun." >&2
+    exit 6
+  fi
+  exclude_lock_held=yes
 fi
 
 # --- Manifest parsing (upgrade) ----------------------------------------------
@@ -638,6 +756,7 @@ if [ "$mode" = install ]; then
   # build junk happens to be sitting there -- tools/__pycache__/*.pyc,
   # .DS_Store -- into the adopter's project, where it lands in their first commit.
   copied=0
+  hook_skipped=no
   skipped_count=0
   skipped_list=""
   entries=""
@@ -667,6 +786,15 @@ if [ "$mode" = install ]; then
       # for a file the kit did not write is a licence for a later upgrade to
       # clobber it. The tuple is only the kit version offered here, so upgrade
       # can tell a later upstream change from adopter bytes.
+      entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree crlf	$rel
+"
+      continue
+    fi
+    if [ "$local_mode" = yes ] && [ "$rel" = .githooks/pre-commit ]; then
+      # Skipped, not deferred: in a repo whose core.hooksPath is already
+      # .githooks it would run on the next commit. The unmanaged tombstone keeps
+      # every later --upgrade from adding it back.
+      hook_skipped=yes
       entries="${entries}unmanaged ${s_modes[$i]} blob ${s_bases[$i]} $toolkit_commit $starter_tree crlf	$rel
 "
       continue
@@ -736,12 +864,33 @@ if [ "$mode" = install ]; then
     echo "#             the kit version last offered at that path."
     printf '%s' "$entries" | LC_ALL=C sort -t$'\t' -k2,2
   } >"$manifest_tmp"
+  # Before the manifest: a failed run rolls the files back, and a stale block
+  # naming absent paths hides nothing.
+  if [ "$local_mode" = yes ]; then
+    write_exclude_block ${created_rels[@]+"${created_rels[@]}"}
+  fi
   if ! link "$manifest_tmp" "$manifest"; then
     echo "error: $manifest_rel appeared during install; refusing to overwrite it" >&2
     exit 6
   fi
   manifest_published=yes
   echo "Recorded the install baseline in $manifest_rel"
+  if [ "$local_mode" = yes ]; then
+    if ! verify_local_exclusions ${created_rels[@]+"${created_rels[@]}"}; then
+      echo "exit 9: install applied; the paths above need your ignore rules adjusted" >&2
+      exit 9
+    fi
+    echo "Kept every installed path out of Git with a marked block in $exclude_file"
+    if [ "$hook_skipped" = yes ]; then
+      echo "Skipped the commit guard (.githooks/pre-commit). To run it, copy"
+      echo "  $repo_root/starter/.githooks/pre-commit"
+      hooks_dir=$(git -C "$target" rev-parse --git-path hooks)
+      case $hooks_dir in /*) ;; *) hooks_dir="$target/$hooks_dir" ;; esac
+      echo "into $hooks_dir or call it from your own hook."
+    fi
+    echo "Optional: append $target/gitignore-additions.txt to $exclude_file, below the block."
+    exit 0
+  fi
 
   # `git add -A` drops an ignored path without a word, `git status` stays clean,
   # and the next upgrade refuses over it.
@@ -812,8 +961,13 @@ untracked_reason() { # $1 path; $2 the reason when no ignore rule explains it
     echo "$2"
   fi
 }
+# A local install tracks nothing, so only the tracked-file checks are skipped:
+# git status still refuses a kit file the adopter chose to commit and then edited.
+# Classification and the claim checks, not this preflight, are what protect an
+# edit, so a local upgrade loses reviewability through Git, not safety.
 dirty_list=""
-git_target ls-files --error-unmatch -- ":(literal)$manifest_rel" >/dev/null 2>&1 ||
+[ "$local_mode" = yes ] ||
+  git_target ls-files --error-unmatch -- ":(literal)$manifest_rel" >/dev/null 2>&1 ||
   dirty_list="$dirty_list  $manifest_rel ($(untracked_reason "$manifest_rel" "not tracked; commit the install first"))
 "
 for ((i = 0; i < ${#m_path[@]}; i++)); do
@@ -822,7 +976,7 @@ for ((i = 0; i < ${#m_path[@]}; i++)); do
   # Diagnose old case-mismatched installs before Git's literal pathspecs.
   assert_unsymlinked_parents "$rel"
   dest="$target/$rel"
-  if [ -e "$dest" ] || [ -L "$dest" ]; then
+  if [ "$local_mode" = no ] && { [ -e "$dest" ] || [ -L "$dest" ]; }; then
     git_target ls-files --error-unmatch -- ":(literal)$rel" >/dev/null 2>&1 ||
       dirty_list="$dirty_list  $rel ($(untracked_reason "$rel" "present but not tracked"))
 "
@@ -1143,7 +1297,7 @@ while IFS= read -r p; do
     human_action=yes
     note="$p.kit-new is still on disk; merge what you want from it, then delete it"
   fi
-  if [ "$status" = ADDED ] && [ -z "$note" ]; then
+  if [ "$status" = ADDED ] && [ -z "$note" ] && [ "$local_mode" = no ]; then
     # Left alone, this path is the next upgrade's exit 6.
     rule=$(ignored_by "$p")
     if [ -n "$rule" ]; then
@@ -1164,6 +1318,26 @@ while IFS= read -r p; do
   plan_prior_entry+=("$prior_entry")
   plan_note+=("$note")
 done <<<"$union"
+
+if [ "$local_mode" = yes ]; then
+  local_rels=()
+  prior_patterns=$(exclude_block_patterns "$exclude_file")
+  for ((i = 0; i < ${#plan_entry[@]}; i++)); do
+    rel=${plan_path[$i]}
+    case ${plan_entry[$i]} in
+      managed\ *) local_rels+=("$rel") ;;
+      unmanaged\ *)
+        # Orphaned edits stay private on every later run; collisions that were
+        # never installed must keep their adopter's original visibility.
+        if { [ -e "$target/$rel" ] || [ -L "$target/$rel" ]; } &&
+          grep -qxF -- "$(exclude_patterns "$rel")" <<<"$prior_patterns"; then
+          local_rels+=("$rel")
+        fi
+        ;;
+    esac
+  done
+  check_shared_exclusions ${local_rels[@]+"${local_rels[@]}"}
+fi
 
 # --- Plan output ---------------------------------------------------------------
 if [ "$source_dirty" = yes ]; then
@@ -1354,6 +1528,9 @@ chmod 644 "$manifest_tmp"
   echo "#             the kit version last offered at that path."
   printf '%s' "$entries" | LC_ALL=C sort -t$'\t' -k2,2
 } >"$manifest_tmp"
+if [ "$local_mode" = yes ]; then
+  write_exclude_block ${local_rels[@]+"${local_rels[@]}"}
+fi
 manifest_claim=$(mktemp "$manifest.previous.XXXXXX")
 if ! mv "$manifest" "$manifest_claim"; then
   echo "error: $manifest_rel changed during upgrade; refusing to overwrite it" >&2
@@ -1397,10 +1574,22 @@ for ((i = 0; i < ${#plan_path[@]}; i++)); do
   [ -z "${plan_side_stage[$i]}" ] || rm -f -- "${plan_side_stage[$i]}"
 done
 
+if [ "$local_mode" = yes ]; then
+  write_exclude_block ${local_rels[@]+"${local_rels[@]}"}
+fi
+
 # --- Summary ------------------------------------------------------------------------
+if [ "$local_mode" = yes ] &&
+  ! verify_local_exclusions ${local_rels[@]+"${local_rels[@]}"} ${created_rels[@]+"${created_rels[@]}"}; then
+  human_action=yes
+fi
 echo "Upgrade complete: $updated updated, $added added, $removed removed."
 if [ "$(hash_landed "$manifest")" != "$manifest_original_oid" ]; then
-  echo "Rewrote the baseline in $manifest_rel; commit it with the changes above."
+  if [ "$local_mode" = yes ]; then
+    echo "Rewrote the baseline in $manifest_rel."
+  else
+    echo "Rewrote the baseline in $manifest_rel; commit it with the changes above."
+  fi
 fi
 added_list=""
 for ((i = 0; i < ${#plan_path[@]}; i++)); do
@@ -1409,7 +1598,10 @@ for ((i = 0; i < ${#plan_path[@]}; i++)); do
 "
   fi
 done
-if [ -n "$added_list" ]; then
+if [ -n "$added_list" ] && [ "$local_mode" = yes ]; then
+  echo "Added files (local install):"
+  printf '%s' "$added_list"
+elif [ -n "$added_list" ]; then
   echo "Added files (untracked until you add them):"
   printf '%s' "$added_list"
 fi
