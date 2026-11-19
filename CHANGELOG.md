@@ -5,6 +5,17 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
+## Unreleased
+
+### Changes
+
+- CI no longer runs again on the push to `main` that a merge makes. The ruleset already
+  requires a squash merge of an up-to-date branch with `green-bar` passing, so the commit
+  that lands holds the tree the pull request run tested. `docs/DECISIONS.md` (Merging to
+  Main) has the minutes it saves and what it gives up.
+- CI's uv cache works again. `astral-sh/setup-uv` moves from v3 to v10.3.3, whose cache
+  client uses GitHub's current cache service; v3's client got a 400 on every restore.
+
 ## v1.2.0 — 2026-11-18
 
 A build workflow. A new command, `ai-build`, takes a request to a tested, committed change,

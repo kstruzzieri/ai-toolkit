@@ -901,9 +901,11 @@ commit with no run on it; nothing reads that status today, and `gh workflow run
 ci.yml --ref main` gives one, the macOS job included, before a release. Runner
 or network drift on an unchanged tree shows up on the next pull request instead.
 And a pull request run can restore only caches saved on `main` or on its own
-branch, so if the uv cache in CI is made to work, nothing on `main` would seed
-it; today every restore fails with a 400 from the cache service, so nothing is
-lost yet.
+branch, so nothing on `main` seeds the uv cache: each pull request's first run
+starts cold and its later runs restore what that first run saved. Fetching
+Python and the packages cold took about two seconds of a seven-minute job in
+November 2026, so a job on `main` only to seed the cache would cost more than it
+saves.
 
 **The required check is pinned to the GitHub Actions app.** A status with the
 same name posted from anywhere else cannot satisfy it.
