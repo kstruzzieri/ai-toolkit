@@ -410,3 +410,29 @@ Exit codes, whether run as `--validate` or a normal render, so either can gate C
 still writes the HTML), `2` the record or tool failed (malformed record, unreadable
 manifest, unsafe output path, write error, wrong arguments, or Python older than 3.11).
 An unexpected error exits 1 with a Python traceback on stderr, so treat only `0` as approved.
+
+## Optional: pull request template
+
+The overlay ships an example pull request template, `docs/ai/pr-template.md`, with a
+plain-language summary, the change, validation, and a manual testing checklist. GitHub never
+reads it there, so installing or upgrading the kit leaves your pull requests as they were.
+A repository's own template, or one your organization sets as a default, keeps working.
+
+Agents drafting a pull request description follow rule AGT-08 in `docs/ai/standards.md`: they
+use your repository's own template when it has one, and the kit's example otherwise. Every
+generated adapter, and the shipped `.github/copilot-instructions.md`, points to
+`docs/ai/safety-rules.md`, which links the standards.
+
+To make the example what people see on GitHub, pick one of these. GitHub uses a template only
+once it is on the default branch.
+
+1. **Make it the default.** With no template yet, copy it to
+   `.github/pull_request_template.md` and delete its opening comment.
+2. **Merge it into yours.** With a template already, copy the sections you want into it.
+   Agents keep using yours, so its sections are the ones they fill.
+3. **Keep yours and add the kit's as a second choice.** Copy the example to
+   `.github/PULL_REQUEST_TEMPLATE/ai-toolkit.md` and leave your
+   `.github/pull_request_template.md` where it is. New pull requests still open with yours,
+   and agents use yours unless asked for the kit's.
+   To start one from the kit's, add `template=ai-toolkit.md` to the compare URL, as in
+   `https://github.com/OWNER/REPO/compare/main...BRANCH?expand=1&template=ai-toolkit.md`.
