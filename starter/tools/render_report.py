@@ -62,6 +62,23 @@ KNOWN_FINDING = (*REQUIRED_FINDING, "evidence", "excerpt", "reference", "screens
 SCREENSHOT_PREFIX = "docs/ai/state/reports/assets/"
 SECTIONS = ("context", "findings", "verification", "escalation", "next")
 
+# ai-debug records add one section, required for that workflow and rejected under any
+# other, so a debug record cannot omit its chain and derive APPROVE from
+# `findings: none`. Its blocks are hypotheses, plus the two reserved ids below.
+DEBUG_WORKFLOW = "ai-debug"
+DEBUG_SECTION = "debug chain"
+HYPOTHESIS_STATUSES = ("RULED OUT", "ROOT CAUSE", "OPEN")
+# Run keys take only these two states: the renderer cannot run a test, so a run is
+# either reported as observed or it is not.
+RUN_EVIDENCE = ("command-observed", "unresolved")
+RUN_KEYS = ("fails_without_fix", "passes_with_fix")
+# id -> (required keys, optional keys). Any other id is a hypothesis.
+CHAIN_BLOCKS = {
+    "fix": (("location", "change"), ()),
+    "regression_test": (("location", "command", *RUN_KEYS), ()),
+}
+HYPOTHESIS_KEYS = (("status", "claim", "basis"), ("location",))
+
 KEY_RE = re.compile(r"^([a-z_]+):(.*)$")
 LOC_RE = re.compile(r"^(?P<path>[^:]+?)(?::(?P<line>\d+))?$")
 WINDRIVE_RE = re.compile(r"^[A-Za-z]:")
@@ -106,9 +123,11 @@ class Record:
     verification: list[tuple[str, str]] = field(default_factory=list)
     escalation_asserted: list[str] = field(default_factory=list)
     next_moves: list[str] = field(default_factory=list)
+    # ai-debug only: block id -> keys, in record order. Empty for every other workflow.
+    chain: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
-def normalise_path(raw: str, fid: str, num: int) -> str:
+def normalise_path(raw: str, fid: str, num: int, kind: str = "finding") -> str:
     """Normalise a location to a repo-relative POSIX path, once, where paths enter.
 
     Redaction and evidence both key off this string. Un-normalised, "./data/clients/x"
@@ -118,11 +137,11 @@ def normalise_path(raw: str, fid: str, num: int) -> str:
     cleaned = raw.strip().replace("\\", "/")
     if posixpath.isabs(cleaned) or WINDRIVE_RE.match(cleaned):
         raise RecordError(
-            f"line {num}: finding {fid} location must be repo-relative, got {raw.strip()!r}")
+            f"line {num}: {kind} {fid} location must be repo-relative, got {raw.strip()!r}")
     cleaned = posixpath.normpath(cleaned)
     if cleaned == ".." or cleaned.startswith("../"):
         raise RecordError(
-            f"line {num}: finding {fid} location escapes the repository: {raw.strip()!r}")
+            f"line {num}: {kind} {fid} location escapes the repository: {raw.strip()!r}")
     return cleaned
 
 
@@ -204,6 +223,38 @@ def _finish(fid: str, buf: dict[str, str], lines: dict[str, int], num: int) -> F
     )
 
 
+def _finish_chain_block(bid: str, buf: dict[str, str], lines: dict[str, int],
+                        num: int) -> dict[str, str]:
+    required, optional = CHAIN_BLOCKS.get(bid, HYPOTHESIS_KEYS)
+    for key in buf:
+        if key not in required + optional:
+            raise RecordError(f"line {lines[key]}: debug block {bid} has unknown key {key!r}")
+    for key in required:
+        if key not in buf:
+            raise RecordError(f"line {num}: debug block {bid} is missing required key {key!r}")
+    if bid not in CHAIN_BLOCKS:
+        if buf["status"] not in HYPOTHESIS_STATUSES:
+            raise RecordError(
+                f"line {lines['status']}: debug block {bid} has status {buf['status']!r}, "
+                f"expected one of {', '.join(HYPOTHESIS_STATUSES)}")
+        if buf["status"] == "ROOT CAUSE" and "location" not in buf:
+            raise RecordError(f"line {num}: debug block {bid} is a ROOT CAUSE and needs "
+                              f"a 'location'")
+    for key in RUN_KEYS:
+        if key in buf and buf[key] not in RUN_EVIDENCE:
+            raise RecordError(
+                f"line {lines[key]}: debug block {bid} has {key} {buf[key]!r}, "
+                f"expected one of {', '.join(RUN_EVIDENCE)}")
+    if "location" in buf:
+        match = LOC_RE.match(buf["location"])
+        if not match:
+            raise RecordError(
+                f"line {lines['location']}: debug block {bid} has unparseable location")
+        path = normalise_path(match.group("path"), bid, lines["location"], "debug block")
+        buf["location"] = path + (f":{match.group('line')}" if match.group("line") else "")
+    return buf
+
+
 def parse_record(text: str) -> Record:
     rec = Record()
     section: str | None = None
@@ -215,7 +266,11 @@ def parse_record(text: str) -> Record:
 
     def flush(num: int) -> None:
         nonlocal fid, buf, keylines
-        if fid is not None:
+        if fid is not None and section == DEBUG_SECTION:
+            if fid in rec.chain:
+                raise RecordError(f"line {num}: duplicate debug block id {fid!r}")
+            rec.chain[fid] = _finish_chain_block(fid, buf, keylines, num)
+        elif fid is not None:
             if any(f.fid == fid for f in rec.findings):
                 raise RecordError(f"line {num}: duplicate finding id {fid!r}")
             rec.findings.append(_finish(fid, buf, keylines, num))
@@ -230,7 +285,7 @@ def parse_record(text: str) -> Record:
         if stripped.startswith("## "):
             flush(num)
             name = stripped[3:].strip().lower()
-            if name not in SECTIONS:
+            if name not in (*SECTIONS, DEBUG_SECTION):
                 raise RecordError(f"line {num}: unknown section {stripped[3:].strip()!r}")
             if name in seen_sections:
                 raise RecordError(f"line {num}: duplicate section {name!r}")
@@ -239,7 +294,7 @@ def parse_record(text: str) -> Record:
             continue
 
         if stripped.startswith("### "):
-            if section != "findings":
+            if section not in ("findings", DEBUG_SECTION):
                 raise RecordError(f"line {num}: finding block outside the Findings section")
             flush(num)
             fid = stripped[4:].strip()
@@ -266,6 +321,16 @@ def parse_record(text: str) -> Record:
                     f"'findings: none' to declare no findings")
             _put(buf, key, value, f"finding {fid}", num)
             keylines[key] = num
+            continue
+
+        if section == DEBUG_SECTION:
+            match = KEY_RE.match(stripped)
+            if fid is None or not match:
+                raise RecordError(
+                    f"line {num}: expected 'key: value' inside a '### id' block in the "
+                    f"Debug chain section")
+            _put(buf, match.group(1), match.group(2), f"debug block {fid}", num)
+            keylines[match.group(1)] = num
             continue
 
         if section == "context":
@@ -308,6 +373,13 @@ def parse_record(text: str) -> Record:
             "than leaving it blank, which would otherwise derive an approval")
     if rec.findings and rec.no_findings_declared:
         raise RecordError("record declares 'findings: none' but also lists findings")
+    debug = rec.meta["workflow"] == DEBUG_WORKFLOW
+    if debug and DEBUG_SECTION not in seen_sections:
+        raise RecordError(f"workflow {DEBUG_WORKFLOW} requires a '## Debug chain' section")
+    if DEBUG_SECTION in seen_sections and not debug:
+        raise RecordError(f"'## Debug chain' is only valid with workflow: {DEBUG_WORKFLOW}")
+    if debug and not any(bid not in CHAIN_BLOCKS for bid in rec.chain):
+        raise RecordError("the Debug chain section needs at least one hypothesis block")
     return rec
 
 
@@ -339,9 +411,35 @@ def derive_verdict(rec: Record) -> str:
         return "CRITICAL_FINDINGS_PRESENT"
     if counts["High"]:
         return "REQUEST_CHANGES"
-    if rec.context_missing:
+    if rec.context_missing or debug_gate_gaps(rec):
         return "NEEDS_HUMAN_REVIEW"
     return "APPROVE"
+
+
+def debug_gate_gaps(rec: Record) -> list[str]:
+    """What an ai-debug record lacks for APPROVE; empty when the gate is met.
+
+    The renderer cannot run the test, so this derives from what the record reports:
+    one committed cause, a fix, and a regression test seen red without the fix and green
+    with it. A test never seen failing is the pack's "trivial test" escalation.
+    """
+    if rec.meta.get("workflow") != DEBUG_WORKFLOW:
+        return []
+    gaps = []
+    roots = [b for b in rec.chain.values() if b.get("status") == "ROOT CAUSE"]
+    if len(roots) != 1:
+        gaps.append(f"exactly one ROOT CAUSE hypothesis is required, found {len(roots)}")
+    if "fix" not in rec.chain:
+        gaps.append("no fix block")
+    test = rec.chain.get("regression_test")
+    if test is None:
+        gaps.append("no regression test block")
+    else:
+        if test["fails_without_fix"] != "command-observed":
+            gaps.append("the regression test was not observed failing without the fix")
+        if test["passes_with_fix"] != "command-observed":
+            gaps.append("the regression test was not observed passing with the fix")
+    return gaps
 
 
 def is_locked(findings: list[Finding]) -> bool:
@@ -922,6 +1020,37 @@ def _finding_html(f: Finding) -> str:
 </div></details>"""
 
 
+def _chain_html(rec: Record) -> str:
+    """The debug chain, every block shown open. A RULED OUT hypothesis is labelled, never
+    collapsed, dimmed or dropped: what was excluded, and why, is half the diagnosis."""
+    if not rec.chain:
+        return ""
+    gaps = debug_gate_gaps(rec)
+    gate = ("Gate met: one ROOT CAUSE, a fix, and a regression test reported failing "
+            "without the fix and passing with it." if not gaps
+            else "Gate not met: " + "; ".join(gaps) + ".")
+    blocks = []
+    for bid, block in rec.chain.items():
+        if bid == "fix":
+            head, body = "Fix", e(block["change"])
+        elif bid == "regression_test":
+            head = "Regression test"
+            body = (f"<code>{e(block['command'])}</code><br>"
+                    f"fails without the fix: {e(block['fails_without_fix'])} · "
+                    f"passes with the fix: {e(block['passes_with_fix'])}")
+        else:
+            head = block["status"]
+            body = f"{e(block['claim'])}<br>Basis: {e(block['basis'])}"
+        loc = f"<code>{e(block['location'])}</code> " if "location" in block else ""
+        ident = "" if bid in CHAIN_BLOCKS else f'<span class="tag">{e(bid)}</span>'
+        blocks.append(f'<div class="f"><div class="body"><p><span class="tag">{e(head)}</span>'
+                      f"{ident}{loc}"
+                      f'<span class="tag asserted">AI-asserted</span></p>'
+                      f"<p>{body}</p></div></div>")
+    return (f'<section class="chain"><h3>Debug chain</h3><p class="ledger">{e(gate)}</p>'
+            f'{"".join(blocks)}</section>')
+
+
 def render(rec: Record) -> str:
     if any(f.sensitive is None for f in rec.findings):
         raise RuntimeError("classify() must run before render()")
@@ -985,6 +1114,7 @@ def render(rec: Record) -> str:
 
 <h2 class="act"><span class="n">02</span>Findings</h2>
 {findings_html}
+{_chain_html(rec)}
 
 <h2 class="act"><span class="n">03</span>Verify</h2>
 <ul class="plain">{verify_html}</ul>
@@ -998,8 +1128,8 @@ escalation triggers in the pack yourself.</p>
 
 <div class="disclaimer">
 The verdict and counts above are <b>derived by render_report.py</b> from this record's
-findings and missing context, and from whether this checkout answers data sensitivity,
-not taken from the assistant. Everything marked
+findings, debug chain and missing context, and from whether this checkout answers data
+sensitivity, not taken from the assistant. Everything marked
 <b>AI-asserted</b> was not independently checked.
 <b>{e(EVIDENCE_LABEL[CHECKOUT_MATCHED])}</b> means only that the quoted line was present
 in the checkout this page was rendered from; it is not bound to any commit and may differ
@@ -1155,6 +1285,10 @@ def main(argv: list[str] | None = None) -> int:
     if dis:
         print(f"warning: stated verdict {dis['stated']} but this record derives "
               f"{dis['derived']} ({dis['direction']})", file=sys.stderr)
+    # A NEEDS_HUMAN_REVIEW from the debug gate names no finding or missing: line, so
+    # without this the exit 1 would carry no reason a person or a CI log could act on.
+    for gap in debug_gate_gaps(rec):
+        print(f"{args.record}: debug gate not met - {gap}", file=sys.stderr)
 
     if args.validate:
         n = len(rec.findings)

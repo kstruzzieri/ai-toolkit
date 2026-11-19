@@ -245,6 +245,52 @@ Stop and handle manually (or escalate to a senior reviewer) if:
 
 ---
 
+## Report record
+
+After the diagnosis is reported, you may produce a **report record**: the durable form of
+this run. Follow "Debug records" in `docs/ai/report-format.md` exactly. A record is plain
+text with a strict line format, saved with a `.txt` extension.
+
+Print it in chat. Save it to `docs/ai/state/reports/` **only when asked**. Writing a file is
+a mutation, and the record is not part of the fix.
+
+Your verdict goes in `ai_stated_verdict`. It is **recorded and compared**, never accepted:
+`tools/render_report.py` derives the verdict from the debug chain, any findings, and any
+context you declare missing. It shows a disagreement banner when the two differ.
+
+Write one hypothesis block for every cause you considered, in the order you considered
+them. Mark each `RULED OUT`, `ROOT CAUSE` or `OPEN`, and give the basis for that status.
+Never drop a ruled-out hypothesis, and never merge it into another: the record keeps what
+was excluded and why. Commit to one `ROOT CAUSE`. If you cannot, leave the candidates
+`OPEN` and say so; the record then derives `NEEDS_HUMAN_REVIEW`, as the escalation trigger
+above requires.
+
+In the `regression_test` block, write `command-observed` for `fails_without_fix` only if
+you ran the test without the fix and saw it fail, and for `passes_with_fix` only if you ran
+it with the fix and saw it pass. Otherwise write `unresolved`. Verification step 3 is the
+check this records; do not claim a run that did not happen.
+
+Information that prevented a check goes in `## Context` as a `missing:` line, as it does
+for a review. Data sensitivity is declared under the same rules as
+`docs/ai/review/core-review.md`, Report record.
+
+When asked to save a record, run this command before your final chat response, and keep
+its output and exit status:
+
+```bash
+python3 tools/render_report.py docs/ai/state/reports/<file>.txt --root . --validate
+```
+
+Exit 0 means the renderer derives APPROVE. An exit 1 with a printed derived verdict is a
+valid blocking record: report the blocker and the debug-gate gaps it prints. If the
+diagnostic identifies a record-format error, correct the record syntax and rerun. Do not
+remove real findings or blocking gaps to obtain approval, and do not mark a run
+`command-observed` to obtain it. Do not edit project files or configuration to make
+validation pass. If command tools are unavailable, check the grammar by hand and say that
+validation was not run.
+
+---
+
 <!-- pack: explain-code -->
 
 # Pack: Explain Code

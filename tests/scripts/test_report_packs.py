@@ -44,9 +44,34 @@ def test_saved_report_final_reply_repeats_the_literal_unreviewed_prefix():
     assert "<observed validation result and exit status>" in final
 
 
+DEBUG_PACK = PACKS / "core" / "debug.md"
+# A pack joins the report layer one at a time, deliberately. PACKS.md is the generated
+# cheatsheet of every pack, so it carries the debug pack's section too.
+RECORD_PACKS = {DEBUG_PACK, PACKS / "PACKS.md"}
+
+
 def test_no_other_pack_was_touched():
-    """ai-debug is deliberately excluded: it emits root cause, fix, and regression
-    test, not severity findings, so it has no mapping to the record schema yet."""
+    """Only ai-review and ai-debug produce records. ai-debug has its own block type and
+    gate (report-format.md, Debug records); every other pack still has no mapping to the
+    record schema, so none documents one."""
     others = [p for p in PACKS.rglob("*.md")
-              if "## Report record" in p.read_text(encoding="utf-8")]
-    assert others == [], f"pilot scope exceeded: {others}"
+              if "## Report record" in p.read_text(encoding="utf-8")
+              and p not in RECORD_PACKS]
+    assert others == [], f"report layer scope exceeded: {others}"
+
+
+def test_the_debug_pack_documents_its_record():
+    text = " ".join(DEBUG_PACK.read_text(encoding="utf-8").split())
+    for phrase in [
+        "## Report record",
+        "docs/ai/report-format.md",
+        "Debug records",
+        "only when asked",
+        "recorded and compared",
+        "RULED OUT",
+        "Never drop",
+        "command-observed",
+        "--validate",
+        "Do not remove real findings or blocking gaps",
+    ]:
+        assert phrase in text, phrase
