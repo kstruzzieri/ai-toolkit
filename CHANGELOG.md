@@ -17,8 +17,9 @@ what may change only in a major version.
   `NEEDS_HUMAN_REVIEW` and names what is missing. Ruled-out hypotheses are always shown.
   `docs/ai/report-format.md` (Debug records) has the grammar and a complete example.
   Additive: a record written as the guide described before still parses and derives the
-  same verdict. A record with `workflow: ai-debug` must now hold the debug chain;
-  `docs/DECISIONS.md` (Compatibility) says why that breaks no documented record.
+  same verdict. A record with `workflow: ai-debug` must now hold the debug chain, and a
+  near-miss spelling such as `workflow: /ai-debug` is an error rather than a review record;
+  `docs/DECISIONS.md` (Compatibility) says why neither breaks a documented record.
 - An example pull request template, `docs/ai/pr-template.md`: a plain-language summary,
   what changed, validation, and a manual testing checklist. It is inactive: GitHub does not
   read that path, so an install or upgrade leaves a repository's own template, or its

@@ -214,7 +214,8 @@ record carries a **debug chain** and the renderer derives its gate from that cha
 `workflow: ai-debug` and `pack: docs/ai/task-packs/core/debug.md`. Every rule above still
 applies: the five sections, `findings: none` when there are none, `missing:` lines, and the
 data-sensitivity check. Add one more section, `## Debug chain`. It is required with
-`workflow: ai-debug` and an error under any other workflow.
+`workflow: ai-debug` and an error under any other workflow. Write `ai-debug` exactly: a
+near miss such as `/ai-debug` or `AI-Debug` is an error, not a review record.
 
 The chain holds `### <id>` blocks of `key: value` lines, with the same continuation and
 unknown-key rules as findings:
@@ -230,9 +231,12 @@ unknown-key rules as findings:
 - **`### fix`**: `location` and `change` (one line saying what the fix changes).
 - **`### regression_test`**: `location`, `command` (the exact command that runs the test),
   `fails_without_fix` and `passes_with_fix`. Each run key is `command-observed` if you ran
-  the test in that state and saw that result, otherwise `unresolved`.
+  the test in that state and saw that result, otherwise `unresolved`. If a run showed the
+  opposite result, such as the test passing without the fix, write `unresolved` and add a
+  `- human:` line under `## Verification` saying what the run showed.
 
-At least one hypothesis is required. `fix` and `regression_test` appear at most once each.
+At least one hypothesis is required. `fix` and `regression_test` appear at most once each,
+spelled exactly so; `### Fix` or `### regression-test` is an error.
 A run that found no cause still writes a record; it simply does not pass the gate.
 
 The renderer derives `APPROVE` only when the chain holds exactly one `ROOT CAUSE`, a `fix`

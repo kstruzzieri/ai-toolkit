@@ -267,8 +267,9 @@ above requires.
 
 In the `regression_test` block, write `command-observed` for `fails_without_fix` only if
 you ran the test without the fix and saw it fail, and for `passes_with_fix` only if you ran
-it with the fix and saw it pass. Otherwise write `unresolved`. Verification step 3 is the
-check this records; do not claim a run that did not happen.
+it with the fix and saw it pass. Otherwise write `unresolved`. If a run showed the opposite
+result, write `unresolved` and say what it showed in a `- human:` verification line.
+Verification step 3 is the check this records; do not claim a run that did not happen.
 
 Information that prevented a check goes in `## Context` as a `missing:` line, as it does
 for a review. Data sensitivity is declared under the same rules as
@@ -287,7 +288,7 @@ diagnostic identifies a record-format error, correct the record syntax and rerun
 remove real findings or blocking gaps to obtain approval, and do not mark a run
 `command-observed` to obtain it. Do not edit project files or configuration to make
 validation pass. If command tools are unavailable, check the grammar by hand and say that
-validation was not run.
+validation was not run. A chat-only record does not authorize creating a file for this check.
 
 ---
 

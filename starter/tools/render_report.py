@@ -79,6 +79,12 @@ CHAIN_BLOCKS = {
 }
 HYPOTHESIS_KEYS = (("status", "claim", "basis"), ("location",))
 
+
+def _spelling(name: str) -> str:
+    """Fold case, a leading slash and -/_ so a near-miss can be named, never accepted."""
+    return name.strip().lstrip("/").lower().replace("-", "_")
+
+
 KEY_RE = re.compile(r"^([a-z_]+):(.*)$")
 LOC_RE = re.compile(r"^(?P<path>[^:]+?)(?::(?P<line>\d+))?$")
 WINDRIVE_RE = re.compile(r"^[A-Za-z]:")
@@ -225,6 +231,12 @@ def _finish(fid: str, buf: dict[str, str], lines: dict[str, int], num: int) -> F
 
 def _finish_chain_block(bid: str, buf: dict[str, str], lines: dict[str, int],
                         num: int) -> dict[str, str]:
+    near = next((r for r in CHAIN_BLOCKS if _spelling(bid) == r and bid != r), None)
+    if near:
+        # Parsed as a hypothesis, `### Fix` would fail on a missing 'status' and hide
+        # the real mistake.
+        raise RecordError(f"line {num}: debug block id {bid!r} is reserved; write "
+                          f"'### {near}' exactly")
     required, optional = CHAIN_BLOCKS.get(bid, HYPOTHESIS_KEYS)
     for key in buf:
         if key not in required + optional:
@@ -295,7 +307,8 @@ def parse_record(text: str) -> Record:
 
         if stripped.startswith("### "):
             if section not in ("findings", DEBUG_SECTION):
-                raise RecordError(f"line {num}: finding block outside the Findings section")
+                raise RecordError(f"line {num}: a '### id' block outside the Findings or "
+                                  f"Debug chain section")
             flush(num)
             fid = stripped[4:].strip()
             continue
@@ -374,6 +387,11 @@ def parse_record(text: str) -> Record:
     if rec.findings and rec.no_findings_declared:
         raise RecordError("record declares 'findings: none' but also lists findings")
     debug = rec.meta["workflow"] == DEBUG_WORKFLOW
+    if not debug and _spelling(rec.meta["workflow"]) == _spelling(DEBUG_WORKFLOW):
+        # Read as a review record, `/ai-debug` or `AI-Debug` would skip the chain and
+        # could approve on `findings: none`, the hole the debug gate closes.
+        raise RecordError(f"record header has workflow {rec.meta['workflow']!r}; write "
+                          f"'workflow: {DEBUG_WORKFLOW}' exactly")
     if debug and DEBUG_SECTION not in seen_sections:
         raise RecordError(f"workflow {DEBUG_WORKFLOW} requires a '## Debug chain' section")
     if DEBUG_SECTION in seen_sections and not debug:

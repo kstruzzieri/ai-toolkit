@@ -156,6 +156,43 @@ def test_a_regression_test_block_needs_every_key(key):
         rr.parse_record(DEBUG.replace(block, block.replace(line + "\n", ""), 1))
 
 
+@pytest.mark.parametrize(("old", "new"), [
+    ("### fix\n", "### Fix\n"),
+    ("### regression_test\n", "### regression-test\n"),
+])
+def test_a_misspelled_reserved_id_names_the_spelling(old, new):
+    rr = _load_module()
+    with pytest.raises(rr.RecordError, match=r"reserved.*'### (fix|regression_test)'"):
+        rr.parse_record(DEBUG.replace(old, new, 1))
+
+
+@pytest.mark.parametrize("variant", ["/ai-debug", "AI-Debug", "ai_debug"])
+def test_a_variant_debug_workflow_name_is_rejected(variant):
+    """Read as a review record, it would approve on findings: none with no chain."""
+    rr = _load_module()
+    text = DEBUG.replace("workflow: ai-debug", f"workflow: {variant}")
+    text = text[:text.index("## Debug chain")] + text[text.index("## Verification"):]
+    with pytest.raises(rr.RecordError, match="workflow: ai-debug"):
+        rr.parse_record(text)
+
+
+@pytest.mark.parametrize("key", ["location", "change"])
+def test_a_fix_block_needs_every_key(key):
+    rr = _load_module()
+    block = DEBUG[DEBUG.index("### fix"):DEBUG.index("### regression_test")]
+    line = next(x for x in block.splitlines() if x.startswith(f"{key}:"))
+    with pytest.raises(rr.RecordError, match=key):
+        rr.parse_record(DEBUG.replace(block, block.replace(line + "\n", ""), 1))
+
+
+def test_a_block_heading_in_another_section_names_both_sections():
+    rr = _load_module()
+    text = DEBUG.replace("loaded: docs/ai/PROJECT-CONTEXT.md",
+                         "loaded: docs/ai/PROJECT-CONTEXT.md\n### X", 1)
+    with pytest.raises(rr.RecordError, match="Findings or Debug chain"):
+        rr.parse_record(text)
+
+
 def test_duplicate_chain_ids_are_an_error():
     rr = _load_module()
     text = DEBUG.replace("### H2", "### H1", 1)
