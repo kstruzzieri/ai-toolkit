@@ -31,10 +31,10 @@ jobs:
           fetch-depth: 0
 
       - name: Install uv
-        # Pinned from astral-sh/setup-uv@v3. The uv version below is one of
+        # Pinned from astral-sh/setup-uv@v10.3.3. The uv version below is one of
         # the pin sites listed in the comment at pyproject.toml's
         # [tool.uv] required-version -- bump all of them together.
-        uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
           version: "0.10.4"
           enable-cache: true
@@ -69,7 +69,7 @@ jobs:
 
       - name: Install uv
         # One of the uv pin sites; see pyproject.toml's [tool.uv] required-version.
-        uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
           version: "0.10.4"
           enable-cache: true
@@ -98,7 +98,7 @@ jobs:
 
       - name: Install uv
         # One of the uv pin sites; see pyproject.toml's [tool.uv] required-version.
-        uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
         with:
           version: "0.10.4"
           enable-cache: true
