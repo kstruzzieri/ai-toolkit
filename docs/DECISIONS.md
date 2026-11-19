@@ -872,7 +872,7 @@ case-variant install tests, which skip on a case-sensitive filesystem, and the
 installer under BSD userland. A maintainer whose machine runs macOS covers both
 with the local green bar. The job is for a change to the installer made on a
 machine that is not macOS, and for a last check before a release:
-`gh workflow run ci.yml --ref <branch>`. On a push or pull request it is
+`gh workflow run ci.yml --ref <branch>`. On a pull request it is
 skipped rather than removed, because a skipped job reports as passing, while a
 required check that never reports blocks every pull request.
 
@@ -882,6 +882,28 @@ bypass used every time stops meaning anything.
 
 **The branch must be up to date before merging.** What CI tested is then what
 lands on `main`. It costs an update and a CI rerun whenever `main` has moved.
+
+**CI does not run again on the push to `main` that a merge makes.** With the
+branch up to date, the merge ref the pull request run tests and the squash
+commit that lands hold the same tree; for the fifteen most recent pull requests
+before this change, every squash commit's tree matched its pull request head. So
+the push run only repeated a test that had passed. In November 2026 those reruns
+were 36 `green-bar` jobs, about 192 of that job's 590 billed minutes, plus 42
+runner minutes of `windows`, which bills above the Linux rate, and 9 of
+`alpine`: about seven runner minutes for every merge, in a month that took the
+account past its included minutes. Once the spending limit is used up as well,
+GitHub starts no job, and every pull request is blocked. Neither of that month's
+two failed push runs found anything a pull request run had missed: one was a
+download that timed out, the other a commit pushed straight to `main` during the
+move to this repository, which the ruleset now refuses. What it gives up:
+`main`'s commits carry no CI status of their own, so a release tag points at a
+commit with no run on it; nothing reads that status today, and `gh workflow run
+ci.yml --ref main` gives one, the macOS job included, before a release. Runner
+or network drift on an unchanged tree shows up on the next pull request instead.
+And a pull request run can restore only caches saved on `main` or on its own
+branch, so if the uv cache in CI is made to work, nothing on `main` would seed
+it; today every restore fails with a 400 from the cache service, so nothing is
+lost yet.
 
 **The required check is pinned to the GitHub Actions app.** A status with the
 same name posted from anywhere else cannot satisfy it.

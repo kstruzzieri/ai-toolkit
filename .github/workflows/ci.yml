@@ -1,11 +1,11 @@
 # The green bar, enforced. The same three commands docs/ai/PROJECT-CONTEXT.md
-# section 4 defines for maintainer machines, run on Linux on every push and PR
-# to main, and on macOS as well when the workflow is started by hand.
+# section 4 defines for maintainer machines, run on Linux on every pull request
+# to main, and on macOS as well when the workflow is started by hand. Not on a
+# push to main: the merge lands the tree the pull request run already tested,
+# and docs/DECISIONS.md (Merging to Main) has what that gives up.
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   # Starts every job, the macOS one included: from the Actions tab, or with
@@ -52,10 +52,9 @@ jobs:
     # Started by hand only, and not a required check: docs/DECISIONS.md
     # (Merging to Main) has the reason. macOS runs the case-variant install
     # test that skips on Linux's case-sensitive filesystem, and the installer
-    # under BSD userland. On a push or a pull request the job is skipped rather
-    # than absent: a skipped job reports as passing, while a required check
-    # that never reports blocks every PR. Keep the steps the same as
-    # green-bar's.
+    # under BSD userland. On a pull request the job is skipped rather than
+    # absent: a skipped job reports as passing, while a required check that
+    # never reports blocks every PR. Keep the steps the same as green-bar's.
     name: green-bar-macos
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
