@@ -386,11 +386,12 @@ def parse_record(text: str) -> Record:
             "than leaving it blank, which would otherwise derive an approval")
     if rec.findings and rec.no_findings_declared:
         raise RecordError("record declares 'findings: none' but also lists findings")
-    debug = rec.meta["workflow"] == DEBUG_WORKFLOW
-    if not debug and _spelling(rec.meta["workflow"]) == _spelling(DEBUG_WORKFLOW):
-        # Read as a review record, `/ai-debug` or `AI-Debug` would skip the chain and
-        # could approve on `findings: none`, the hole the debug gate closes.
-        raise RecordError(f"record header has workflow {rec.meta['workflow']!r}; write "
+    workflow = rec.meta["workflow"]
+    debug = workflow == DEBUG_WORKFLOW
+    # Codex invokes the skill as $ai-debug. Both that spelling and /ai-debug
+    # belong to the harness UI and must be rejected in a record header.
+    if not debug and _spelling(workflow.removeprefix("$")) == _spelling(DEBUG_WORKFLOW):
+        raise RecordError(f"record header has workflow {workflow!r}; write "
                           f"'workflow: {DEBUG_WORKFLOW}' exactly")
     if debug and DEBUG_SECTION not in seen_sections:
         raise RecordError(f"workflow {DEBUG_WORKFLOW} requires a '## Debug chain' section")

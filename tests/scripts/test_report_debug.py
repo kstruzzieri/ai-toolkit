@@ -166,7 +166,7 @@ def test_a_misspelled_reserved_id_names_the_spelling(old, new):
         rr.parse_record(DEBUG.replace(old, new, 1))
 
 
-@pytest.mark.parametrize("variant", ["/ai-debug", "AI-Debug", "ai_debug"])
+@pytest.mark.parametrize("variant", ["/ai-debug", "$ai-debug", "AI-Debug", "ai_debug"])
 def test_a_variant_debug_workflow_name_is_rejected(variant):
     """Read as a review record, it would approve on findings: none with no chain."""
     rr = _load_module()

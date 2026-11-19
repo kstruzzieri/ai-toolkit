@@ -214,8 +214,8 @@ record carries a **debug chain** and the renderer derives its gate from that cha
 `workflow: ai-debug` and `pack: docs/ai/task-packs/core/debug.md`. Every rule above still
 applies: the five sections, `findings: none` when there are none, `missing:` lines, and the
 data-sensitivity check. Add one more section, `## Debug chain`. It is required with
-`workflow: ai-debug` and an error under any other workflow. Write `ai-debug` exactly: a
-near miss such as `/ai-debug` or `AI-Debug` is an error, not a review record.
+`workflow: ai-debug` and an error under any other workflow. Write `ai-debug` exactly.
+The harness spellings `/ai-debug` and `$ai-debug` and variants such as `AI-Debug` are errors.
 
 The chain holds `### <id>` blocks of `key: value` lines, with the same continuation and
 unknown-key rules as findings:
