@@ -195,6 +195,62 @@ def test_installs_overlay_into_git_repo(tmp_path):
     assert (target / ".githooks" / "pre-commit").exists()
 
 
+def _github_reads_as_pr_template(rel):
+    """True for a path GitHub could read as a pull request template.
+
+    GitHub reads pull_request_template.md at the root, in .github/ or in docs/, and
+    anything under a PULL_REQUEST_TEMPLATE/ directory there. Matching the name in any
+    letter case, at any depth and with any extension over-approximates on purpose: a
+    template the kit installs would override the adopter's own (docs/DECISIONS.md).
+    """
+    return any(part.split(".")[0] == "pull_request_template" for part in rel.lower().split("/"))
+
+
+def _overlay_paths(target):
+    return {p.relative_to(target).as_posix() for p in target.rglob("*")
+            if p.relative_to(target).parts[0] != ".git"}
+
+
+def _last_release_tag():
+    tags = _git("tag", "--list", "v*").split()
+    releases = [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+    if not releases:
+        pytest.fail("this clone has no release tags; run git fetch --tags")
+    return max(releases, key=lambda t: tuple(int(n) for n in t[1:].split(".")))
+
+
+def test_pr_template_guard_matches_every_path_github_reads():
+    for rel in ["pull_request_template.md", ".github/PULL_REQUEST_TEMPLATE.md",
+                "docs/Pull_Request_Template.md", ".github/PULL_REQUEST_TEMPLATE/kit.md",
+                "docs/pull_request_template/a.md"]:
+        assert _github_reads_as_pr_template(rel), rel
+    for rel in ["docs/ai/pr-template.md", ".github/copilot-instructions.md"]:
+        assert not _github_reads_as_pr_template(rel), rel
+
+
+def test_install_and_upgrade_never_create_a_github_pr_template(tmp_path):
+    # The adopter example is opt-in: a path GitHub reads would replace the adopter's
+    # own template, or an organization default, without overwriting any file.
+    fresh = _init_repo(tmp_path / "fresh")
+    _install(fresh)
+    assert "docs/ai/pr-template.md" in _overlay_paths(fresh)
+    assert not {p for p in _overlay_paths(fresh) if _github_reads_as_pr_template(p)}
+
+    old_kit = tmp_path / "old-kit"
+    subprocess.run(["git", "clone", "-q", "--branch", _last_release_tag(), str(REPO_ROOT),
+                    str(old_kit)], check=True, capture_output=True)
+    upgraded = _init_repo(tmp_path / "upgraded")
+    # A personal global ignore of .claude/ would leave the install uncommitted.
+    (tmp_path / "no-excludes").write_text("")
+    _git("config", "core.excludesFile", str(tmp_path / "no-excludes"), cwd=upgraded)
+    _install_kit(old_kit, upgraded)
+    _commit_all(upgraded, "install the last release")
+    res = _upgrade(upgraded)
+    assert res.returncode == 0, res.stderr
+    assert "docs/ai/pr-template.md" in _overlay_paths(upgraded)
+    assert not {p for p in _overlay_paths(upgraded) if _github_reads_as_pr_template(p)}
+
+
 def test_rejects_non_git_dir(tmp_path):
     res = subprocess.run(
         ["bash", str(SCRIPT), str(tmp_path)], capture_output=True, text=True

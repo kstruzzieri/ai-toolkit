@@ -126,6 +126,11 @@ the debug demo needs.
 - **No organization, client, or private project names.** The kit is agnostic. This
   covers tracked files, commit messages, and issue and pull request text, because
   a diff that removes a name still shows it.
+- **Pull request bodies follow `.github/pull_request_template.md`.** An assistant
+  drafting one fills every section, or replaces a section's body with one line saying
+  why it is left out. `gh pr create --body` skips the template, so apply it yourself.
+  That template is the kit's own; adopters get the inactive example in
+  `starter/docs/ai/pr-template.md` and rule AGT-08 in `starter/docs/ai/standards.md`.
 - **Never bypass the `main` ruleset.** No `gh pr merge --admin`, no merging a
   pull request whose required checks are red or still running. The bypass is
   the maintainer's alone; see `docs/DECISIONS.md` (Merging to Main).

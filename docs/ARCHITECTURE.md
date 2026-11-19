@@ -19,6 +19,7 @@ The contract lives in `starter/docs/ai/` and does not change per tool:
 | `docs/ai/review/` | Review rubric, prompts, and finding schema |
 | `docs/ai/safety-rules.md` | Portable safety rules referenced by every adapter |
 | `docs/ai/standards.md` | Engineering and agent-oversight rules with stable IDs, linked from `safety-rules.md` |
+| `docs/ai/pr-template.md` | Example pull request template; GitHub does not read it until a project adopts it |
 
 These files are tool-neutral. They describe the project, the workflow, and
 the safety constraints — not any particular AI tool.

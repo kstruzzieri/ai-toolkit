@@ -720,6 +720,44 @@ under `fixtures/build/` pin the documented format.
 
 ---
 
+## Pull Request Shape
+
+Pull requests share one shape, the sections in `.github/pull_request_template.md`, whichever
+harness drafted them. Before the template, they looked alike only because one maintainer's
+personal assistant configuration asked for a summary and a testing checklist, and the
+sections already drifted between pull requests.
+
+**The active template is at the kit's root only.** Adopters get an inactive example,
+`starter/docs/ai/pr-template.md`, at a path GitHub never reads. GitHub picks a pull request
+template by location, not by who wrote it: any template file in a repository replaces the
+organization's default, and a repository may already keep its own at the root or in
+`docs/`, where a new one in `.github/` would compete with it. An installed template would therefore replace an adopter's template, or their
+organization's default, without overwriting any file, so no installer status, sidecar or
+`COLLISION` would warn them. `test_install_and_upgrade_never_create_a_github_pr_template`
+fails if a fresh install or an upgrade lands any path GitHub could read as a template, in
+any letter case. Adopting the example is a choice the adopter makes in `SETUP.md`.
+
+**The adopter rule lives in `standards.md`, not in a template.** AGT-08 tells agents to use
+the repository's own template and fall back to the kit's example. `standards.md` is a kit
+file, so an upgrade updates it in place. In `docs/ai/PROJECT-CONTEXT.md` or
+`.github/copilot-instructions.md`, both templates in the installer's sense, the same
+sentence would give every adopter who customized them a `TEMPLATE` status and a sidecar to
+merge, and the Copilot file would need a new released-template entry in
+`tools/generate-context.sh`. It reaches all three harnesses through `safety-rules.md`,
+which every generated adapter and the shipped Copilot file tell the agent to follow, and
+which links the standards; the `ai-build` finish stage names AGT-08 where it drafts the
+description.
+
+**No CI check on pull request headings.** A check that the body has every heading proves
+formatting, not that anything under them was run. It would also teach agents to emit empty
+headings to satisfy it. A reviewer reading the body is the check.
+
+**No authoring skill yet.** The template and the written rule are the whole mechanism. An
+`/ai-*` command for drafting descriptions waits until repeated use shows those two are not
+enough, because each command name is frozen for 1.x once shipped.
+
+---
+
 ## Compatibility
 
 `README.md` (Versioning and compatibility) lists what 1.x promises adopters. Several of

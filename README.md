@@ -172,6 +172,7 @@ ai-toolkit/
 |-- AGENTS.md                  # same, for Codex
 |-- .github/
 |   |-- copilot-instructions.md   # same, for Copilot
+|   |-- pull_request_template.md  # this repo's pull request shape (adopters: starter/docs/ai/pr-template.md)
 |   +-- workflows/ci.yml          # the green bar on Linux, and on macOS by hand; renderer and commit guard on Windows; commit guard on Alpine
 |-- .gitattributes             # LF checkouts everywhere, so the scripts run on every platform
 |-- pyproject.toml             # deps, ruff and pytest config
@@ -198,6 +199,7 @@ ai-toolkit/
 |   |   |-- invocations.yaml          # workflow registry (maintainer-side)
 |   |   |-- safety-rules.md           # portable safety rules
 |   |   |-- standards.md              # engineering and agent-oversight rules (stable IDs)
+|   |   |-- pr-template.md            # example pull request template; inactive until adopted
 |   |   |-- report-format.md          # report record grammar
 |   |   |-- task-packs/               # tiered task prompts (core/ and advanced/)
 |   |   +-- review/                   # review rubric, prompts, selector

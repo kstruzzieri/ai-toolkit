@@ -105,6 +105,16 @@ needs, and a person approves irreversible actions.
 Why: excess permissions turn a model error or an injected instruction into real damage
 (OWASP LLM06:2025, Excessive Agency). Checked by: Project.
 
+**AGT-08 Pull request descriptions follow the repository's template.** An agent drafting
+one uses the repository's own pull request template when it has one (a
+`pull_request_template.md` or a `PULL_REQUEST_TEMPLATE/` directory at the root, in
+`.github/` or in `docs/`), and the kit's example in `docs/ai/pr-template.md` otherwise.
+When the repository has both a default file and a directory, the agent uses the default
+file unless the person names another. It fills every section or says why one is left out. A body passed on the command line, as
+with `gh pr create --body`, skips the template, so the agent applies it itself.
+Why: the description is where a reviewer sees what was checked and what was not; one
+shaped by whichever assistant drafted it hides the gaps. Checked by: Review.
+
 ---
 
 ## Sources

@@ -7,6 +7,15 @@ what may change only in a major version.
 
 ## Unreleased
 
+### Added
+
+- An example pull request template, `docs/ai/pr-template.md`: a plain-language summary,
+  what changed, validation, and a manual testing checklist. It is inactive: GitHub does not
+  read that path, so an install or upgrade leaves a repository's own template, or its
+  organization's default, in charge. `SETUP.md` (Optional: pull request template) gives
+  three ways to adopt it. A new standard, AGT-08, tells agents drafting a description to
+  use the repository's own template when it has one, and the example otherwise.
+
 ### Changes
 
 - CI no longer runs again on the push to `main` that a merge makes. The ruleset already
