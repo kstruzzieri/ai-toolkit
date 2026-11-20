@@ -13,7 +13,8 @@ stated verdict is recorded and compared, never accepted.
 
 - Header is `key: value` lines before the first `## `. All values must be non-empty.
 - Sections are `## Name` and must each appear exactly once:
-  `Context`, `Findings`, `Verification`, `Escalation`, `Next`. Unknown headings are an error.
+  `Context`, `Findings`, `Verification`, `Escalation`, `Next`. An `ai-debug` record also has
+  `## Debug chain`, and no other record may (see Debug records). Unknown headings are an error.
 - Findings are `### <id>` blocks inside `## Findings`. Ids must be unique.
 - Finding keys are limited to `severity`, `location`, `why_it_matters`, `suggested_fix`,
   `evidence`, `excerpt`, `reference`, `screenshot`. An unknown key is an error, not
@@ -205,6 +206,98 @@ After an authorized save, follow the validation step in `docs/ai/review/core-rev
 run `python3 tools/render_report.py <record.txt> --root . --validate` before the final
 chat response. Fix record syntax errors, not real blockers. Keep the opening `Context gaps:`
 line in the final chat response even when it only summarizes or links the saved report.
+
+## Debug records
+
+`/ai-debug` reports a root cause, a fix and a regression test, not severity findings, so its
+record carries a **debug chain** and the renderer derives its gate from that chain. Set
+`workflow: ai-debug` and `pack: docs/ai/task-packs/core/debug.md`. Every rule above still
+applies: the five sections, `findings: none` when there are none, `missing:` lines, and the
+data-sensitivity check. Add one more section, `## Debug chain`. It is required with
+`workflow: ai-debug` and an error under any other workflow. Write `ai-debug` exactly.
+The harness spellings `/ai-debug` and `$ai-debug` and variants such as `AI-Debug` are errors.
+
+The chain holds `### <id>` blocks of `key: value` lines, with the same continuation and
+unknown-key rules as findings:
+
+- **Hypotheses**, one block per cause you considered, with any id except the two below
+  (`H1`, `H2`, ...). Keys: `status`, `claim`, `basis` (what you saw that settles it, or
+  why it is still open), and `location` (`path` or `path:line`, required for a root cause).
+  `status` is one of:
+  - `RULED OUT`: evidence excluded it. **Keep every ruled-out hypothesis in the record.**
+    It is labelled, never dropped: what was excluded, and why, is half the diagnosis.
+  - `ROOT CAUSE`: the cause you commit to. Name one.
+  - `OPEN`: considered and neither confirmed nor excluded.
+- **`### fix`**: `location` and `change` (one line saying what the fix changes).
+- **`### regression_test`**: `location`, `command` (the exact command that runs the test),
+  `fails_without_fix` and `passes_with_fix`. Each run key is `command-observed` if you ran
+  the test in that state and saw that result, otherwise `unresolved`. If a run showed the
+  opposite result, such as the test passing without the fix, write `unresolved` and add a
+  `- human:` line under `## Verification` saying what the run showed.
+
+At least one hypothesis is required. `fix` and `regression_test` appear at most once each,
+spelled exactly so; `### Fix` or `### regression-test` is an error.
+A run that found no cause still writes a record; it simply does not pass the gate.
+
+The renderer derives `APPROVE` only when the chain holds exactly one `ROOT CAUSE`, a `fix`
+block, and a `regression_test` block with both runs `command-observed`. Anything short of
+that derives `NEEDS_HUMAN_REVIEW` and names what is missing on stderr and in the HTML view.
+A test never seen failing without the fix may not test the failure at all. Missing context
+and High or Critical findings still take precedence, as in a review. The renderer cannot
+run your test: `command-observed` is your report of a run, so write it only for a run that
+happened, and leave the other `unresolved`.
+
+```text
+# Report: Discount skipped at a quantity of exactly 10
+
+workflow: ai-debug
+pack: docs/ai/task-packs/core/debug.md
+target: test_discount_at_boundary fails on branch fix/cart-discount
+assistant: Claude Code / claude-opus-5
+generated: 2026-11-19T14:32:00Z
+ai_stated_verdict: APPROVE
+
+## Context
+
+loaded: docs/ai/PROJECT-CONTEXT.md
+loaded: docs/ai/ai-kit.yaml
+
+## Findings
+
+findings: none
+
+## Debug chain
+
+### H1
+status: RULED OUT
+claim: The price cache returns a stale entry.
+basis: Cleared the cache and reran the test; the failure reproduced unchanged.
+
+### H2
+status: ROOT CAUSE
+claim: The discount check uses > where the pricing rule says "10 or more".
+location: src/cart.py:42
+basis: The stack trace ends at line 42, and 10 is the first quantity that fails.
+
+### fix
+location: src/cart.py:42
+change: Compare with >= so a quantity of exactly 10 gets the discount.
+
+### regression_test
+location: tests/test_cart.py:88
+command: pytest tests/test_cart.py::test_discount_at_boundary
+fails_without_fix: command-observed
+passes_with_fix: command-observed
+
+## Verification
+
+- command: pytest -q
+- human: Confirm the pricing rule says "10 or more", not "more than 10".
+
+## Escalation
+
+## Next
+```
 
 ## Compatibility
 

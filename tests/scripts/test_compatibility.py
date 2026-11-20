@@ -284,6 +284,31 @@ def test_missing_context_derives_needs_human_review():
     assert rr.verdict_disagreement(rec) is None
 
 
+def _documented_debug_example():
+    text = (STARTER / "docs/ai/report-format.md").read_text(encoding="utf-8")
+    shape = text.split("## Debug records", 1)[1]
+    return shape.split("```text\n", 1)[1].split("```", 1)[0]
+
+
+def test_the_documented_debug_record_parses_with_its_verdict():
+    rr = _renderer()
+    rec = rr.parse_record(_documented_debug_example())
+    assert rec.meta["workflow"] == "ai-debug"
+    assert "RULED OUT" in {block.get("status") for block in rec.chain.values()}
+    assert rr.derive_verdict(rec) == "APPROVE"
+    assert rr.verdict_disagreement(rec) is None
+
+
+def test_the_documented_debug_record_without_a_red_run_needs_review():
+    rr = _renderer()
+    text = _documented_debug_example().replace(
+        "fails_without_fix: command-observed", "fails_without_fix: unresolved")
+    text = text.replace("ai_stated_verdict: APPROVE", "ai_stated_verdict: NEEDS_HUMAN_REVIEW")
+    rec = rr.parse_record(text)
+    assert rr.derive_verdict(rec) == "NEEDS_HUMAN_REVIEW"
+    assert rr.verdict_disagreement(rec) is None
+
+
 def test_the_verdict_vocabulary_is_frozen():
     assert tuple(_renderer().VERDICT_ORDER) == VERDICTS
 

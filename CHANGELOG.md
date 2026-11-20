@@ -9,6 +9,17 @@ what may change only in a major version.
 
 ### Added
 
+- `/ai-debug` can end with a report record, as `/ai-review` does. Its record carries a
+  debug chain: every hypothesis considered, each marked `RULED OUT`, `ROOT CAUSE` or
+  `OPEN` with its basis, then the fix and the regression test. The renderer derives
+  `APPROVE` only when the record names one root cause, a fix, and a regression test seen
+  failing without the fix and passing with it; anything short of that derives
+  `NEEDS_HUMAN_REVIEW` and names what is missing. Ruled-out hypotheses are always shown.
+  `docs/ai/report-format.md` (Debug records) has the grammar and a complete example.
+  Additive: a record written as the guide described before still parses and derives the
+  same verdict. A record with `workflow: ai-debug` must now hold the debug chain, and a
+  near-miss spelling such as `workflow: /ai-debug` is an error rather than a review record;
+  `docs/DECISIONS.md` (Compatibility) says why neither breaks a documented record.
 - An example pull request template, `docs/ai/pr-template.md`: a plain-language summary,
   what changed, validation, and a manual testing checklist. It is inactive: GitHub does not
   read that path, so an install or upgrade leaves a repository's own template, or its

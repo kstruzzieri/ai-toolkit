@@ -53,7 +53,15 @@ which was reviewed and rejected.
 | Screenshot redaction precedes a root-anchored, no-symlink descriptor read; unsupported platforms refuse visibly | A pathname swap cannot redirect the post-classification read into a sensitive file |
 | PNG/JPEG magic only, with one 4 MB report-wide byte budget | SVG cannot reopen executable content, and repeated findings cannot balloon the HTML without bound |
 | `--validate` never opens screenshots | A verdict-only CI check does not read or encode bytes that cannot affect the gate |
-| Pilot `ai-review` only | `ai-debug` emits root cause / fix / regression test, not severity findings. v2 told it to "state your verdict" with no verdict defined |
+| Records for `ai-review` and `ai-debug` only; packs join one at a time, each with its own derived gate | A pack with no gate defined for its output shape gets a verdict it cannot earn. v2 told `ai-debug` to "state your verdict" with none defined. `test_no_other_pack_was_touched` names the packs allowed in, so a third pack is a deliberate change, not drift |
+| `workflow: ai-debug` requires `## Debug chain`, and the section is rejected under any other workflow | Turning the gate on by the section's presence would let an `ai-debug` record leave its chain out and derive APPROVE from `findings: none`, the hole the gate exists to close. No `ai-debug` record shape was documented before, so no record the 1.x promise covers changes |
+| A near-miss workflow (`/ai-debug`, `$ai-debug`, `AI-Debug`, `ai_debug`) or reserved id (`### Fix`) is an error | A model can copy the invocation from Codex (`$ai-debug`) or Claude Code and Copilot (`/ai-debug`) into the record header. Treating either as a review workflow would skip the debug chain and approve on `findings: none`. Reading `### Fix` as a hypothesis would report a missing `status` and name the wrong mistake. |
+| The debug gate needs the regression test observed failing without the fix **and** passing with it | A test never seen failing passes with or without the fix, so a green run alone proves nothing about this failure. That is the pack's own "trivial test" escalation trigger, and its red-green verification step |
+| Two `ROOT CAUSE` hypotheses derive `NEEDS_HUMAN_REVIEW`, not a parse error | The pack says to commit to one cause. A run that cannot is still worth recording, and a parse error would leave it with no record at all |
+| Hypotheses carry no `excerpt` and get no checkout match | A root-cause excerpt quotes the line the fix changes, so it could only match an unfixed checkout: on the branch that holds the fix it always reads as unconfirmed. It would add a second redaction path and prove nothing. The observed red-green run is the proof the gate counts |
+| `RULED OUT` hypotheses render open, labelled, and at full contrast | Collapsing or dimming them reads as "not part of the result". What was excluded, and on what basis, is what lets a reader check the diagnosis, and what stops the next person retrying it |
+| A `fix` or `regression_test` location under `sensitive_paths` does not change the debug verdict | A review finding at a sensitive path does not either, and the two kinds of record should gate alike. The pack's "fix touches `sensitive_paths`" trigger stays with the person, as the page's escalation note says. A stricter floor can come later under the safety-fix exception without breaking a record |
+| Run keys accept only `command-observed` or `unresolved` | The renderer cannot run a test, and no other evidence state describes a test run. Allowing `source-cited` there would let a quoted test stand in for a run |
 | `--root` is required, never defaulted | A cwd default verifies evidence against whatever repository happens to be current |
 
 ### Rejected alternatives
@@ -86,8 +94,11 @@ which is why the state is called `current-checkout-excerpt-matched`.
 
 Commit-bound receipts. Escalation-trigger derivation — the correct input is a
 changed-file manifest produced by CI or VCS and read as a sidecar, **never** by
-the renderer executing git. The reports index, recurrence analysis, `ai-debug`
-as a second report-producing workflow, and the remaining packs.
+the renderer executing git. The reports index, recurrence analysis, and records for
+`ai-plan-feature` and the remaining packs. For `ai-debug`, an optional excerpt on the
+`regression_test` block, checked against the checkout and redacted like a finding's,
+would show the test is present in the fixed tree; it can be added without breaking a
+record.
 
 Fail-closed branches in `_is_sensitive` (`starter/tools/render_report.py`) return
 `True` when the path cannot be resolved or resolves outside the repo. That is
@@ -787,6 +798,14 @@ would make reorganizing the packs a major version. An adopter who edited a moved
 scan or the approval gate for a major version ships the hole for longer. The change is
 still listed under Breaking with what to do, so a CI gate that starts failing has its
 reason in the release notes.
+
+**An `ai-debug` record without a debug chain stopped parsing in v1.3**, and so did one whose
+workflow is a near miss such as `/ai-debug`. Before then, such a record parsed under the
+review grammar and could derive APPROVE from `findings: none`. No
+record shape for `ai-debug` was ever documented: the format guide showed only
+`workflow: ai-review`, and a test kept every other pack from documenting one. So the
+change breaks no record the promise covers, and it closes a hole rather than tightening a
+working form.
 
 **The renderer's Python floor exits `2`.** `SystemExit` with a message exits `1`, which a
 CI gate reads as a blocking verdict that a person should review, when the tool never ran.
