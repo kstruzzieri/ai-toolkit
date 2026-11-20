@@ -5,7 +5,12 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## Unreleased
+## v1.3.0 — 2026-11-19
+
+Debug records and a pull request template. `/ai-debug` can end with a report record whose
+verdict the renderer derives from the debug chain, and an inactive example pull request
+template ships for adopters to opt into. CI no longer reruns after a merge, and its cache
+works again. Nothing in this release is breaking.
 
 ### Added
 
@@ -35,6 +40,12 @@ what may change only in a major version.
   Main) has the minutes it saves and what it gives up.
 - CI's uv cache works again. `astral-sh/setup-uv` moves from v3 to v10.3.3, whose cache
   client uses GitHub's current cache service; v3's client got a 400 on every restore.
+
+### Known limits
+
+- No harness has run `/ai-debug` live to write and validate a record. The pack's wording
+  is pinned by tests and the renderer's gate is tested on fixed records, but whether Claude
+  Code, Codex and Copilot follow the record format is unverified.
 
 ## v1.2.0 — 2026-11-18
 
