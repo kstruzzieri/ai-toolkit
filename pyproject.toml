@@ -17,9 +17,8 @@ dev = [
 [tool.uv]
 package = false
 # Pin uv itself so the toolkit and adopters can't run a uv that emits a
-# newer lockfile schema than the version baked into Dockerfile.ci (0.10.4).
-# When bumping, update eight places together: this pin, Dockerfile.ci's
-# COPY --from line, test-ai-review.yml's setup-uv version, the three setup-uv
+# newer lockfile schema than the version CI uses (0.10.4).
+# When bumping, update six places together: this pin, the three setup-uv
 # versions in .github/workflows/ci.yml (green-bar, green-bar-macos, windows),
 # the alpine job's uv image tag and digest in the same file, and rerun `uv lock`.
 required-version = ">=0.10.4,<0.11"
@@ -32,7 +31,6 @@ addopts = "-q"
 line-length = 100
 target-version = "py312"
 src = ["tests"]
-extend-exclude = ["archive"]
 
 [tool.ruff.lint]
 # ASYNC is omitted because the toolkit has no async code today.

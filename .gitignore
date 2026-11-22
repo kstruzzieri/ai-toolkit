@@ -27,10 +27,6 @@ __pycache__/
 .venv/
 venv/
 
-# uv cache when running ci-local inside the Docker container
-# (Dockerfile.ci routes UV_CACHE_DIR into the bind-mounted workspace).
-.uv-cache/
-
 # Local scratch / working notes
 .scratch/
 

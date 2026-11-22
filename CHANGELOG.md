@@ -5,6 +5,18 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
+## Unreleased
+
+### Removed
+
+- The legacy pull request review system that sat under `archive/` in the kit repository.
+  It ran only in CI against one provider's API, no install ever copied it, and `/ai-review`
+  does its job in all three harnesses. Two review guides no longer point to it:
+  `docs/ai/review/README.md` drops its "CI option" line, and `docs/ai/review/deep-review.md`
+  drops its closing section. An upgrade replaces untouched copies of both; an edited copy
+  gets the new version as a `.kit-new` file to merge. Every earlier tag still holds the
+  system. Not breaking: the text of review guides is not a compatibility promise.
+
 ## v1.3.0 — 2026-11-19
 
 Debug records and a pull request template. `/ai-debug` can end with a report record whose

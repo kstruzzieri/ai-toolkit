@@ -120,9 +120,3 @@ Do not apply the change. Do not merge. Do not attempt to remediate the Critical 
 ## Final Consolidated Findings
 
 After all passes are complete, produce a single consolidated findings list combining confirmed findings from all passes. Apply the gates from `docs/ai/review/review-rubric.md`.
-
----
-
-## When Teams with CI Should Consider the Archived System Instead
-
-If your team is already operating on Anthropic, has a CI runner configured with the necessary secrets, and wants automated gating rather than editor-side review, the archived 4-pass system at `archive/anthropic-review-system/` provides a CI-integrated, provider-bound option with 491 passing tests from before the reboot. That system imposes Python, Docker, and Anthropic API dependencies that the agnostic kit cannot assume — which is why it is archived rather than primary. See `archive/anthropic-review-system/ARCHIVE-NOTE.md` for setup guidance.
