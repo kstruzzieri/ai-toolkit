@@ -222,11 +222,6 @@ ai-toolkit/
 |-- fixtures/
 |   |-- demo/                  # golden demo fixture (leaky.env.sample, etc.)
 |   +-- workflows/             # scenario fixtures for live workflow checks
-|
-+-- archive/
-    +-- anthropic-review-system/  # quarantined legacy: provider-bound 4-pass CI
-                                  # review system from before the reboot.
-                                  # Read ARCHIVE-NOTE.md before using.
 ```
 
 ---
@@ -288,8 +283,8 @@ refusal uses (`starter/SETUP.md` lists them for diagnosis), the rendered HTML, t
 task packs, review prompts, and skill bodies, the location of overlay files not named
 above (an upgrade moves untouched copies and reports edited ones as `ORPHANED`), records
 the renderer accepts beyond the documented grammar, the secret patterns themselves,
-maintainer tooling (`generate_invocations.py` and the `invocations.yaml` registry it
-compiles), and anything under `archive/`. `docs/DECISIONS.md` (Compatibility) says why.
+and maintainer tooling (`generate_invocations.py` and the `invocations.yaml` registry
+it compiles). `docs/DECISIONS.md` (Compatibility) says why.
 
 ### Breaking changes
 

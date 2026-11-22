@@ -55,7 +55,6 @@ happens to use.
 - `tests/scripts/` — the self-test suite.
 - `fixtures/demo/` — golden fixtures shaped like real adopter code, not like kit
   code, so demos are representative.
-- `archive/` — a quarantined provider-bound legacy review system, kept intact.
 
 Three layers build on each other: context adapters make a harness *aware* of the
 project, the invocation layer makes workflows *callable*, and the report layer
@@ -140,7 +139,7 @@ the debug demo needs.
 ## 6. Code standards
 
 - **ruff**, configured in `pyproject.toml` under `[tool.ruff]`: line length 100,
-  target `py312`. `archive/` is excluded wholesale. Rule families and the reasons
+  target `py312`. Rule families and the reasons
   for the omitted ones are documented inline at `[tool.ruff.lint]`.
 - Fixtures are linted, not excluded, but carry targeted per-file ignores so they
   can stay shaped like real adopter code.
