@@ -23,8 +23,8 @@ path/to/ai-toolkit/tools/install-overlay.sh your-project
 
 It copies only tracked files, preserves executable bits, and reports existing files instead of
 overwriting them. Alternatively, download a release zip and extract the **contents** of `starter/`
-at your project root — that is the recommended path for new projects that do not have this repo
-checked out.
+at your project root. That install records no manifest, so `--upgrade` cannot update it later;
+clone the toolkit if you want upgrades.
 
 The installer also writes `docs/ai/install-manifest.txt`, recording the toolkit commit, the `starter`
 tree, and the ownership, Git blob OID, and mode of each path it observed. **Commit it.** It is the

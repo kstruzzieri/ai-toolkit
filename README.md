@@ -6,7 +6,7 @@ Project-specific context lives in one reusable contract. Thin adapters expose it
 Claude Code, Codex, Copilot, and whatever comes next.
 
 ```bash
-git clone git@github.com:kstruzzieri/ai-toolkit.git
+git clone https://github.com/kstruzzieri/ai-toolkit.git
 ```
 
 ---
@@ -169,7 +169,8 @@ What it deliberately does not claim, and why, is in `docs/ARCHITECTURE.md` and
 ai-toolkit/
 |-- README.md                  # this file
 |-- CHANGELOG.md               # notable changes per release
-|-- LICENSE                    # private: who may install the overlay (see License below)
+|-- LICENSE                    # MIT-0 (see License below)
+|-- SECURITY.md                # how to report a vulnerability privately
 |-- CLAUDE.md                  # hand-written pointer to docs/ai/ (this repo, not generated)
 |-- AGENTS.md                  # same, for Codex
 |-- .github/
@@ -241,10 +242,13 @@ See `docs/SAFETY.md` Section 7 for the full layered-defense picture.
 
 ## License
 
-This repository is private. `LICENSE` lets each person given access install the overlay into
-any project they work on, client projects included, and lets the installed files stay in those
-projects after that access ends. The kit itself may not be passed on to anyone without access.
-`docs/DECISIONS.md` (Distribution) says why.
+MIT No Attribution (`MIT-0`); see `LICENSE`. Use, change and share the kit, installed files
+included, with no notice to keep. Every earlier tag may be used on the same terms, although the
+`LICENSE` inside it still shows the earlier private grant. `docs/DECISIONS.md` (Distribution)
+says why.
+
+Issues are welcome. Pull requests are by invitation. To report a vulnerability, see
+`SECURITY.md`.
 
 ---
 
