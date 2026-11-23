@@ -5,7 +5,12 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## Unreleased
+## v1.3.1 — 2026-11-22
+
+The kit moves to a public repository under MIT-0 (MIT No Attribution), with a
+`SECURITY.md` for private vulnerability reports, and the legacy review system under
+`archive/` is gone. An upgrade changes three installed guides: `SETUP.md` and two review
+guides. Nothing in this release is breaking.
 
 ### Added
 
@@ -28,6 +33,11 @@ what may change only in a major version.
   drops its closing section. An upgrade replaces untouched copies of both; an edited copy
   gets the new version as a `.kit-new` file to merge. Every earlier tag still holds the
   system. Not breaking: the text of review guides is not a compatibility promise.
+
+### Known limits
+
+- The known limit listed for
+  [v1.3.0](https://github.com/kstruzzieri/ai-toolkit/releases/tag/v1.3.0) still holds.
 
 ## v1.3.0 — 2026-11-19
 
