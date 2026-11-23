@@ -7,6 +7,18 @@ what may change only in a major version.
 
 ## Unreleased
 
+### Added
+
+- `SECURITY.md`: how to report a vulnerability privately.
+
+### Changes
+
+- The repository is public, and the kit is licensed MIT-0 (MIT No Attribution): use, change
+  and share it, installed files included, with no notice to keep. Earlier tags may be used on
+  the same terms. The README's clone command uses HTTPS, which needs no access grant.
+- `starter/SETUP.md` no longer recommends the release zip: a zip install records no manifest
+  and cannot be upgraded.
+
 ### Removed
 
 - The legacy pull request review system that sat under `archive/` in the kit repository.

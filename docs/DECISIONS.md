@@ -984,18 +984,24 @@ request. The ruleset cannot tell the two apart; the rule in
 
 ## Distribution
 
-**The repository stays private for 1.0.** Adopters are the people the owner
-gives access to, and the Git checkout stays the only supported upgrade path (see
-Install and Upgrade). A private repository can go public later; a public one
-cannot be recalled once cloned. `LICENSE` lets those people install the overlay
-into any project, client projects included, and lets the installed files stay
-after their access ends, because a project must not break when one contributor
-leaves.
+**The repository is public, under MIT-0.** It stayed private through v1.3 while
+the owner was its only adopter, because a private repository can go public later
+and a public one cannot be recalled once cloned. It went public once nothing in
+it needed to stay private and private CI minutes, macOS above all, had become
+the project's main cost. The Git checkout is still the only supported upgrade
+path (see Install and Upgrade).
+
+**Earlier tags keep their private `LICENSE` text, and the README grants MIT-0
+for them.** Rewriting tags would change the commits that every recorded install
+baseline names.
 
 **The license puts no notice requirement on installed files.** The installer
 copies dozens of files into each adopting project. Terms that travel with every
 copy, such as MIT's notice or Apache's change markings, would leave nearly every
-install out of compliance without anyone noticing.
+install out of compliance without anyone noticing. MIT-0 is MIT with that
+condition removed. 0BSD says the same in other words and is less familiar; the
+Unlicense and CC0 rely on public-domain dedication, which some legal teams
+reject, and CC0 withholds patent rights.
 
 **The kit never ships an AI policy, and the link lives in section 7.** A copied
 policy goes stale and gives false confidence. Each project links its policy in
