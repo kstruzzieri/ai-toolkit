@@ -9,26 +9,30 @@ what may change only in a major version.
 
 The kit moves to a public repository under MIT-0 (MIT No Attribution), with a
 `SECURITY.md` for private vulnerability reports, and the legacy review system under
-`archive/` is gone. An upgrade changes three installed guides: `SETUP.md` and two review
-guides. Nothing in this release is breaking.
+`archive/` is gone. An upgrade replaces untouched copies of three installed guides,
+`SETUP.md` and two review guides; an edited copy gets the new version as a `.kit-new` file
+to merge. Nothing in this release is breaking.
 
 ### Added
 
-- `SECURITY.md`: how to report a vulnerability privately.
+- `SECURITY.md`: how to report a vulnerability privately. Only the latest release gets
+  fixes.
 
 ### Changes
 
 - The repository is public, and the kit is licensed MIT-0 (MIT No Attribution): use, change
   and share it, installed files included, with no notice to keep. Earlier tags may be used on
   the same terms. The README's clone command uses HTTPS, which needs no access grant.
-- `starter/SETUP.md` no longer recommends the release zip: a zip install records no manifest
-  and cannot be upgraded.
+  Issues are welcome; pull requests are by invitation.
+- `starter/SETUP.md` no longer recommends the release zip: a zip install records no manifest,
+  so `--upgrade` cannot update it.
 
 ### Removed
 
 - The legacy pull request review system that sat under `archive/` in the kit repository.
-  It ran only in CI against one provider's API, no install ever copied it, and `/ai-review`
-  does its job in all three harnesses. Two review guides no longer point to it:
+  It was built for CI and called one provider's API, no install ever copied it, and
+  `/ai-review` covers pull request review in all three harnesses, run from the editor rather
+  than CI. Two review guides no longer point to it:
   `docs/ai/review/README.md` drops its "CI option" line, and `docs/ai/review/deep-review.md`
   drops its closing section. An upgrade replaces untouched copies of both; an edited copy
   gets the new version as a `.kit-new` file to merge. Every earlier tag still holds the

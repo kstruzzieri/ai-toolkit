@@ -243,8 +243,8 @@ See `docs/SAFETY.md` Section 7 for the full layered-defense picture.
 ## License
 
 MIT No Attribution (`MIT-0`); see `LICENSE`. Use, change and share the kit, installed files
-included, with no notice to keep. Every earlier tag may be used on the same terms, although the
-`LICENSE` inside it still shows the earlier private grant. `docs/DECISIONS.md` (Distribution)
+included, with no notice to keep. Every earlier tag may be used on the same terms, even where
+its own `LICENSE` shows the earlier private grant. `docs/DECISIONS.md` (Distribution)
 says why.
 
 Issues are welcome. Pull requests are by invitation. To report a vulnerability, see
