@@ -30,9 +30,9 @@ to merge. Nothing in this release is breaking.
 ### Removed
 
 - The legacy pull request review system that sat under `archive/` in the kit repository.
-  It was built for CI and called one provider's API, no install ever copied it, and
-  `/ai-review` covers pull request review in all three harnesses, run from the editor rather
-  than CI. Two review guides no longer point to it:
+  It was built for CI, called one provider's API, and was never part of an install.
+  `/ai-review` covers pull request review in assistant sessions across all three harnesses.
+  Two review guides no longer point to the legacy system:
   `docs/ai/review/README.md` drops its "CI option" line, and `docs/ai/review/deep-review.md`
   drops its closing section. An upgrade replaces untouched copies of both; an edited copy
   gets the new version as a `.kit-new` file to merge. Every earlier tag still holds the
