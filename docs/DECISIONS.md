@@ -999,9 +999,10 @@ it needed to stay private and private CI minutes, macOS above all, had become
 the project's main cost. The Git checkout is still the only supported upgrade
 path (see Install and Upgrade).
 
-**Earlier tags keep their private `LICENSE` text, and the README grants MIT-0
-for them.** Rewriting tags would change the commits that every recorded install
-baseline names.
+**Earlier tags keep the `LICENSE` they shipped with, and the README grants
+MIT-0 for every one of them.** From v1.0.0-rc.1 that file is the private grant;
+v0.1.0 and v0.2.0 shipped none. Rewriting tags would change the commits that
+every recorded install baseline names.
 
 **The license puts no notice requirement on installed files.** The installer
 copies dozens of files into each adopting project. Terms that travel with every
