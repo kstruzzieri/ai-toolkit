@@ -4,7 +4,7 @@ The deep review is the high-risk option. It builds on the core 2-pass review by 
 
 Use this when the 5-question selector in `docs/ai/review/README.md` routes you here, or whenever you judge the change warrants it. When in doubt, use the deep review — the cost is a longer session, not a worse outcome.
 
-Like the core review, this runs in any chat session and requires no tooling. Add the changed files, the diff, `docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` to context before starting.
+Like the core review, this runs in any chat session and requires no tooling. Add the changed files, the diff, `docs/ai/ai-kit.yaml`, and `docs/ai/safety-rules.md` to context before starting, and the open work file under `docs/ai/work/` when the branch carries one: the core review's Operating Contract makes it the stated specification, and Pass 1 reports one row per task.
 
 ---
 

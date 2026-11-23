@@ -10,6 +10,22 @@ what may change only in a major version.
 ### Added
 
 - `SECURITY.md`: how to report a vulnerability privately.
+- Report records take an optional `author:` header line naming who wrote the reviewed change.
+  When it is absent or names the reviewing assistant, `tools/render_report.py` prints a notice
+  beside the verdict, on the page and on stderr, that reviewer independence is not
+  established. It never changes the verdict or exit status, and a different `author:` never
+  produces a claim that the review was independent. Existing review records parse and derive
+  as before, and now carry the notice; `ai-debug` records do not (#67).
+- `ai-build`'s review gate asks once for the review to run in another harness or a fresh
+  session, and reports a review run in place as a self-review (#67).
+- `ai-review` reads the change's work file under `docs/ai/work/` as its specification, ahead
+  of the pull request description, the closing commit message, or what the person supplies,
+  and reports one row per task with whether its test exists and asserts the behavior. A task
+  without such a test is a finding. A branch without a work file reviews as before (#68).
+- The durable work file has an `Out of scope:` line under its Goal, and the example pull
+  request template has `## Decisions` and `## Needs a human call` sections, which `ai-build`
+  fills when it drafts a description (#69). An upgrade replaces untouched copies; an edited
+  copy gets the new version as a `.kit-new` file to merge.
 
 ### Changes
 

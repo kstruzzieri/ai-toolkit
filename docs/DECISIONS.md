@@ -62,6 +62,7 @@ which was reviewed and rejected.
 | `RULED OUT` hypotheses render open, labelled, and at full contrast | Collapsing or dimming them reads as "not part of the result". What was excluded, and on what basis, is what lets a reader check the diagnosis, and what stops the next person retrying it |
 | A `fix` or `regression_test` location under `sensitive_paths` does not change the debug verdict | A review finding at a sensitive path does not either, and the two kinds of record should gate alike. The pack's "fix touches `sensitive_paths`" trigger stays with the person, as the page's escalation note says. A stricter floor can come later under the safety-fix exception without breaking a record |
 | Run keys accept only `command-observed` or `unresolved` | The renderer cannot run a test, and no other evidence state describes a test run. Allowing `source-cited` there would let a quoted test stand in for a run |
+| An absent `author:`, or one equal to `assistant:`, prints a notice that reviewer independence is not established; a different `author:` prints nothing, never a claim of independence | A review run in the session that wrote the change is the author grading its own work, and the record could not show it. `author:` is model-supplied, so only a match is informative: a mismatch proves nothing, the same reasoning that removed model-supplied `changed_paths`. A notice, not a floor: blocking every self-review would block every review run without a second harness. `ai-debug` records get none, since the debugger writes the fix it reports |
 | `--root` is required, never defaulted | A cwd default verifies evidence against whatever repository happens to be current |
 
 ### Rejected alternatives
@@ -95,7 +96,11 @@ which is why the state is called `current-checkout-excerpt-matched`.
 Commit-bound receipts. Escalation-trigger derivation — the correct input is a
 changed-file manifest produced by CI or VCS and read as a sidecar, **never** by
 the renderer executing git. The reports index, recurrence analysis, and records for
-`ai-plan-feature` and the remaining packs. For `ai-debug`, an optional excerpt on the
+`ai-plan-feature` and the remaining packs. Flooring the verdict when reviewer independence is
+not established, once live runs show whether the notice alone changes behavior. A
+`## Criteria` block for the work file's task rows, which needs its own derived gate first
+under the one-pack-at-a-time rule; until then the rows are reported in chat and their gaps
+as findings. For `ai-debug`, an optional excerpt on the
 `regression_test` block, checked against the checkout and redacted like a finding's,
 would show the test is present in the fixed tree; it can be added without breaking a
 record.
@@ -702,7 +707,10 @@ picked up by test runners and linters.
 **No subagents.** The packs never dispatch subagents, run tasks in parallel, or add a
 reviewer per task. Some harnesses have those and others do not, and a prompt-only kit that
 relies on them works in one harness only. The review gate is the kit's own `ai-review`,
-run once on the finished change.
+run once on the finished change. Independence comes from the person, not from dispatch: the
+gate asks once for the review to run in another harness or a fresh session, and a declined
+review runs in place and is reported as a self-review. The kit already ships three harness
+adapters, so a second harness is the natural independent reviewer.
 
 **Word budgets are enforced by a test.** The entry pack is at most 1,100 words and each
 stage file at most 600, counted over the whole file. A short job reads the entry pack

@@ -9,6 +9,7 @@ Approved: goal, decisions, risks and three tasks, 2026-11-15
 Readers can download their reading list as a CSV file from the list page.
 Done when the file holds one row per book (title, author, date added) and the
 list page is otherwise unchanged.
+Out of scope: importing a list from CSV, and export formats other than CSV.
 
 ## Decisions
 Chosen: a `format=csv` option on the existing list endpoint. One query and one permission check to test.
