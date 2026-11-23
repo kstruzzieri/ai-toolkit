@@ -5,7 +5,7 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## v1.3.1 — 2026-11-22
+## v1.3.1 — 2026-11-23
 
 The kit moves to a public repository under MIT-0 (MIT No Attribution), with a
 `SECURITY.md` for private vulnerability reports, and the legacy review system under
