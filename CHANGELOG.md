@@ -19,8 +19,10 @@ what may change only in a major version.
   session, and reports a review run in place as a self-review (#67).
 - `ai-review` reads the change's work file under `docs/ai/work/` as its specification, ahead
   of the pull request description, the closing commit message, or what the person supplies,
-  and reports one row per task with whether its test exists and asserts the behavior. A task
-  without such a test is a finding. A branch without a work file reviews as before (#68).
+  and reports whether each task in the phases under review has a test that asserts its
+  behavior. A missing or non-asserting test for one of those tasks is a finding. For an approved
+  manual check, the reviewer looks for confirmation. A branch without a work file reviews as
+  before (#68).
 - The durable work file has an `Out of scope:` line under its Goal, and the example pull
   request template has `## Decisions` and `## Needs a human call` sections, which `ai-build`
   fills when it drafts a description (#69). An upgrade replaces untouched copies; an edited

@@ -753,6 +753,24 @@ def test_core_review_reads_the_work_file_as_its_specification():
     assert text.index("docs/ai/work/<slug>.md") < text.index("closing commit message")
 
 
+def test_task_coverage_follows_the_phases_in_the_reviewed_pull_request():
+    core = " ".join(CORE_REVIEW.read_text().split())
+    # At handoff the top-level branch already names the next phase. A PR can
+    # also contain two phases when the second starts before the first merges.
+    assert "top-level or phase `Branch:`" in core
+    assert "Include every phase combined in this pull request" in core
+    assert "single-phase job, review all approved tasks" in core
+    assert "unapproved task placeholders supply no acceptance criteria" in core
+    tests_dimension = core.partition("6. Tests")[2].partition("7. Readability")[0]
+    assert "one row per task line in the phases under review" in tests_dimension
+    assert "Exclude tasks reserved for other pull requests" in tests_dimension
+    assert "human-reference-cited" in tests_dimension
+    assert "Flag missing confirmation as outstanding" in tests_dimension
+    record = core.partition("## Report record")[2]
+    assert "in-scope coverage gaps from dimension 6" in record
+    assert "per task in the phases under review" in DEEP_REVIEW.read_text()
+
+
 def test_every_review_entry_point_names_the_work_file():
     for path in (CORE_REVIEW, DEEP_REVIEW, REVIEW_README, REPORT_FORMAT):
         assert "docs/ai/work/" in path.read_text(), path.name
