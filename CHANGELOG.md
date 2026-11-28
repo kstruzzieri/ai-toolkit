@@ -28,7 +28,7 @@ what may change only in a major version.
   fills when it drafts a description (#69). An upgrade replaces untouched copies; an edited
   copy gets the new version as a `.kit-new` file to merge.
 
-## v1.3.1 — 2026-11-23
+## v1.3.1 — 2026-11-28
 
 The kit moves to a public repository under MIT-0 (MIT No Attribution), with a
 `SECURITY.md` for private vulnerability reports, and the legacy review system under
