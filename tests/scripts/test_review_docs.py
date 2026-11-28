@@ -771,6 +771,15 @@ def test_task_coverage_follows_the_phases_in_the_reviewed_pull_request():
     assert "per task in the phases under review" in DEEP_REVIEW.read_text()
 
 
+def test_final_chat_preserves_individual_task_coverage_for_core_and_deep_review():
+    final_chat = " ".join(CORE_REVIEW.read_text().partition("### Final chat response")[2].split())
+    assert "one row per in-scope task" in final_chat
+    assert "Keep tasks with the same outcome in separate rows" in final_chat
+    deep_final = DEEP_REVIEW.read_text().partition("## Final Consolidated Findings")[2]
+    assert "task coverage table" in deep_final
+    assert "core-review.md#final-chat-response" in deep_final
+
+
 def test_every_review_entry_point_names_the_work_file():
     for path in (CORE_REVIEW, DEEP_REVIEW, REVIEW_README, REPORT_FORMAT):
         assert "docs/ai/work/" in path.read_text(), path.name

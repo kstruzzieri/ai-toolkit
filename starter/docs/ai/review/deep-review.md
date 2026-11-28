@@ -120,3 +120,6 @@ Do not apply the change. Do not merge. Do not attempt to remediate the Critical 
 ## Final Consolidated Findings
 
 After all passes are complete, produce a single consolidated findings list combining confirmed findings from all passes. Apply the gates from `docs/ai/review/review-rubric.md`.
+
+When the work file supplies the specification, also include the task coverage table from
+the core review's [final chat response](core-review.md#final-chat-response).

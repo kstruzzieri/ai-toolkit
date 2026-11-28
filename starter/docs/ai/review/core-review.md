@@ -282,3 +282,10 @@ escalations in the summary even if the renderer derives APPROVE. For answered or
 sensitivity, follow the wrapper's corresponding context rule instead; do not copy an
 unreviewed claim into those states. Chat-only reviews follow the same opening rule without
 claiming a save or validation that did not happen.
+
+When a work file supplies the specification, include the Dimension 6 coverage table in your
+final chat response, with one row per in-scope task in work-file order. Use the columns
+**Approved behavior | Named test or manual check | Result | Evidence**. Keep tasks with
+the same outcome in separate rows. For each missing test, name it, mark that row FAIL, and
+cite its finding. Include passing tasks too. These rows belong in chat even when you save
+a report record.
