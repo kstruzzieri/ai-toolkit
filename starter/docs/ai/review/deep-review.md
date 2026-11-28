@@ -55,7 +55,7 @@ Run the same Pass 1 prompt from `docs/ai/review/core-review.md`, with the risk-s
 
 ## Pass 2 — Adversarial Self-Check
 
-Run the same Pass 2 prompt from `docs/ai/review/core-review.md`.
+Run the same Pass 2 prompt from `docs/ai/review/core-review.md`, with the risk-scoping output visible in context so its break attempts start with the flagged areas.
 
 ---
 

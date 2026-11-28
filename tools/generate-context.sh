@@ -90,7 +90,7 @@ emit_review_cycle_block() {
     '' \
     'When asked to review changes, follow `docs/ai/review/core-review.md` (lean 2-pass):' \
     'Pass 1 = broad structured review -> findings; Pass 2 = adversarial self-check.' \
-    'Run Pass 2 immediately after Pass 1, in the same session — it challenges Pass 1'"'"'s own findings.' \
+    'Run Pass 2 immediately after Pass 1, in the same session — it challenges Pass 1'"'"'s own findings and tries to break the change.' \
     'Tag findings per `docs/ai/review/review-rubric.md` (severity + why + fix).' \
     '' \
     'Always verify the diff with `git diff` before reviewing.' \

@@ -104,7 +104,8 @@ Run Pass 2 immediately after Pass 1, in the same session, before acting on any f
 **Prompt**:
 
 ```
-Now challenge your own Pass 1 findings. For each finding you produced:
+Now challenge your own Pass 1 findings, then try to break the change itself. For each finding
+you produced:
 
 1. Is the quoted location actually in the diff, or did you hallucinate or misattribute it? Confirm
    the file path and line number exist.
@@ -113,9 +114,20 @@ Now challenge your own Pass 1 findings. For each finding you produced:
    behavior you may have misread)?
 3. Did you miss anything? Revisit the stated specification, documented standards, authorization
    checks, external-call failures, and any path in ai-kit.yaml sensitive_paths touched by the diff.
+4. Try to break the change. Name up to three inputs, callers or states most likely to make it
+   fail, chosen by blast radius: a boundary value, malformed input, a repeated or concurrent
+   call, a caller the diff did not update. Choose only inputs the change can receive: values its
+   callers, its specification or its data can hold, or anything from outside the trust boundary.
+   An input nothing can produce is not a break. For each attempt, trace the code and report HELD,
+   citing the file and line that handles it, or BROKE, adding a finding in the full finding
+   shape. An attempt is a source-cited trace unless you ran it; never report one as
+   command-observed without running it. If the change has no behavior to break, such as a
+   comment-only edit, say so instead of inventing attempts.
 
 For each finding, state: CONFIRMED, RETRACTED (with reason), or REVISED (with updated description).
 For any new finding you identify in this pass, add it to the list with the full finding shape.
+List each break attempt with what you tried, HELD or BROKE, and the line you cited, even when
+every attempt held.
 
 Produce a final consolidated findings list — only confirmed and revised findings, using the
 severity/location/why_it_matters/suggested_fix shape. Mark the overall verdict:
@@ -180,6 +192,7 @@ reader knows what was missing during the review, unless the state is unreviewed,
 A work file read as the specification is a `loaded:` line, such as
 `loaded: docs/ai/work/<slug>.md — specification: goal, decisions, 3 tasks`. Its task rows
 stay in the chat review; in the record, report the in-scope coverage gaps from dimension 6 as findings.
+Pass 2's break attempts stay in the chat review too; in the record, a BROKE attempt is its finding.
 
 Name who wrote the change in an `author:` header line, in the same shape as `assistant:`.
 When this session wrote it, `author:` equals `assistant:`. Leave it out when nobody says who

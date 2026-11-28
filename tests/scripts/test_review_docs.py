@@ -794,3 +794,57 @@ def test_review_docs_document_the_author_line_without_an_independence_claim():
     for phrase in ["never guess one", "establishes nothing",
                    "never claims the review was independent"]:
         assert phrase in flat, phrase
+
+
+def _pass_2_prompt(path=CORE_REVIEW):
+    section = _section(path.read_text(), "Pass 2 — Adversarial Self-Check")
+    return " ".join(section.split())
+
+
+def test_pass_2_tries_to_break_the_change_not_only_the_findings():
+    # A live self-review's Pass 2 confirmed Pass 1's two items and added nothing:
+    # every question aimed its doubt at the findings, none at the change (#80).
+    prompt = _pass_2_prompt()
+    assert "then try to break the change itself" in prompt
+    attempt = prompt.partition("4. Try to break the change.")[2].partition("For each finding")[0]
+    assert attempt, "Pass 2 has no break-the-change question"
+    for phrase in [
+        "up to three inputs, callers or states most likely to make it fail",
+        "chosen by blast radius",
+        "a boundary value", "malformed input", "a repeated or concurrent call",
+        "a caller the diff did not update",
+        "Choose only inputs the change can receive",
+        "An input nothing can produce is not a break",
+        "trace the code and report HELD, citing the file and line that handles it",
+        "or BROKE, adding a finding in the full finding shape",
+        "say so instead of inventing attempts",
+    ]:
+        assert phrase in attempt, phrase
+    # It follows the existing "Did you miss anything?" question.
+    assert prompt.index("3. Did you miss anything?") < prompt.index("4. Try to break the change.")
+    assert "even when every attempt held" in prompt
+
+
+def test_a_break_attempt_is_never_claimed_as_run_without_running_it():
+    attempt = _pass_2_prompt().partition("4. Try to break the change.")[2]
+    assert "An attempt is a source-cited trace unless you ran it" in attempt
+    assert "never report one as command-observed without running it" in attempt
+
+
+def test_break_attempts_stay_in_chat_and_only_broke_reaches_the_record():
+    # A record section for attempts needs its own derived gate first (DECISIONS,
+    # Report Layer, one pack at a time), so the record grammar does not change.
+    record = " ".join(_section(CORE_REVIEW.read_text(), "Report record").split())
+    assert "break attempts stay in the chat review too" in record
+    assert "a BROKE attempt is its finding" in record
+    deferred = " ".join(
+        (REPO_ROOT / "docs" / "DECISIONS.md").read_text()
+        .partition("### Deferred, with the upgrade path")[2].partition("\n## ")[0].split()
+    )
+    assert "Pass 2 break attempts" in deferred
+
+
+def test_deep_review_inherits_the_break_attempts():
+    deep = _pass_2_prompt(DEEP_REVIEW)
+    assert "Run the same Pass 2 prompt from `docs/ai/review/core-review.md`" in deep
+    assert "break attempts start with the flagged areas" in deep

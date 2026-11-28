@@ -51,6 +51,7 @@ def test_each_adapter_points_at_contract(tmp_path):
         assert "PACKS.md" in text                                # cheatsheet pointer
         assert text.count(BEGIN) == 1   # exactly one begin block
         assert text.count(END) == 1     # exactly one end block
+        assert "tries to break the change" in text  # Pass 2 is more than a re-check
 
 
 def test_refuses_to_run_at_the_toolkit_root(tmp_path):
