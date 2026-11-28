@@ -16,6 +16,17 @@
 
 <!-- The technical description. Link the issue or ticket. -->
 
+## Decisions
+
+<!-- The approach chosen and why, the ones rejected and why not, and what was
+     deliberately left out of scope. -->
+
+## Needs a human call
+
+<!-- Choices the author is not confident in, or that a review disputed, each with
+     the options and what each would change. This is where reviewers are asked to
+     weigh in. Delete the section if there are none. -->
+
 ## Found, not fixed
 
 <!-- Optional. Problems noticed along the way and left alone, with where each is

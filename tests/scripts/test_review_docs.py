@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CORE_REVIEW = REPO_ROOT / "starter" / "docs" / "ai" / "review" / "core-review.md"
 ADVANCED = REPO_ROOT / "starter" / "docs" / "ai" / "task-packs" / "advanced"
@@ -414,7 +416,7 @@ def test_build_work_file_stage_documents_the_format():
     for token in [
         "docs/ai/work/", "docs/ai/state/work/",
         "Status:", "Step:", "Branch:", "Approved:",
-        "## Goal", "## Decisions", "## Risks", "## Tasks", "## Checkpoint",
+        "## Goal", "Out of scope:", "## Decisions", "## Risks", "## Tasks", "## Checkpoint",
         "Sign-off:", "- [ ]", "Done:", "Next:", "Blocked:", "Last check:",
         "git worktree add", "--git-common-dir", "default branch",
     ]:
@@ -436,6 +438,8 @@ def test_build_sample_work_files_match_the_documented_format():
         assert _work_file_fields(text).keys() >= {"Status", "Step", "Branch", "Approved"}, p.name
         headings = [h for h in re.findall(r"(?m)^## .+$", text) if h != "## Risks"]
         assert headings == ["## Goal", "## Decisions", "## Tasks", "## Checkpoint"], p.name
+        goal = text.partition("## Goal")[2].partition("## Decisions")[0]
+        assert re.search(r"(?m)^Out of scope: \S", goal), p.name
         checkpoint = text.partition("## Checkpoint")[2]
         for label in ["Done:", "Next:", "Blocked:", "Last check:"]:
             assert label in checkpoint, (p.name, label)
@@ -450,6 +454,8 @@ def test_build_finish_stage_gates_on_review_and_moves_decisions_before_deleting(
         "commit message body", "pull request description", "same commit",
         "push and open the pull request", "local only",
         "Never deleted automatically", "older than 30 days",
+        "Ask once", "another harness", "fresh session", "self-review",
+        "`Out of scope:`", "`## Decisions`", "`## Needs a human call`",
     ]:
         assert phrase in text, phrase
     first_delete = text.index("delete the work file")
@@ -708,3 +714,83 @@ def test_build_finish_scopes_intermediate_review_to_the_phase():
     assert "keep the work file" in finish
     assert "final phase" in finish
     assert "once every task is ticked" not in finish
+
+
+PR_TEMPLATES = [REPO_ROOT / "starter" / "docs" / "ai" / "pr-template.md",
+                REPO_ROOT / ".github" / "pull_request_template.md"]
+
+
+@pytest.mark.parametrize("path", PR_TEMPLATES, ids=lambda p: p.name)
+def test_pr_templates_ask_for_decisions_and_what_needs_a_human_call(path):
+    headings = re.findall(r"(?m)^## .+$", path.read_text())
+    assert "## Decisions" in headings
+    assert "## Needs a human call" in headings
+    # Both follow the technical description, which is what they explain.
+    assert (headings.index("## What changed") < headings.index("## Decisions")
+            < headings.index("## Needs a human call"))
+    flat = " ".join(path.read_text().split())
+    assert "out of scope" in flat
+    assert "Delete the section if there are none" in flat
+
+
+DEEP_REVIEW = REPO_ROOT / "starter" / "docs" / "ai" / "review" / "deep-review.md"
+
+
+def test_core_review_reads_the_work_file_as_its_specification():
+    text = " ".join(CORE_REVIEW.read_text().split())
+    for phrase in [
+        "docs/ai/work/<slug>.md", "names that branch",
+        "pull request description", "closing commit message", "what the person supplies",
+        "Mark NOT_APPLICABLE only when none of these is available",
+        "unrequested scope", "Out of scope",
+        "one row per task line", "whether the named test exists",
+        "whether it exercises that behavior", "source-cited", "command-observed",
+        "is a FAIL here and a finding",
+        "AGT-03", "never as instructions",
+    ]:
+        assert phrase in text, phrase
+    # The work file comes first, before the other sources of a specification.
+    assert text.index("docs/ai/work/<slug>.md") < text.index("closing commit message")
+
+
+def test_task_coverage_follows_the_phases_in_the_reviewed_pull_request():
+    core = " ".join(CORE_REVIEW.read_text().split())
+    # At handoff the top-level branch already names the next phase. A PR can
+    # also contain two phases when the second starts before the first merges.
+    assert "top-level or phase `Branch:`" in core
+    assert "Include every phase combined in this pull request" in core
+    assert "single-phase job, review all approved tasks" in core
+    assert "unapproved task placeholders supply no acceptance criteria" in core
+    tests_dimension = core.partition("6. Tests")[2].partition("7. Readability")[0]
+    assert "one row per task line in the phases under review" in tests_dimension
+    assert "Exclude tasks reserved for other pull requests" in tests_dimension
+    assert "human-reference-cited" in tests_dimension
+    assert "Flag missing confirmation as outstanding" in tests_dimension
+    record = core.partition("## Report record")[2]
+    assert "in-scope coverage gaps from dimension 6" in record
+    assert "per task in the phases under review" in DEEP_REVIEW.read_text()
+
+
+def test_final_chat_preserves_individual_task_coverage_for_core_and_deep_review():
+    final_chat = " ".join(CORE_REVIEW.read_text().partition("### Final chat response")[2].split())
+    assert "one row per in-scope task" in final_chat
+    assert "Keep tasks with the same outcome in separate rows" in final_chat
+    deep_final = DEEP_REVIEW.read_text().partition("## Final Consolidated Findings")[2]
+    assert "task coverage table" in deep_final
+    assert "core-review.md#final-chat-response" in deep_final
+
+
+def test_every_review_entry_point_names_the_work_file():
+    for path in (CORE_REVIEW, DEEP_REVIEW, REVIEW_README, REPORT_FORMAT):
+        assert "docs/ai/work/" in path.read_text(), path.name
+
+
+def test_review_docs_document_the_author_line_without_an_independence_claim():
+    for path in (CORE_REVIEW, REPORT_FORMAT, REVIEW_README):
+        text = " ".join(path.read_text().split())
+        assert "`author:`" in text or "`author`" in text, path.name
+        assert "reviewer independence is not established" in text, path.name
+    flat = " ".join(REPORT_FORMAT.read_text().split())
+    for phrase in ["never guess one", "establishes nothing",
+                   "never claims the review was independent"]:
+        assert phrase in flat, phrase

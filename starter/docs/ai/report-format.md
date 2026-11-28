@@ -86,6 +86,15 @@ evidence: unresolved
 - `ai_stated_verdict` is one of `APPROVE`, `NEEDS_HUMAN_REVIEW`, `REQUEST_CHANGES`, or
   `CRITICAL_FINDINGS_PRESENT`. The renderer derives its own verdict and flags any
   difference; a value outside this list is flagged as unrecognised.
+- `author` is an optional header line naming who wrote the change, in the same shape as
+  `assistant` (`<harness> / <model>`, or the person). Write it when the person or the commits
+  say who wrote the change, and write your own `assistant` value when this session wrote it.
+  Leave it out when nobody says; never guess one. When `author` is absent or equals
+  `assistant` (ignoring spacing and letter case), the renderer prints a notice beside the
+  verdict, on the page and on stderr, that reviewer independence is not established. The
+  notice does not change the verdict or exit status. A different `author` removes the notice
+  but establishes nothing: the value is yours, not checked, so the renderer never claims the
+  review was independent. `ai-debug` records get no notice.
 - `severity` is one of `Critical High Medium Low`.
 - `location` is `path` or `path:line`, repo-relative. Absolute paths and `..` are errors.
 - `evidence` is one of:
@@ -133,8 +142,9 @@ Do not downgrade a blocking gap to `loaded:` to obtain approval.
 
 An unfilled template is not by itself a blocking gap. Only label material `loaded:` if you
 actually read it, and annotate that line with the unfilled sections and the review's limits.
-With no stated specification, mark the specification dimension NOT_APPLICABLE and annotate
-the diff you read; block if the intended behavior is needed to resolve a concrete concern.
+An open work file on the reviewed branch (`docs/ai/work/<slug>.md`) is a stated
+specification: record it as `loaded:`. With no stated specification, mark the specification
+dimension NOT_APPLICABLE and annotate the diff you read; block if the intended behavior is needed to resolve a concrete concern.
 An empty `test_commands` list does not require inventing a command: inspect available test
 and build guidance, report what ran, and block if a required check cannot be completed.
 An unknown AI policy link alone does not block approval; an unresolved policy prerequisite
@@ -304,6 +314,6 @@ passes_with_fix: command-observed
 From v1.0.0, a record written as this file describes keeps parsing, and derives the same
 verdict from the same checkout, in every 1.x renderer. The renderer currently accepts some
 records this file does not describe: sections in another order, headings in other letter
-case, header keys beyond the six shown, and a record without the `# Report:` title line.
+case, header keys beyond the six shown and `author`, and a record without the `# Report:` title line.
 Those are not part of that promise, and a later release may reject them. Write records
 exactly as shown above.

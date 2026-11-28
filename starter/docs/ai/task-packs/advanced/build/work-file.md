@@ -14,6 +14,7 @@ Approved: <what was approved, and when, or not yet>
 
 ## Goal
 <two to four lines: what, for whom, how we know it is done>
+Out of scope: <what was deliberately left out, or nothing>
 
 ## Decisions
 Chosen: <approach>. <why>

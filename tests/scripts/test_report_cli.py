@@ -880,3 +880,83 @@ def test_an_unrelated_valueerror_is_not_disguised_as_a_record_error(tmp_path, mo
     monkeypatch.setattr(rr, "classify", _boom)
     with pytest.raises(ValueError, match="boom"):
         rr.main([str(rec), "--root", str(tmp_path)])
+
+
+# --- reviewer independence (author:) ------------------------------------------
+
+WITH_AUTHOR = GOOD.replace("assistant: Claude Code / claude-opus-5\n",
+                           "assistant: Claude Code / claude-opus-5\nauthor: {author}\n")
+
+
+@pytest.mark.parametrize("mode", [["--validate"], []], ids=["validate", "render"])
+@pytest.mark.parametrize("body", [
+    GOOD,
+    WITH_AUTHOR.format(author="Claude Code / claude-opus-5"),
+    WITH_AUTHOR.format(author="claude code/Claude-Opus-5"),
+], ids=["absent", "same", "same-respaced"])
+def test_a_review_whose_author_may_be_its_reviewer_carries_the_notice(tmp_path, mode, body):
+    rr = _load_module()
+    rec = _setup(tmp_path, body=body)
+
+    result = _run(*mode, str(rec), "--root", str(tmp_path))
+
+    # A notice only: the verdict and exit status stay as derived.
+    assert result.returncode == 0, result.stderr
+    assert rr.INDEPENDENCE_NOTICE in result.stderr
+    if not mode:
+        page = (tmp_path / "r.html").read_text(encoding="utf-8")
+        assert f'<div class="advisory">{rr.e(rr.INDEPENDENCE_NOTICE)}</div>' in page
+
+
+@pytest.mark.parametrize("mode", [["--validate"], []], ids=["validate", "render"])
+def test_a_different_author_gets_no_notice_and_no_independence_claim(tmp_path, mode):
+    rr = _load_module()
+    rec = _setup(tmp_path, body=WITH_AUTHOR.format(author="Codex / gpt-5"))
+
+    result = _run(*mode, str(rec), "--root", str(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    assert rr.INDEPENDENCE_NOTICE not in result.stderr
+    outputs = [result.stdout, result.stderr]
+    if not mode:
+        page = (tmp_path / "r.html").read_text(encoding="utf-8")
+        assert 'class="advisory"' not in page
+        outputs.append(page)
+    for text in outputs:
+        for claim in ("reviewer independence", "independent review", "independent reviewer"):
+            assert claim not in text.lower(), text
+
+
+def test_the_independence_notice_leaves_validate_stdout_unchanged(tmp_path):
+    absent, other = tmp_path / "absent", tmp_path / "other"
+    absent.mkdir()
+    other.mkdir()
+    rec_a = _setup(absent)
+    rec_o = _setup(other, body=WITH_AUTHOR.format(author="Codex / gpt-5"))
+
+    out_a = _run("--validate", str(rec_a), "--root", str(absent)).stdout
+    out_o = _run("--validate", str(rec_o), "--root", str(other)).stdout
+
+    assert "derived verdict APPROVE" in out_a
+    assert out_a.replace(str(rec_a), str(rec_o)) == out_o
+
+
+def test_a_blocking_review_keeps_its_verdict_beside_the_notice(tmp_path):
+    rr = _load_module()
+    rec = _setup(tmp_path, body=CRITICAL)
+
+    result = _run("--validate", str(rec), "--root", str(tmp_path))
+
+    assert result.returncode == 1
+    assert "derived verdict CRITICAL_FINDINGS_PRESENT" in result.stdout
+    assert rr.INDEPENDENCE_NOTICE in result.stderr
+
+
+def test_independence_is_judged_for_reviews_not_debug_records():
+    rr = _load_module()
+    review = rr.parse_record(GOOD)
+    debug = rr.parse_record(GOOD)
+    debug.meta["workflow"] = rr.DEBUG_WORKFLOW
+
+    assert rr.independence_unestablished(review)
+    assert not rr.independence_unestablished(debug)

@@ -461,6 +461,33 @@ def debug_gate_gaps(rec: Record) -> list[str]:
     return gaps
 
 
+INDEPENDENCE_NOTICE = ("Reviewer independence is not established: this record names no "
+                       "author, or names the reviewing assistant as the author. The verdict "
+                       "does not show that anyone other than the author reviewed the change.")
+
+
+def independence_unestablished(rec: Record) -> bool:
+    """True when a review record gives no reason to think its reviewer is not the author.
+
+    `author:` is model-supplied, so only one direction is informative: absent, or equal to
+    `assistant:`, says the review may be the author grading its own work. A different value
+    proves nothing, the reasoning that removed model-supplied `changed_paths`, so this never
+    leads to a claim that the reviewer is independent. Spacing and letter case are ignored,
+    so "Codex/gpt" and "codex / GPT" read as the same assistant. ai-debug records are not
+    reviews of a change someone else wrote, so they get no notice.
+    """
+    if rec.meta.get("workflow") == DEBUG_WORKFLOW:
+        return False
+    author = rec.meta.get("author")
+    if author is None:
+        return True
+
+    def same(value: str) -> str:
+        return "".join(value.split()).casefold()
+
+    return same(author) == same(rec.meta["assistant"])
+
+
 def is_locked(findings: list[Finding]) -> bool:
     return derive_counts(findings)["Critical"] > 0
 
@@ -1278,6 +1305,9 @@ def main(argv: list[str] | None = None) -> int:
             rec.context_missing.append(gap)
             # --validate shows no `missing:` lines, and the record may not hold this one.
             print(f"{args.record}: {gap}", file=sys.stderr)
+        if independence_unestablished(rec):
+            rec.advisories.append(INDEPENDENCE_NOTICE)
+            print(f"{args.record}: {INDEPENDENCE_NOTICE}", file=sys.stderr)
         observe(rec.findings, root=args.root)
         if not args.validate:   # --validate derives only; it never opens image files
             embed_screenshots(rec.findings, root=args.root)
