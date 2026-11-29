@@ -16,6 +16,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL = REPO_ROOT / "starter" / "tools" / "render_report.py"
 
 
+@pytest.mark.parametrize("path", ["task-packs/core/debug.md", "report-format.md"])
+def test_debug_save_permission_triggers_writing_and_validation(path):
+    guide = (REPO_ROOT / "starter/docs/ai" / path).read_text(encoding="utf-8")
+    text = " ".join(guide.split())
+    assert "Saving a report record is allowed" in text
+    assert "write the .txt file and validate it before the final reply" in text.replace("`", "")
+    assert "keep the record in chat" in text
+
+
 def _load_module():
     spec = importlib.util.spec_from_file_location("render_report", TOOL)
     mod = importlib.util.module_from_spec(spec)

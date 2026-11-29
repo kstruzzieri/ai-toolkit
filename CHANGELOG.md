@@ -30,6 +30,12 @@ what may change only in a major version.
 
 ### Changes
 
+- Live `ai-debug` runs on the empty-average fixture covered Codex CLI and Copilot in
+  VS Code, with an additional Golem run (#65). Codex saved and validated its report.
+  Copilot produced a valid record in chat and skipped the save and validation. The debug
+  instructions now say to do both when the user explicitly permits saving the report.
+  Claude Code's default model declined the task before producing a record.
+
 - `ai-review`'s Pass 2 tries to break the change, not only re-check Pass 1's findings. It
   names up to three inputs, callers or states most likely to make the change fail, traces
   each one, and reports it as HELD, citing the line that handles it, or BROKE, as a finding.

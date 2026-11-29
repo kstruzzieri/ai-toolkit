@@ -3,8 +3,10 @@
 A **report record** is the durable output of one workflow run. It is a plain-text file
 with a strict line grammar — not markdown. Use the extension `.txt`.
 
-Print the record in chat. Save it to `docs/ai/state/reports/` **only when the human asks
-you to** — workflows are read-only by default and writing a file is a mutation.
+Print the record in chat. Save it to `docs/ai/state/reports/` only when the human asks
+you to. For `ai-debug`, explicit permission to save the record counts as a request.
+For example, “Saving a report record is allowed” means write the `.txt` file and validate
+it before the final reply. Without authorization, keep the record in chat.
 
 `tools/render_report.py` renders a record as HTML. The renderer decides the verdict; your
 stated verdict is recorded and compared, never accepted.
