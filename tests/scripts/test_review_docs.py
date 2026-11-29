@@ -825,6 +825,7 @@ def test_pass_2_tries_to_break_the_change_not_only_the_findings():
     columns = "Input and how it can occur | HELD or BROKE | path:line | observed or traced behavior"
     assert columns in prompt
     assert "does not establish reachability" in prompt
+    assert "discard that candidate and choose one that reaches it" in prompt
     assert "project's supported runtime" in prompt
     assert "requires REQUEST_CHANGES even if another check could not run" in prompt
 

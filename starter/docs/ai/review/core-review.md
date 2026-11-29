@@ -126,6 +126,9 @@ Answer questions 3 and 4 once for the whole change, even when Pass 1 found nothi
    from outside the trust boundary. Identify the caller, contract, stored data or external
    entry point that admits each case. Check the project's supported runtime. Calling a helper
    directly with an invented value shows its behavior, but does not establish reachability.
+   If unchanged upstream code rejects the input before it reaches the behavior under review,
+   discard that candidate and choose one that reaches it. A rejection implemented by the
+   change itself is a valid attempt; cite the line that rejects it.
    If a consequential boundary is unknown, name the missing context separately.
    An input nothing can produce is not a break. For each attempt, trace the code and report HELD,
    citing the file and line that handles it, or BROKE, adding a finding in the full finding
