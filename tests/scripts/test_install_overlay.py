@@ -2559,7 +2559,7 @@ def test_an_interrupt_while_verifying_a_claim_still_rolls_back(tmp_path):
         f'"{real_git}" "$@"\n'
         f'status=$?\n'
         f'if [[ "$*" == *"hash-object"* && "${{!#}}" == *"b.md.claim."* ]]; then\n'
-        f'  kill -INT -- "-$(ps -o pgid= $$ | tr -d " ")"\n'
+        f'  kill -INT 0\n'
         f'fi\n'
         f'exit "$status"\n'
     )
