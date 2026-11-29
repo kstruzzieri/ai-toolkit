@@ -104,24 +104,54 @@ Run Pass 2 immediately after Pass 1, in the same session, before acting on any f
 **Prompt**:
 
 ```
-Now challenge your own Pass 1 findings. For each finding you produced:
+Now challenge your own Pass 1 findings, then try to break the change itself.
+
+Answer questions 1 and 2 for each Pass 1 finding.
 
 1. Is the quoted location actually in the diff, or did you hallucinate or misattribute it? Confirm
    the file path and line number exist.
 2. Is the described problem present in the actual code, or is it a false positive caused by missing
    context (a function defined elsewhere, a caller that validates input upstream, a framework
    behavior you may have misread)?
+
+Answer questions 3 and 4 once for the whole change, even when Pass 1 found nothing.
+
 3. Did you miss anything? Revisit the stated specification, documented standards, authorization
    checks, external-call failures, and any path in ai-kit.yaml sensitive_paths touched by the diff.
+4. Try to break the change. If the change has no behavior to break, such as a comment-only edit,
+   say so instead of inventing attempts. Otherwise, name one to three inputs, callers or states
+   most likely to make it fail, chosen by blast radius: a boundary value, malformed input,
+   a repeated or concurrent call, a caller the diff did not update. Choose only inputs the
+   change can receive: values its callers, its specification or its data can hold, or anything
+   from outside the trust boundary. Identify the caller, contract, stored data or external
+   entry point that admits each case. Check the project's supported runtime. Calling a helper
+   directly with an invented value shows its behavior, but does not establish reachability.
+   If unchanged upstream code rejects the input before it reaches the behavior under review,
+   discard that candidate and choose one that reaches it. A rejection implemented by the
+   change itself is a valid attempt; cite the line that rejects it.
+   If a consequential boundary is unknown, name the missing context separately.
+   An input nothing can produce is not a break. For each attempt, trace the code and report HELD,
+   citing the file and line that handles it, or BROKE, adding a finding in the full finding
+   shape. An attempt is a source-cited trace unless you ran it; never report one as
+   command-observed without running it.
 
 For each finding, state: CONFIRMED, RETRACTED (with reason), or REVISED (with updated description).
 For any new finding you identify in this pass, add it to the list with the full finding shape.
+In the final chat answer, list one row per attempt (at most three), even when every attempt held.
+Use these columns:
+
+Input and how it can occur | HELD or BROKE | path:line | observed or traced behavior
+
+Use one literal outcome per row and the verified numeric line where the behavior is decided.
+For BROKE, link the row to its new or confirmed finding.
 
 Produce a final consolidated findings list — only confirmed and revised findings, using the
 severity/location/why_it_matters/suggested_fix shape. Mark the overall verdict:
 APPROVE, REQUEST_CHANGES, or NEEDS_HUMAN_REVIEW.
 
-Return NEEDS_HUMAN_REVIEW if missing information prevents evaluating a concrete concern or
+First apply the severity gates in review-rubric.md. A confirmed High or Critical finding
+requires REQUEST_CHANGES even if another check could not run. Otherwise return
+NEEDS_HUMAN_REVIEW if missing information prevents evaluating a concrete concern or
 completing a required check from the diff and available context, or if any path touched by
 the change matches a review_escalators entry in ai-kit.yaml. Name the concern or check;
 it need not already be a confirmed finding. A missing optional specification alone is
@@ -180,6 +210,8 @@ reader knows what was missing during the review, unless the state is unreviewed,
 A work file read as the specification is a `loaded:` line, such as
 `loaded: docs/ai/work/<slug>.md — specification: goal, decisions, 3 tasks`. Its task rows
 stay in the chat review; in the record, report the in-scope coverage gaps from dimension 6 as findings.
+Pass 2's break attempts stay in the chat review too; in the record, a BROKE attempt is its finding.
+This also applies to Verification: omit HELD outcomes there, including paraphrases.
 
 Name who wrote the change in an `author:` header line, in the same shape as `assistant:`.
 When this session wrote it, `author:` equals `assistant:`. Leave it out when nobody says who
@@ -289,3 +321,7 @@ final chat response, with one row per in-scope task in work-file order. Use the 
 the same outcome in separate rows. For each missing test, name it, mark that row FAIL, and
 cite its finding. Include passing tasks too. These rows belong in chat even when you save
 a report record.
+
+Include the Pass 2 attempt rows in the final chat response, with a literal HELD or BROKE
+and a numeric path:line in every row. For a change with no behavior to break, give the
+reason instead of a table.

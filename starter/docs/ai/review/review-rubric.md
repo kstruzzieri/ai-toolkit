@@ -12,6 +12,8 @@ Exploitable without authentication, or direct exposure of regulated or client-ow
 **High**
 Requires a specific precondition (authentication, a role, a timing window) but carries significant impact: data loss, privilege escalation, service disruption, or irreversible state change. High findings block merge. Remediate and re-run the review before proceeding.
 
+When ordinary supported input silently corrupts records used for transfer or recovery, assess the impact on the receiving system. Losing required record or field boundaries in normal use is a High data-integrity failure. A cosmetic difference that preserves the data does not meet that threshold.
+
 **Medium**
 Exploitable under specific conditions with moderate impact, or a pattern that raises the probability of a higher-severity issue in a future change. Medium findings do not block merge but must be tracked and resolved in a follow-up. They are not optional — document your acceptance rationale if you choose to defer.
 

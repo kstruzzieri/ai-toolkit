@@ -100,7 +100,10 @@ the renderer executing git. The reports index, recurrence analysis, and records 
 not established, once live runs show whether the notice alone changes behavior. A
 `## Criteria` block for the work file's task rows, which needs its own derived gate first
 under the one-pack-at-a-time rule; until then the rows are reported in chat and their gaps
-as findings. For `ai-debug`, an optional excerpt on the
+as findings. A record section for the review's Pass 2 break attempts waits on the same rule:
+the attempts are reported in chat, and only a BROKE attempt reaches the record, as its
+finding. A HELD attempt in the record would read as a tested guarantee when it is a traced
+reading of the code. For `ai-debug`, an optional excerpt on the
 `regression_test` block, checked against the checkout and redacted like a finding's,
 would show the test is present in the fixed tree; it can be added without breaking a
 record.
