@@ -809,7 +809,7 @@ def test_pass_2_tries_to_break_the_change_not_only_the_findings():
     attempt = prompt.partition("4. Try to break the change.")[2].partition("For each finding")[0]
     assert attempt, "Pass 2 has no break-the-change question"
     for phrase in [
-        "up to three inputs, callers or states most likely to make it fail",
+        "one to three inputs, callers or states most likely to make it fail",
         "chosen by blast radius",
         "a boundary value", "malformed input", "a repeated or concurrent call",
         "a caller the diff did not update",
@@ -820,9 +820,19 @@ def test_pass_2_tries_to_break_the_change_not_only_the_findings():
         "say so instead of inventing attempts",
     ]:
         assert phrase in attempt, phrase
-    # It follows the existing "Did you miss anything?" question.
-    assert prompt.index("3. Did you miss anything?") < prompt.index("4. Try to break the change.")
     assert "even when every attempt held" in prompt
+
+
+def test_pass_2_checks_the_whole_change_even_without_pass_1_findings():
+    prompt = _pass_2_prompt()
+    per_finding, separator, whole_change = prompt.partition(
+        "Answer questions 3 and 4 once for the whole change, even when Pass 1 found nothing."
+    )
+    assert separator, "The whole-change checks must also run after a clean Pass 1"
+    assert "2. Is the described problem present" in per_finding
+    assert whole_change.index("3. Did you miss anything?") < whole_change.index(
+        "4. Try to break the change."
+    )
 
 
 def test_a_break_attempt_is_never_claimed_as_run_without_running_it():
