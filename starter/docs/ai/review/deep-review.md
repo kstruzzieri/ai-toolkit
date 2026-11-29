@@ -121,5 +121,7 @@ Do not apply the change. Do not merge. Do not attempt to remediate the Critical 
 
 After all passes are complete, produce a single consolidated findings list combining confirmed findings from all passes. Apply the gates from `docs/ai/review/review-rubric.md`.
 
+Keep the core review's Pass 2 attempt rows and their line citations in the final chat response.
+
 When the work file supplies the specification, also include the task coverage table from
 the core review's [final chat response](core-review.md#final-chat-response).

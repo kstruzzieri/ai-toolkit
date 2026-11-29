@@ -821,6 +821,12 @@ def test_pass_2_tries_to_break_the_change_not_only_the_findings():
     ]:
         assert phrase in attempt, phrase
     assert "even when every attempt held" in prompt
+    assert "at most three" in prompt
+    columns = "Input and how it can occur | HELD or BROKE | path:line | observed or traced behavior"
+    assert columns in prompt
+    assert "does not establish reachability" in prompt
+    assert "project's supported runtime" in prompt
+    assert "requires REQUEST_CHANGES even if another check could not run" in prompt
 
 
 def test_pass_2_checks_the_whole_change_even_without_pass_1_findings():
@@ -847,6 +853,7 @@ def test_break_attempts_stay_in_chat_and_only_broke_reaches_the_record():
     record = " ".join(_section(CORE_REVIEW.read_text(), "Report record").split())
     assert "break attempts stay in the chat review too" in record
     assert "a BROKE attempt is its finding" in record
+    assert "omit HELD outcomes there, including paraphrases" in record
     deferred = " ".join(
         (REPO_ROOT / "docs" / "DECISIONS.md").read_text()
         .partition("### Deferred, with the upgrade path")[2].partition("\n## ")[0].split()
@@ -858,3 +865,6 @@ def test_deep_review_inherits_the_break_attempts():
     deep = _pass_2_prompt(DEEP_REVIEW)
     assert "Run the same Pass 2 prompt from `docs/ai/review/core-review.md`" in deep
     assert "break attempts start with the flagged areas" in deep
+    assert "Pass 2 attempt rows and their line citations" in DEEP_REVIEW.read_text()
+    final_chat = CORE_REVIEW.read_text().partition("### Final chat response")[2]
+    assert "a numeric path:line in every row" in final_chat

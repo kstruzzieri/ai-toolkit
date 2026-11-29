@@ -33,11 +33,13 @@ what may change only in a major version.
 - `ai-review`'s Pass 2 tries to break the change, not only re-check Pass 1's findings. It
   names up to three inputs, callers or states most likely to make the change fail, traces
   each one, and reports it as HELD, citing the line that handles it, or BROKE, as a finding.
-  Attempts use only inputs the change can receive, so a value nothing produces is not a break.
+  Each chat row identifies how the input reaches the change on a supported runtime, its
+  outcome, and the numeric source line. A direct helper call alone does not establish reachability.
   An attempt is a source-cited trace unless the reviewer ran it. The attempts are reported in
   chat; only a BROKE attempt reaches a report record, as its finding, so the record grammar
   is unchanged. The deep review runs the same Pass 2, starting with the areas its risk
-  scoping flagged (#80). An upgrade replaces untouched copies of the two review guides; an
+  scoping flagged (#80). The rubric clarifies how to grade silent corruption of transferred
+  records. An upgrade replaces untouched copies of the review guides and rubric; an
   edited copy gets the new version as a `.kit-new` file to merge. Regenerate context
   adapters to pick up the one-line change in their review block.
 
