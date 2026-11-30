@@ -88,8 +88,10 @@ After the diagnosis is reported, you may produce a **report record**: the durabl
 this run. Follow "Debug records" in `docs/ai/report-format.md` exactly. A record is plain
 text with a strict line format, saved with a `.txt` extension.
 
-Print it in chat. Save it to `docs/ai/state/reports/` **only when asked**. Writing a file is
-a mutation, and the record is not part of the fix.
+Print it in chat. Save it to `docs/ai/state/reports/` **only when asked or explicitly
+permitted to save the record**. In either case, write the `.txt` file and validate it
+before the final reply. “Saving a report record is allowed” gives that permission.
+Otherwise keep the record in chat, even if editing the code was authorized.
 
 Your verdict goes in `ai_stated_verdict`. It is **recorded and compared**, never accepted:
 `tools/render_report.py` derives the verdict from the debug chain, any findings, and any
@@ -112,7 +114,7 @@ Information that prevented a check goes in `## Context` as a `missing:` line, as
 for a review. Data sensitivity is declared under the same rules as
 `docs/ai/review/core-review.md`, Report record.
 
-When asked to save a record, run this command before your final chat response, and keep
+After saving the record, run this command before your final chat response, and keep
 its output and exit status:
 
 ```bash
