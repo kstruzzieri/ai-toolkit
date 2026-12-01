@@ -45,15 +45,17 @@ def test_saved_report_final_reply_repeats_the_literal_unreviewed_prefix():
 
 
 DEBUG_PACK = PACKS / "core" / "debug.md"
-# A pack joins the report layer one at a time, deliberately. PACKS.md is the generated
-# cheatsheet of every pack, so it carries the debug pack's section too.
-RECORD_PACKS = {DEBUG_PACK, PACKS / "PACKS.md"}
+PLAN_PACK = PACKS / "advanced" / "plan-feature.md"
+# A pack joins the report layer one at a time, deliberately, and by name. PACKS.md is the
+# generated cheatsheet of every pack, so it carries each record pack's section too.
+RECORD_PACKS = {DEBUG_PACK, PLAN_PACK, PACKS / "PACKS.md"}
 
 
 def test_no_other_pack_was_touched():
-    """Only ai-review and ai-debug produce records. ai-debug has its own block type and
-    gate (report-format.md, Debug records); every other pack still has no mapping to the
-    record schema, so none documents one."""
+    """Only ai-review, ai-debug and ai-plan-feature produce records. ai-debug and
+    ai-plan-feature each have their own section and gate (report-format.md, Debug records
+    and Plan records); every other pack still has no mapping to the record schema, so none
+    documents one."""
     others = [p for p in PACKS.rglob("*.md")
               if "## Report record" in p.read_text(encoding="utf-8")
               and p not in RECORD_PACKS]
@@ -71,6 +73,25 @@ def test_the_debug_pack_documents_its_record():
         "RULED OUT",
         "Never drop",
         "command-observed",
+        "--validate",
+        "Do not remove real findings or blocking gaps",
+    ]:
+        assert phrase in text, phrase
+
+
+def test_the_plan_pack_documents_its_record():
+    text = " ".join(PLAN_PACK.read_text(encoding="utf-8").split())
+    for phrase in [
+        "## Report record",
+        "docs/ai/report-format.md",
+        "Plan records",
+        "only when asked",
+        "recorded and compared",
+        "`- blocking:` or `- non-blocking:`",
+        "Never drop an Unknown",
+        "never mark a blocking one non-blocking",
+        "`unknowns: none`",
+        "`- asserted:` line under `## Escalation`",
         "--validate",
         "Do not remove real findings or blocking gaps",
     ]:

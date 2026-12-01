@@ -27,6 +27,20 @@ what may change only in a major version.
   request template has `## Decisions` and `## Needs a human call` sections, which `ai-build`
   fills when it drafts a description (#69). An upgrade replaces untouched copies; an edited
   copy gets the new version as a `.kit-new` file to merge.
+- `/ai-plan-feature` can end with a report record, as `/ai-review` and `/ai-debug` do (#3).
+  Its record lists the plan's Unknowns under `## Unknowns`, each marked `blocking` or
+  `non-blocking`, or says `unknowns: none`. The renderer derives `NEEDS_HUMAN_REVIEW` when
+  any Unknown is blocking and names each one on stderr and in the HTML view; non-blocking
+  Unknowns never change the verdict. Human sign-off items go under `## Escalation` and do not
+  change it either. Explicit permission to save the record means writing it and validating
+  it before the final reply. `docs/ai/report-format.md` (Plan records) has the grammar and a
+  complete example. Additive: a record written as the guide described before still parses
+  and derives the same verdict. A record with `workflow: ai-plan-feature` must now hold
+  `## Unknowns`, and a near-miss spelling such as `workflow: /ai-plan-feature` is an error
+  rather than a review record; `docs/DECISIONS.md` (Compatibility) says why neither breaks
+  a documented record. Plan records get no reviewer-independence notice. An upgrade replaces
+  untouched copies of the plan pack and the format guide; an edited copy gets the new version
+  as a `.kit-new` file to merge.
 
 ### Changes
 

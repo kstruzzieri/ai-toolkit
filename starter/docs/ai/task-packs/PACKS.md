@@ -1180,6 +1180,50 @@ Stop and require human sign-off before any execution begins if:
 
 ---
 
+## Report record
+
+After the plan is reported, you may produce a **report record**: the durable form of
+this run. Follow "Plan records" in `docs/ai/report-format.md` exactly. A record is plain
+text with a strict line format, saved with a `.txt` extension.
+
+Print it in chat. Save it to `docs/ai/state/reports/` **only when asked or explicitly
+permitted to save the record**. In either case, write the `.txt` file and validate it
+before the final reply. “Saving a report record is allowed” gives that permission.
+Otherwise keep the record in chat.
+
+Your verdict goes in `ai_stated_verdict`. It is **recorded and compared**, never accepted:
+`tools/render_report.py` derives the verdict from the Unknowns, any findings, and any
+context you declare missing. It shows a disagreement banner when the two differ.
+
+Copy every Unknown from the plan's Risks into `## Unknowns`, in plan order, with the mark
+the plan gave it: `- blocking:` or `- non-blocking:`. Never drop an Unknown, and never mark
+a blocking one non-blocking to obtain approval. Any blocking Unknown derives
+`NEEDS_HUMAN_REVIEW`, as the escalation trigger above requires. With no Unknowns, write
+`unknowns: none`. A context gap stays in `## Context` and is not repeated as an Unknown.
+Each item under Human sign-off required becomes an `- asserted:` line under
+`## Escalation`; it does not change the derived verdict, and `APPROVE` does not clear it.
+
+Information that prevented planning a step goes in `## Context` as a `missing:` line, as it
+does for a review. Data sensitivity is declared under the same rules as
+`docs/ai/review/core-review.md`, Report record.
+
+After saving the record, run this command before your final chat response, and keep
+its output and exit status:
+
+```bash
+python3 tools/render_report.py docs/ai/state/reports/<file>.txt --root . --validate
+```
+
+Exit 0 means the renderer derives APPROVE. An exit 1 with a printed derived verdict is a
+valid blocking record: report the blocker and the blocking Unknowns it prints. If the
+diagnostic identifies a record-format error, correct the record syntax and rerun. Do not
+remove real findings or blocking gaps to obtain approval. Do not edit project files or
+configuration to make validation pass. If command tools are unavailable, check the grammar
+by hand and say that validation was not run. A chat-only record does not authorize
+creating a file for this check.
+
+---
+
 <!-- pack: platform-audit -->
 
 # Pack: Platform Audit

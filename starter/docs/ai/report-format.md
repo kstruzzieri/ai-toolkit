@@ -4,7 +4,8 @@ A **report record** is the durable output of one workflow run. It is a plain-tex
 with a strict line grammar — not markdown. Use the extension `.txt`.
 
 Print the record in chat. Save it to `docs/ai/state/reports/` only when the human asks
-you to. For `ai-debug`, explicit permission to save the record counts as a request.
+you to. For `ai-debug` and `ai-plan-feature`, explicit permission to save the record counts
+as a request.
 For example, “Saving a report record is allowed” means write the `.txt` file and validate
 it before the final reply. Without authorization, keep the record in chat.
 
@@ -16,7 +17,9 @@ stated verdict is recorded and compared, never accepted.
 - Header is `key: value` lines before the first `## `. All values must be non-empty.
 - Sections are `## Name` and must each appear exactly once:
   `Context`, `Findings`, `Verification`, `Escalation`, `Next`. An `ai-debug` record also has
-  `## Debug chain`, and no other record may (see Debug records). Unknown headings are an error.
+  `## Debug chain`, and no other record may (see Debug records). An `ai-plan-feature` record
+  also has `## Unknowns`, and no other record may (see Plan records). Unknown headings are an
+  error.
 - Findings are `### <id>` blocks inside `## Findings`. Ids must be unique.
 - Finding keys are limited to `severity`, `location`, `why_it_matters`, `suggested_fix`,
   `evidence`, `excerpt`, `reference`, `screenshot`. An unknown key is an error, not
@@ -96,7 +99,7 @@ evidence: unresolved
   verdict, on the page and on stderr, that reviewer independence is not established. The
   notice does not change the verdict or exit status. A different `author` removes the notice
   but establishes nothing: the value is yours, not checked, so the renderer never claims the
-  review was independent. `ai-debug` records get no notice.
+  review was independent. `ai-debug` and `ai-plan-feature` records get no notice.
 - `severity` is one of `Critical High Medium Low`.
 - `location` is `path` or `path:line`, repo-relative. Absolute paths and `..` are errors.
 - `evidence` is one of:
@@ -309,6 +312,79 @@ passes_with_fix: command-observed
 ## Escalation
 
 ## Next
+```
+
+## Plan records
+
+`/ai-plan-feature` reports ordered steps, not severity findings, so its record carries the
+plan's **Unknowns** and the renderer derives its gate from them. Set
+`workflow: ai-plan-feature` and `pack: docs/ai/task-packs/advanced/plan-feature.md`, and put
+the feature and its entry point in `target`. Every rule above still applies: the five
+sections, `findings: none` when there are none, `missing:` lines, and the data-sensitivity
+check. Add one more section, `## Unknowns`. It is required with `workflow: ai-plan-feature`
+and an error under any other workflow. Write `ai-plan-feature` exactly. The harness
+spellings `/ai-plan-feature` and `$ai-plan-feature` and variants such as `AI-Plan-Feature`
+are errors.
+
+`## Unknowns` lists every Unknown from the plan's Risks, one per line, in plan order, each
+with the mark the plan gave it:
+
+- `- blocking: <unknown>` when a different answer would change a step, an interface, or the
+  step order.
+- `- non-blocking: <unknown>` otherwise.
+
+A long line continues on the next line, indented two spaces. With no Unknowns, the section
+holds exactly the line `unknowns: none`; an empty section is an error, not an approval.
+Any other mark, such as `- Blocking:`, `- non_blocking:` or `- open:`, is an error.
+A context gap belongs in `## Context`, never also in `## Unknowns`, as the plan keeps it to
+the `Context gaps:` line. Each item under the plan's Human sign-off required goes under
+`## Escalation` as an `- asserted:` line.
+
+The renderer derives `NEEDS_HUMAN_REVIEW` when any Unknown is `blocking`, and names each
+one on stderr and in the HTML view. Non-blocking Unknowns never change the verdict. Missing
+context and High or Critical findings still take precedence, as in a review. `APPROVE` means
+no Unknown stops the plan. It does not clear a Human sign-off item, which still needs a
+person before that step runs. Never mark a blocking Unknown `non-blocking` to obtain
+approval; settle it, then re-run the plan.
+
+```text
+# Report: Plan for CSV export of the orders list
+
+workflow: ai-plan-feature
+pack: docs/ai/task-packs/advanced/plan-feature.md
+target: CSV export of the orders list, entry point src/orders/views.py
+assistant: Claude Code / claude-opus-5
+generated: 2026-11-30T15:10:00Z
+ai_stated_verdict: APPROVE
+
+## Context
+
+loaded: docs/ai/PROJECT-CONTEXT.md
+loaded: docs/ai/ai-kit.yaml
+loaded: src/orders/views.py, src/orders/query.py and their tests
+
+## Findings
+
+findings: none
+
+## Unknowns
+
+- non-blocking: The column order. The feature description names the columns but not
+  their order, and any order meets it.
+
+## Verification
+
+- human: Search for callers of OrderQuery.filter and compare the count with step 2's
+  Blast radius.
+
+## Escalation
+
+- asserted: Step 2 changes OrderQuery.filter, which three other views call; a tech lead
+  signs off before it runs.
+
+## Next
+
+- /ai-build the CSV export plan, starting at step 1.
 ```
 
 ## Compatibility
