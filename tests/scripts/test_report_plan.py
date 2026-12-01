@@ -86,6 +86,27 @@ def test_the_format_guide_extends_save_permission_to_plan_records():
     assert "For `ai-debug` and `ai-plan-feature`, explicit permission" in opening
 
 
+def _plan_sections():
+    """The pack, the guide's "Plan records" section, and the pack's copy in PACKS.md."""
+    guide = (REPO_ROOT / "starter/docs/ai/report-format.md").read_text(encoding="utf-8")
+    cheatsheet = (PLAN_PACK.parent.parent / "PACKS.md").read_text(encoding="utf-8")
+    sections = [PLAN_PACK.read_text(encoding="utf-8"),
+                guide.split("## Plan records", 1)[1].split("\n## ", 1)[0],
+                cheatsheet.split("# Pack: Plan Feature", 1)[1]]
+    return [" ".join(s.split()) for s in sections]
+
+
+def test_an_unfilled_template_is_not_missing_context_where_a_plan_run_reads():
+    """A live Copilot run read only "Plan records", wrote `missing:` for the unfilled
+    PROJECT-CONTEXT.md sections, and floored a plan that had nothing blocking. The general
+    rule elsewhere in the guide did not reach it, so the plan sections state it too."""
+    rule = ("An unfilled template section is not by itself missing context: note it on "
+            "that file's `loaded:` line.")
+    for section in _plan_sections():
+        assert rule in section
+        assert "derives `NEEDS_HUMAN_REVIEW`" in section
+
+
 # --- parse --------------------------------------------------------------------
 
 

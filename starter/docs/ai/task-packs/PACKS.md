@@ -1204,7 +1204,9 @@ Each item under Human sign-off required becomes an `- asserted:` line under
 `## Escalation`; it does not change the derived verdict, and `APPROVE` does not clear it.
 
 Information that prevented planning a step goes in `## Context` as a `missing:` line, as it
-does for a review. Data sensitivity is declared under the same rules as
+does for a review, and derives `NEEDS_HUMAN_REVIEW`. An unfilled template section is not by
+itself missing context: note it on that file's `loaded:` line. Data sensitivity is declared
+under the same rules as
 `docs/ai/review/core-review.md`, Report record.
 
 After saving the record, run this command before your final chat response, and keep

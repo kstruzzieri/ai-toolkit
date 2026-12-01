@@ -337,7 +337,9 @@ A long line continues on the next line, indented two spaces. With no Unknowns, t
 holds exactly the line `unknowns: none`; an empty section is an error, not an approval.
 Any other mark, such as `- Blocking:`, `- non_blocking:` or `- open:`, is an error.
 A context gap belongs in `## Context`, never also in `## Unknowns`, as the plan keeps it to
-the `Context gaps:` line. Each item under the plan's Human sign-off required goes under
+the `Context gaps:` line. Only information that prevented planning a step is a `missing:`
+line, and it derives `NEEDS_HUMAN_REVIEW`. An unfilled template section is not by itself
+missing context: note it on that file's `loaded:` line. Each item under the plan's Human sign-off required goes under
 `## Escalation` as an `- asserted:` line.
 
 The renderer derives `NEEDS_HUMAN_REVIEW` when any Unknown is `blocking`, and names each
