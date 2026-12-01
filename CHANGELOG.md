@@ -40,7 +40,15 @@ what may change only in a major version.
   rather than a review record; `docs/DECISIONS.md` (Compatibility) says why neither breaks
   a documented record. Plan records get no reviewer-independence notice. An upgrade replaces
   untouched copies of the plan pack and the format guide; an edited copy gets the new version
-  as a `.kit-new` file to merge.
+  as a `.kit-new` file to merge. Live runs on two features of the cart fixture, one left
+  underspecified and one fully specified, covered Claude Code on `claude-sonnet-5-5`, Codex
+  CLI, and Copilot CLI on its default model and on `gpt-6.1-terra`. Every run saved and
+  validated its record before replying, and derived `NEEDS_HUMAN_REVIEW` for the plan with
+  blocking Unknowns and `APPROVE` for the one without. Copilot on its default model at first
+  declared the unfilled `PROJECT-CONTEXT.md` sections `missing:`, which held the second plan
+  at `NEEDS_HUMAN_REVIEW`. The plan pack and "Plan records" now say an unfilled template
+  section goes on its `loaded:` line, and the rerun derived `APPROVE`. Copilot Chat in VS Code
+  was not run.
 
 ### Changes
 
