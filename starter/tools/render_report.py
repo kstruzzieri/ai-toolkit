@@ -79,6 +79,16 @@ CHAIN_BLOCKS = {
 }
 HYPOTHESIS_KEYS = (("status", "claim", "basis"), ("location",))
 
+# ai-plan-feature records add `## Unknowns` on the same terms: required for that workflow,
+# rejected under any other, and an empty one must say `unknowns: none`. Any blocking
+# Unknown floors the verdict; non-blocking ones never do, however many there are.
+PLAN_WORKFLOW = "ai-plan-feature"
+UNKNOWNS_SECTION = "unknowns"
+UNKNOWN_MARKS = ("blocking", "non-blocking")
+# Each workflow with a section of its own. Its near-miss spellings are errors, so a
+# `/ai-plan-feature` header cannot parse as a review and approve on `findings: none`.
+WORKFLOW_SECTIONS = {DEBUG_WORKFLOW: DEBUG_SECTION, PLAN_WORKFLOW: UNKNOWNS_SECTION}
+
 
 def _spelling(name: str) -> str:
     """Fold case, a leading slash and -/_ so a near-miss can be named, never accepted."""
@@ -131,6 +141,9 @@ class Record:
     next_moves: list[str] = field(default_factory=list)
     # ai-debug only: block id -> keys, in record order. Empty for every other workflow.
     chain: dict[str, dict[str, str]] = field(default_factory=dict)
+    # ai-plan-feature only: (mark, text) per Unknown, in record order.
+    unknowns: list[tuple[str, str]] = field(default_factory=list)
+    no_unknowns_declared: bool = False
 
 
 def normalise_path(raw: str, fid: str, num: int, kind: str = "finding") -> str:
@@ -154,12 +167,21 @@ def normalise_path(raw: str, fid: str, num: int, kind: str = "finding") -> str:
 def _fold(lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """Join two-space-indented continuation lines onto the line they continue."""
     out: list[tuple[int, str]] = []
+    in_unknowns = False
     for num, text in lines:
-        if text.startswith("  ") and text.strip() and out:
+        stripped = text.strip()
+        # Once folded into prose, a nested blocker is invisible to the plan gate.
+        if in_unknowns and text[:1].isspace() and stripped.startswith(("- ", "unknowns:")):
+            raise RecordError(f"line {num}: Unknowns entries must not be indented")
+        if text.startswith("  ") and stripped and out:
             prev_num, prev_text = out[-1]
-            out[-1] = (prev_num, f"{prev_text} {text.strip()}")
+            text = f"{prev_text} {stripped}"
+            out[-1] = (prev_num, text)
         else:
             out.append((num, text))
+        heading = text.lstrip()
+        if heading.startswith("## "):
+            in_unknowns = heading[3:].strip().lower() == UNKNOWNS_SECTION
     return out
 
 
@@ -297,7 +319,7 @@ def parse_record(text: str) -> Record:
         if stripped.startswith("## "):
             flush(num)
             name = stripped[3:].strip().lower()
-            if name not in (*SECTIONS, DEBUG_SECTION):
+            if name not in (*SECTIONS, *WORKFLOW_SECTIONS.values()):
                 raise RecordError(f"line {num}: unknown section {stripped[3:].strip()!r}")
             if name in seen_sections:
                 raise RecordError(f"line {num}: duplicate section {name!r}")
@@ -356,6 +378,26 @@ def parse_record(text: str) -> Record:
             target.append(match.group(2).strip())
             continue
 
+        if section == UNKNOWNS_SECTION:
+            match = KEY_RE.match(stripped)
+            if match and match.group(1) == "unknowns" and match.group(2).strip() == "none":
+                if rec.no_unknowns_declared:
+                    raise RecordError(f"line {num}: duplicate 'unknowns: none' declaration")
+                rec.no_unknowns_declared = True
+                continue
+            mark, _, body = stripped.removeprefix("- ").partition(":")
+            mark = mark.strip()
+            if not stripped.startswith("- ") or mark not in UNKNOWN_MARKS:
+                # One rule for every near miss (`- Blocking:`, `- non_blocking:`): a
+                # misread `blocking` is the one mark that must never be dropped.
+                raise RecordError(
+                    f"line {num}: Unknowns lines must be '- blocking: <unknown>', "
+                    f"'- non-blocking: <unknown>' or 'unknowns: none', got {stripped!r}")
+            if not body.strip():
+                raise RecordError(f"line {num}: empty value for {mark!r} in Unknowns")
+            rec.unknowns.append((mark, body.strip()))
+            continue
+
         if not stripped.startswith("- "):
             raise RecordError(f"line {num}: expected a '- ' list item in the {section} section")
         item = stripped[2:].strip()
@@ -387,18 +429,25 @@ def parse_record(text: str) -> Record:
     if rec.findings and rec.no_findings_declared:
         raise RecordError("record declares 'findings: none' but also lists findings")
     workflow = rec.meta["workflow"]
-    debug = workflow == DEBUG_WORKFLOW
-    # Codex invokes the skill as $ai-debug. Both that spelling and /ai-debug
-    # belong to the harness UI and must be rejected in a record header.
-    if not debug and _spelling(workflow.removeprefix("$")) == _spelling(DEBUG_WORKFLOW):
-        raise RecordError(f"record header has workflow {workflow!r}; write "
-                          f"'workflow: {DEBUG_WORKFLOW}' exactly")
-    if debug and DEBUG_SECTION not in seen_sections:
-        raise RecordError(f"workflow {DEBUG_WORKFLOW} requires a '## Debug chain' section")
-    if DEBUG_SECTION in seen_sections and not debug:
-        raise RecordError(f"'## Debug chain' is only valid with workflow: {DEBUG_WORKFLOW}")
-    if debug and not any(bid not in CHAIN_BLOCKS for bid in rec.chain):
+    for name, extra in WORKFLOW_SECTIONS.items():
+        heading = f"'## {extra.capitalize()}'"
+        # Codex invokes a skill as $ai-debug, Claude Code and Copilot as /ai-debug. Both
+        # spellings belong to the harness UI and must be rejected in a record header.
+        if workflow != name and _spelling(workflow.removeprefix("$")) == _spelling(name):
+            raise RecordError(f"record header has workflow {workflow!r}; write "
+                              f"'workflow: {name}' exactly")
+        if workflow == name and extra not in seen_sections:
+            raise RecordError(f"workflow {name} requires a {heading} section")
+        if extra in seen_sections and workflow != name:
+            raise RecordError(f"{heading} is only valid with workflow: {name}")
+    if workflow == DEBUG_WORKFLOW and not any(bid not in CHAIN_BLOCKS for bid in rec.chain):
         raise RecordError("the Debug chain section needs at least one hypothesis block")
+    if workflow == PLAN_WORKFLOW and not rec.unknowns and not rec.no_unknowns_declared:
+        raise RecordError(
+            "the Unknowns section is empty; declare 'unknowns: none' explicitly rather "
+            "than leaving it blank, which would otherwise derive an approval")
+    if rec.unknowns and rec.no_unknowns_declared:
+        raise RecordError("record declares 'unknowns: none' but also lists unknowns")
     return rec
 
 
@@ -430,7 +479,7 @@ def derive_verdict(rec: Record) -> str:
         return "CRITICAL_FINDINGS_PRESENT"
     if counts["High"]:
         return "REQUEST_CHANGES"
-    if rec.context_missing or debug_gate_gaps(rec):
+    if rec.context_missing or debug_gate_gaps(rec) or plan_gate_gaps(rec):
         return "NEEDS_HUMAN_REVIEW"
     return "APPROVE"
 
@@ -461,6 +510,16 @@ def debug_gate_gaps(rec: Record) -> list[str]:
     return gaps
 
 
+def plan_gate_gaps(rec: Record) -> list[str]:
+    """Each blocking Unknown in an ai-plan-feature record; empty when none is blocking.
+
+    The plan pack's own rule: a blocking Unknown stops the plan, so no step is ready to
+    execute. The mark is the record's; a count of Unknowns is never the gate, since a
+    "more than two" threshold was gamed by counting (DECISIONS, Missing context).
+    """
+    return [f"blocking unknown: {text}" for mark, text in rec.unknowns if mark == "blocking"]
+
+
 INDEPENDENCE_NOTICE = ("Reviewer independence is not established: this record names no "
                        "author, or names the reviewing assistant as the author. The verdict "
                        "does not show that anyone other than the author reviewed the change.")
@@ -473,10 +532,11 @@ def independence_unestablished(rec: Record) -> bool:
     `assistant:`, says the review may be the author grading its own work. A different value
     proves nothing, the reasoning that removed model-supplied `changed_paths`, so this never
     leads to a claim that the reviewer is independent. Spacing and letter case are ignored,
-    so "Codex/gpt" and "codex / GPT" read as the same assistant. ai-debug records are not
-    reviews of a change someone else wrote, so they get no notice.
+    so "Codex/gpt" and "codex / GPT" read as the same assistant. ai-debug and
+    ai-plan-feature records are not reviews of a change someone else wrote, so they get no
+    notice.
     """
-    if rec.meta.get("workflow") == DEBUG_WORKFLOW:
+    if rec.meta.get("workflow") in (DEBUG_WORKFLOW, PLAN_WORKFLOW):
         return False
     author = rec.meta.get("author")
     if author is None:
@@ -502,13 +562,19 @@ def verdict_disagreement(rec: Record) -> dict[str, str] | None:
     if stated == derived:
         return None
     lenient = VERDICT_ORDER.index(stated) < VERDICT_ORDER.index(derived)
+    if lenient:
+        reason = "the findings and context for this record require a stricter verdict"
+        if derived == "NEEDS_HUMAN_REVIEW" and (gaps := plan_gate_gaps(rec)):
+            if rec.context_missing:
+                gaps.append("missing context")
+            reason = "; ".join(gap.rstrip(".") for gap in gaps)
+    else:
+        reason = ("the assistant was more cautious than this record's contents require; "
+                  "it may know something the record does not show")
     return {
         "stated": stated, "derived": derived,
         "direction": "lenient" if lenient else "stricter",
-        "reason": ("the findings and context for this record require a stricter verdict"
-                   if lenient else
-                   "the assistant was more cautious than this record's contents require; "
-                   "it may know something the record does not show"),
+        "reason": reason,
     }
 
 
@@ -1097,6 +1163,21 @@ def _chain_html(rec: Record) -> str:
             f'{"".join(blocks)}</section>')
 
 
+def _unknowns_html(rec: Record) -> str:
+    """Every Unknown with its mark, the gate line naming each blocking one."""
+    if rec.meta.get("workflow") != PLAN_WORKFLOW:
+        return ""
+    gaps = plan_gate_gaps(rec)
+    gate = ("Gate met: no Unknown is marked blocking." if not gaps
+            else "Gate not met: " + "; ".join(g.rstrip(".") for g in gaps) + ".")
+    items = "".join(f'<li><span class="tag">{e(mark)}</span> {e(text)} '
+                    f'<span class="tag asserted">AI-asserted</span></li>'
+                    for mark, text in rec.unknowns)
+    items = items or "<li>This record explicitly declares no unknowns.</li>"
+    return (f'<section class="unknowns"><h3>Unknowns</h3><p class="ledger">{e(gate)}</p>'
+            f'<ul class="plain">{items}</ul></section>')
+
+
 def render(rec: Record) -> str:
     if any(f.sensitive is None for f in rec.findings):
         raise RuntimeError("classify() must run before render()")
@@ -1146,7 +1227,7 @@ def render(rec: Record) -> str:
 
 <div class="verdict v-{e(derived)}">
 <h2 class="hero-verdict">{e(derived)}</h2>
-<div class="counts">derived from {len(rec.findings)} finding(s) -
+<div class="counts">{len(rec.findings)} finding(s) -
 {counts["Critical"]} Critical · {counts["High"]} High ·
 {counts["Medium"]} Medium · {counts["Low"]} Low
 &nbsp;|&nbsp; AI stated: {e(rec.meta.get("ai_stated_verdict"))}</div>
@@ -1161,6 +1242,7 @@ def render(rec: Record) -> str:
 <h2 class="act"><span class="n">02</span>Findings</h2>
 {findings_html}
 {_chain_html(rec)}
+{_unknowns_html(rec)}
 
 <h2 class="act"><span class="n">03</span>Verify</h2>
 <ul class="plain">{verify_html}</ul>
@@ -1174,7 +1256,7 @@ escalation triggers in the pack yourself.</p>
 
 <div class="disclaimer">
 The verdict and counts above are <b>derived by render_report.py</b> from this record's
-findings, debug chain and missing context, and from whether this checkout answers data
+findings, debug chain, unknowns and missing context, and from whether this checkout answers data
 sensitivity, not taken from the assistant. Everything marked
 <b>AI-asserted</b> was not independently checked.
 <b>{e(EVIDENCE_LABEL[CHECKOUT_MATCHED])}</b> means only that the quoted line was present
@@ -1334,10 +1416,12 @@ def main(argv: list[str] | None = None) -> int:
     if dis:
         print(f"warning: stated verdict {dis['stated']} but this record derives "
               f"{dis['derived']} ({dis['direction']})", file=sys.stderr)
-    # A NEEDS_HUMAN_REVIEW from the debug gate names no finding or missing: line, so
+    # A NEEDS_HUMAN_REVIEW from a workflow gate names no finding or missing: line, so
     # without this the exit 1 would carry no reason a person or a CI log could act on.
     for gap in debug_gate_gaps(rec):
         print(f"{args.record}: debug gate not met - {gap}", file=sys.stderr)
+    for gap in plan_gate_gaps(rec):
+        print(f"{args.record}: plan gate not met - {gap}", file=sys.stderr)
 
     if args.validate:
         n = len(rec.findings)

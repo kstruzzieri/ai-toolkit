@@ -309,6 +309,31 @@ def test_the_documented_debug_record_without_a_red_run_needs_review():
     assert rr.verdict_disagreement(rec) is None
 
 
+def _documented_plan_example():
+    text = (STARTER / "docs/ai/report-format.md").read_text(encoding="utf-8")
+    shape = text.split("## Plan records", 1)[1]
+    return shape.split("```text\n", 1)[1].split("```", 1)[0]
+
+
+def test_the_documented_plan_record_parses_with_its_verdict():
+    rr = _renderer()
+    rec = rr.parse_record(_documented_plan_example())
+    assert rec.meta["workflow"] == "ai-plan-feature"
+    assert [mark for mark, _ in rec.unknowns] == ["non-blocking"]
+    assert rec.escalation_asserted
+    assert rr.derive_verdict(rec) == "APPROVE"
+    assert rr.verdict_disagreement(rec) is None
+
+
+def test_the_documented_plan_record_with_a_blocking_unknown_needs_review():
+    rr = _renderer()
+    text = _documented_plan_example().replace("- non-blocking: The column", "- blocking: The column")
+    text = text.replace("ai_stated_verdict: APPROVE", "ai_stated_verdict: NEEDS_HUMAN_REVIEW")
+    rec = rr.parse_record(text)
+    assert rr.derive_verdict(rec) == "NEEDS_HUMAN_REVIEW"
+    assert rr.verdict_disagreement(rec) is None
+
+
 def test_the_verdict_vocabulary_is_frozen():
     assert tuple(_renderer().VERDICT_ORDER) == VERDICTS
 

@@ -105,12 +105,14 @@ regeneration step fails the build rather than reaching an adopter.
 The invocation layer makes workflows callable. The report layer makes a run's outcome
 *durable* — and makes the gate that follows from it *derived rather than asserted*.
 
-After `/ai-review` or `/ai-debug` runs, the assistant may write a **report record**: a
-plain-text file in the strict line grammar at `starter/docs/ai/report-format.md`, saved to
+After `/ai-review`, `/ai-debug` or `/ai-plan-feature` runs, the assistant may write a
+**report record**: a plain-text file in the strict line grammar at
+`starter/docs/ai/report-format.md`, saved to
 `docs/ai/state/reports/` only when a human asks for it (the review is read-only by
 default, and writing a file is a mutation). A review record lists severity findings; a
 debug record adds a debug chain of hypotheses, the fix and the regression test, and its
-gate comes from that chain. The record is greppable, diffable, and
+gate comes from that chain. A plan record adds the plan's Unknowns, each marked blocking or
+non-blocking, and any blocking one holds its gate. The record is greppable, diffable, and
 readable on its own; an optional `screenshot:` path points to a local capture used only
 when rendering the HTML view.
 
