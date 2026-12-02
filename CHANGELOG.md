@@ -27,13 +27,16 @@ what may change only in a major version.
   request template has `## Decisions` and `## Needs a human call` sections, which `ai-build`
   fills when it drafts a description (#69). An upgrade replaces untouched copies; an edited
   copy gets the new version as a `.kit-new` file to merge.
-- `/ai-plan-feature` can end with a report record, as `/ai-review` and `/ai-debug` do (#3).
+- `/ai-plan-feature` ends with a report record in chat (#3).
   Its record lists the plan's Unknowns under `## Unknowns`, each marked `blocking` or
   `non-blocking`, or says `unknowns: none`. The renderer derives `NEEDS_HUMAN_REVIEW` when
   any Unknown is blocking and names each one on stderr and in the HTML view; non-blocking
   Unknowns never change the verdict. Human sign-off items go under `## Escalation` and do not
-  change it either. Explicit permission to save the record means writing it and validating
-  it before the final reply. `docs/ai/report-format.md` (Plan records) has the grammar and a
+  change it either. Explicit permission to save the record means writing it, validating
+  it and quoting the derived verdict and exit status in the final reply. The renderer
+  rejects indented Unknown entries and repeated `unknowns: none` declarations. The
+  disagreement banner names the blocking Unknowns that caused human review.
+  `docs/ai/report-format.md` (Plan records) has the grammar and a
   complete example. Additive: a record written as the guide described before still parses
   and derives the same verdict. A record with `workflow: ai-plan-feature` must now hold
   `## Unknowns`, and a near-miss spelling such as `workflow: /ai-plan-feature` is an error
@@ -47,8 +50,10 @@ what may change only in a major version.
   blocking Unknowns and `APPROVE` for the one without. Copilot on its default model at first
   declared the unfilled `PROJECT-CONTEXT.md` sections `missing:`, which held the second plan
   at `NEEDS_HUMAN_REVIEW`. The plan pack and "Plan records" now say an unfilled template
-  section goes on its `loaded:` line, and the rerun derived `APPROVE`. Copilot Chat in VS Code
-  was not run.
+  section goes on its `loaded:` line, and the rerun derived `APPROVE`. In VS Code,
+  Copilot Chat initially omitted the verdict from its saved-plan reply and the record
+  from its chat-only reply. With the revised instructions it reported `APPROVE` (exit 0)
+  for the saved plan and printed the chat-only record without creating a file.
 
 ### Changes
 

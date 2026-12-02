@@ -167,12 +167,21 @@ def normalise_path(raw: str, fid: str, num: int, kind: str = "finding") -> str:
 def _fold(lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """Join two-space-indented continuation lines onto the line they continue."""
     out: list[tuple[int, str]] = []
+    in_unknowns = False
     for num, text in lines:
-        if text.startswith("  ") and text.strip() and out:
+        stripped = text.strip()
+        # Once folded into prose, a nested blocker is invisible to the plan gate.
+        if in_unknowns and text[:1].isspace() and stripped.startswith(("- ", "unknowns:")):
+            raise RecordError(f"line {num}: Unknowns entries must not be indented")
+        if text.startswith("  ") and stripped and out:
             prev_num, prev_text = out[-1]
-            out[-1] = (prev_num, f"{prev_text} {text.strip()}")
+            text = f"{prev_text} {stripped}"
+            out[-1] = (prev_num, text)
         else:
             out.append((num, text))
+        heading = text.lstrip()
+        if heading.startswith("## "):
+            in_unknowns = heading[3:].strip().lower() == UNKNOWNS_SECTION
     return out
 
 
@@ -372,6 +381,8 @@ def parse_record(text: str) -> Record:
         if section == UNKNOWNS_SECTION:
             match = KEY_RE.match(stripped)
             if match and match.group(1) == "unknowns" and match.group(2).strip() == "none":
+                if rec.no_unknowns_declared:
+                    raise RecordError(f"line {num}: duplicate 'unknowns: none' declaration")
                 rec.no_unknowns_declared = True
                 continue
             mark, _, body = stripped.removeprefix("- ").partition(":")
@@ -551,13 +562,19 @@ def verdict_disagreement(rec: Record) -> dict[str, str] | None:
     if stated == derived:
         return None
     lenient = VERDICT_ORDER.index(stated) < VERDICT_ORDER.index(derived)
+    if lenient:
+        reason = "the findings and context for this record require a stricter verdict"
+        if derived == "NEEDS_HUMAN_REVIEW" and (gaps := plan_gate_gaps(rec)):
+            if rec.context_missing:
+                gaps.append("missing context")
+            reason = "; ".join(gap.rstrip(".") for gap in gaps)
+    else:
+        reason = ("the assistant was more cautious than this record's contents require; "
+                  "it may know something the record does not show")
     return {
         "stated": stated, "derived": derived,
         "direction": "lenient" if lenient else "stricter",
-        "reason": ("the findings and context for this record require a stricter verdict"
-                   if lenient else
-                   "the assistant was more cautious than this record's contents require; "
-                   "it may know something the record does not show"),
+        "reason": reason,
     }
 
 
@@ -1210,7 +1227,7 @@ def render(rec: Record) -> str:
 
 <div class="verdict v-{e(derived)}">
 <h2 class="hero-verdict">{e(derived)}</h2>
-<div class="counts">derived from {len(rec.findings)} finding(s) -
+<div class="counts">{len(rec.findings)} finding(s) -
 {counts["Critical"]} Critical · {counts["High"]} High ·
 {counts["Medium"]} Medium · {counts["Low"]} Low
 &nbsp;|&nbsp; AI stated: {e(rec.meta.get("ai_stated_verdict"))}</div>

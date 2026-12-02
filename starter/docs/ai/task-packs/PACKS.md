@@ -1182,14 +1182,14 @@ Stop and require human sign-off before any execution begins if:
 
 ## Report record
 
-After the plan is reported, you may produce a **report record**: the durable form of
-this run. Follow "Plan records" in `docs/ai/report-format.md` exactly. A record is plain
-text with a strict line format, saved with a `.txt` extension.
+Finish every plan with its **report record**. Follow "Plan records" in
+`docs/ai/report-format.md` for the exact plain-text grammar.
 
 Print it in chat. Save it to `docs/ai/state/reports/` **only when asked or explicitly
 permitted to save the record**. In either case, write the `.txt` file and validate it
 before the final reply. “Saving a report record is allowed” gives that permission.
-Otherwise keep the record in chat.
+Otherwise keep the record in chat and include the complete report record in the final
+reply in a fenced `text` block after the plan. Create no file in this case.
 
 Your verdict goes in `ai_stated_verdict`. It is **recorded and compared**, never accepted:
 `tools/render_report.py` derives the verdict from the Unknowns, any findings, and any
@@ -1209,12 +1209,23 @@ itself missing context: note it on that file's `loaded:` line. Data sensitivity 
 under the same rules as
 `docs/ai/review/core-review.md`, Report record.
 
+Before saving, check the `loaded: docs/ai/PROJECT-CONTEXT.md` line against the file.
+Name its unfilled sections on that line alongside the sensitivity status. For example,
+on a stock install: `loaded: docs/ai/PROJECT-CONTEXT.md — sections 1–6 and 8 unfilled;
+project data sensitivity unreviewed; kit safeguards apply`. Use the sections and status
+you actually observed.
+
 After saving the record, run this command before your final chat response, and keep
 its output and exit status:
 
 ```bash
 python3 tools/render_report.py docs/ai/state/reports/<file>.txt --root . --validate
 ```
+
+For a saved record, quote the renderer's derived verdict and exit status in the final reply.
+For example, write `Derived verdict: APPROVE (exit 0)` when that is the observed result.
+Include the saved path and each blocking Unknown the renderer printed. A format error or
+execution failure has no derived verdict to report.
 
 Exit 0 means the renderer derives APPROVE. An exit 1 with a printed derived verdict is a
 valid blocking record: report the blocker and the blocking Unknowns it prints. If the

@@ -333,8 +333,9 @@ with the mark the plan gave it:
   step order.
 - `- non-blocking: <unknown>` otherwise.
 
-A long line continues on the next line, indented two spaces. With no Unknowns, the section
-holds exactly the line `unknowns: none`; an empty section is an error, not an approval.
+A long description continues on the next line, indented two spaces. Each list item and
+the declaration `unknowns: none` must start in column one. With no Unknowns, the section
+holds exactly the line `unknowns: none`. An empty section or a repeated declaration is an error.
 Any other mark, such as `- Blocking:`, `- non_blocking:` or `- open:`, is an error.
 A context gap belongs in `## Context`, never also in `## Unknowns`, as the plan keeps it to
 the `Context gaps:` line. Only information that prevented planning a step is a `missing:`
@@ -348,6 +349,13 @@ context and High or Critical findings still take precedence, as in a review. `AP
 no Unknown stops the plan. It does not clear a Human sign-off item, which still needs a
 person before that step runs. Never mark a blocking Unknown `non-blocking` to obtain
 approval; settle it, then re-run the plan.
+
+After the plan, include the complete report record in the final reply when keeping it
+in chat. Use a fenced `text` block and create no file. When saving is authorized, write
+and validate the record before replying. Before saving, name any unfilled sections of
+`PROJECT-CONTEXT.md` on its `loaded:` line alongside the sensitivity status.
+Give its path and quote the renderer's derived
+verdict and exit status in the final reply, along with each blocking Unknown it printed.
 
 ```text
 # Report: Plan for CSV export of the orders list

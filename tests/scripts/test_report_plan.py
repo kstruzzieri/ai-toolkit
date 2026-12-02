@@ -107,6 +107,12 @@ def test_an_unfilled_template_is_not_missing_context_where_a_plan_run_reads():
         assert "derives `NEEDS_HUMAN_REVIEW`" in section
 
 
+def test_plan_final_reply_contract_is_visible_in_the_pack_and_guide():
+    for section in _plan_sections():
+        assert "include the complete report record in the final reply" in section
+        assert "quote the renderer's derived verdict and exit status in the final reply" in section
+
+
 # --- parse --------------------------------------------------------------------
 
 
@@ -261,6 +267,20 @@ def test_the_page_names_the_blocking_unknown(tmp_path):
     section = html[html.index("<h3>Unknowns</h3>"):].split("</section>")[0]
     assert ("Gate not met: blocking unknown: Whether archived orders are in scope; a "
             "different answer adds a step.</p>") in section
+    banner = html.split('<div class="verdict-disagreement lenient">', 1)[1].split("</div>", 1)[0]
+    assert "blocking unknown: Whether archived orders are in scope" in banner
+    assert "findings and context" not in banner
+
+
+def test_banner_preserves_other_reasons_for_the_verdict():
+    rr = _load_module()
+    missing = BLOCKING.replace("loaded: docs/ai/PROJECT-CONTEXT.md", "missing: order policy")
+    reason = rr.verdict_disagreement(rr.parse_record(missing))["reason"]
+    assert "blocking unknown:" in reason
+    assert "missing context" in reason
+    high = BLOCKING.replace("findings: none", "### F1\nseverity: High\nlocation: src/orders.py\n"
+                            "why_it_matters: w\nsuggested_fix: f")
+    assert "blocking unknown:" not in rr.verdict_disagreement(rr.parse_record(high))["reason"]
 
 
 def test_unknown_text_is_escaped(tmp_path):
@@ -279,6 +299,26 @@ def _checkout(tmp_path):
     (tmp_path / "docs" / "ai" / "ai-kit.yaml").write_text("sensitive_paths: []\n")
     (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text(
         "## 7. Data sensitivity\n\nNo regulated data.\n")
+
+
+@pytest.mark.parametrize(("body", "bad_line", "diagnostic"), [
+    ("- non-blocking: Column order.\n  - blocking: Archived orders.", 2, "indent"),
+    ("- non-blocking: Column order.\n  ordinary continuation\n    - Blocking: Scope.", 3, "indent"),
+    ("- non-blocking: Column order.\n  unknowns: none", 2, "indent"),
+    ("unknowns: none\nunknowns: none", 2, "duplicate"),
+])
+def test_validate_rejects_ambiguous_unknowns(tmp_path, body, bad_line, diagnostic):
+    _checkout(tmp_path)
+    record = tmp_path / "r.txt"
+    text = _unknowns(PLAN, body + "\n")
+    record.write_text(text, encoding="utf-8")
+    line = text.splitlines().index("## Unknowns") + 1 + bad_line
+    result = subprocess.run([sys.executable, str(TOOL), str(record), "--root", str(tmp_path),
+                             "--validate"], capture_output=True, text=True)
+    assert result.returncode == 2
+    assert f"line {line}:" in result.stderr
+    assert diagnostic in result.stderr.lower()
+    assert "APPROVE" not in result.stdout
 
 
 @pytest.mark.parametrize(("text", "status"), [(PLAN, 0), (BLOCKING, 1)],

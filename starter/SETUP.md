@@ -368,9 +368,9 @@ it beside the skill.
 
 ## Optional: report records
 
-`/ai-review`, `/ai-debug` and `/ai-plan-feature` can end by producing a **report record** —
-a durable plain-text summary of that run, in the grammar at `docs/ai/report-format.md`.
-Records are printed in chat by default; ask explicitly to save one.
+`/ai-plan-feature` includes a **report record** with every plan. `/ai-review` and
+`/ai-debug` can also produce one. Records use the plain-text grammar in
+`docs/ai/report-format.md` and print in chat by default. Ask explicitly to save one.
 
 Saved records live in `docs/ai/state/reports/`, already covered by the `docs/ai/state/`
 line in `gitignore-additions.txt`. Records may quote source, so they stay out of git by

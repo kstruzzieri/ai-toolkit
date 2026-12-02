@@ -147,9 +147,9 @@ Full selector text and escalation rules: `starter/docs/ai/review/README.md`
 
 ## Report Records
 
-`/ai-review`, `/ai-debug` and `/ai-plan-feature` can end by writing a **report record** — a
-durable plain-text summary of that run, in the grammar at `starter/docs/ai/report-format.md`.
-Records print in chat by default; ask explicitly to save one.
+A **report record** is a plain-text summary in the grammar at `starter/docs/ai/report-format.md`.
+`/ai-plan-feature` includes one with every plan. `/ai-review` and `/ai-debug` can also produce one.
+Records print in chat by default. Ask explicitly to save one.
 
 `starter/tools/render_report.py` turns a record into an HTML view, and it is the reason the
 layer exists: **the verdict is derived from the record's contents, never accepted from the
