@@ -70,6 +70,12 @@ which was reviewed and rejected.
 | The plan's Human sign-off items are `asserted:` escalations and leave the derived verdict alone | Most plans with a shared-interface step list one, so flooring on them would make `NEEDS_HUMAN_REVIEW` the default and hide the one signal the gate carries: whether an Unknown stops the plan. The list is model-supplied, like the triggers this renderer does not derive. `APPROVE` does not clear a sign-off; the pack and the page say the person still signs off before that step runs |
 | The plan pack and "Plan records" repeat that an unfilled template section is not missing context | The rule already sits in the format guide's general Context section, but a plan run reads the plan sections. In the v1.4 live runs, Copilot CLI on its default model read only "Plan records", wrote a `missing:` line for the unfilled `PROJECT-CONTEXT.md` sections, and derived `NEEDS_HUMAN_REVIEW` for a plan with no blocking Unknown and no sign-off |
 | `--root` is required, never defaulted | A cwd default verifies evidence against whatever repository happens to be current |
+| The index (`--index`) rescans `docs/ai/state/reports/*.txt` on every run and keeps no manifest | The v1 design read a `reports-manifest.json` that nothing created, updated atomically or reconciled with concurrent writes. A cached verdict outlives an edited or deleted record; with no cache, the records are the only source of truth |
+| Each index row re-derives its verdict through the same gates as `--validate`, section 7 and reviewer independence included | A verdict read from `ai_stated_verdict`, or derived from the findings alone, would list as APPROVE a record that `--validate` blocks on the same checkout |
+| An index row shows the file name, workflow, derived verdict and marks from a fixed vocabulary, never a title, target, location, excerpt or Unknown's text. A workflow other than the three with records shows as `(unrecognised)` | The index is the page most likely to be shared. Record text can quote source or name a sensitive path, and a page that holds only counts and flags has nothing to redact. The `workflow:` header is free text too, so echoing an unknown value would let a record put a title on the page |
+| The index opens the reports directory and each record without following a symlink, checks `sensitive_paths` and the file type before reading, and flags rather than skips what fails | A symlink named `x.txt` could otherwise list a file from outside the reports directory, or a sensitive one, under an ordinary name; a FIFO would block the run. A silently skipped file reads as "no such record" |
+| A record that cannot be read or parsed is a `NOT DERIVED` row, and the run exits 2 with each reason on stderr; the page is still written | Failing the whole run with no page would hide every other record's verdict over one bad file. A row alone, with exit 0, would let a script or CI job treat a partial index as complete. The parse error stays off the page because it can quote the record |
+| The index exits 0 whatever the verdicts | It lists records; it is not a gate. Exiting 1 whenever any saved record blocks would fail on every checkout that keeps one old NEEDS_HUMAN_REVIEW. Each record's `--validate` stays the CI gate |
 
 ### Rejected alternatives
 
@@ -101,8 +107,11 @@ which is why the state is called `current-checkout-excerpt-matched`.
 
 Commit-bound receipts. Escalation-trigger derivation — the correct input is a
 changed-file manifest produced by CI or VCS and read as a sidecar, **never** by
-the renderer executing git. The reports index, recurrence analysis, and records for
-the remaining packs. Flooring the verdict when reviewer independence is
+the renderer executing git. Records for the remaining packs. Cross-report trend and
+recurring findings: the reports index shipped in v1.4 without a manifest, rescanning the
+records on every run, but trend still waits on a recurrence key that can identify the
+same defect across reports. Normalized location plus category cannot, so a trend built on
+it would be a confident wrong answer. Flooring the verdict when reviewer independence is
 not established, once live runs show whether the notice alone changes behavior. A
 `## Criteria` block for the work file's task rows, which needs its own derived gate first
 under the one-pack-at-a-time rule; until then the rows are reported in chat and their gaps

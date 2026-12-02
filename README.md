@@ -157,7 +157,8 @@ assistant.** For a debug record that means one root cause, a fix, and a regressi
 failing without the fix and passing with it. For a plan record it means no Unknown marked
 blocking.
 A stated verdict is recorded and compared, and any disagreement — in either direction — renders
-a banner rather than being silently overruled. Stdlib-only, optional, no install.
+a banner rather than being silently overruled. Stdlib-only, optional, no install. With
+`--index` it lists every saved record on one page, each verdict re-derived on every run.
 
 What it deliberately does not claim, and why, is in `docs/ARCHITECTURE.md` and
 `docs/DECISIONS.md`.

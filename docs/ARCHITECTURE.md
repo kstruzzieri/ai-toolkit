@@ -118,7 +118,9 @@ when rendering the HTML view.
 
 `starter/tools/render_report.py` turns a record into an HTML view. It is stdlib-only
 Python that ships inside the overlay, and running it is optional: the workflow is finished
-whether or not anyone renders anything.
+whether or not anyone renders anything. `--index` rescans the saved records on every run
+and writes one page listing each file, its workflow, its re-derived verdict and marks
+from a fixed vocabulary, never a title, location or excerpt.
 
 ```
   assistant                    trusted local tool                viewer
