@@ -8,7 +8,10 @@ removed or loosened is, and README says how such a change is versioned and annou
 Promises these tests leave to the suites that already hold them:
 - renderer arguments and exit statuses: test_report_cli.py (test_root_is_required,
   test_output_writes_where_it_is_told, test_validate_exits_zero_without_writing,
-  test_every_blocking_verdict_exits_1, the tests asserting returncode == 2);
+  test_every_blocking_verdict_exits_1, the tests asserting returncode == 2) and
+  test_report_index.py (test_index_takes_no_record_output_or_validate,
+  test_a_record_is_still_required_without_index,
+  test_an_invalid_record_is_a_failed_row_and_the_run_exits_2);
 - installer invocations and exit 0/9: test_install_overlay.py
   (test_cli_rejects_malformed_invocations, test_dry_run_plans_everything_and_changes_nothing,
   test_upgrade_conflict_preserves_the_edit_and_offers_a_sidecar), plan lines
@@ -380,6 +383,33 @@ def test_the_documented_record_gates_ci_through_the_command_line(
     )
 
     assert res.returncode == status, res.stdout + res.stderr
+
+
+def test_the_reports_index_command_line_promise(tmp_path):
+    """--index rescans docs/ai/state/reports/*.txt, exits 0 even with blocking verdicts,
+    and exits 2 when a record fails to parse."""
+    reports = tmp_path / "docs" / "ai" / "state" / "reports"
+    reports.mkdir(parents=True)
+    (tmp_path / "docs" / "ai" / "ai-kit.yaml").write_text("sensitive_paths: []\n")
+    (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text(
+        "## 7. Data sensitivity\n\nNone here.\n")
+    (reports / "a.txt").write_text(_documented_example(), encoding="utf-8")
+
+    ok = subprocess.run(
+        [sys.executable, str(RENDERER), "--index", "--root", str(tmp_path)],
+        capture_output=True, text=True, check=False,
+    )
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    index_html = (tmp_path / "docs" / "ai" / "state" / "reports-index.html").read_text("utf-8")
+    assert "REQUEST_CHANGES" in index_html
+
+    (reports / "broken.txt").write_text("not a record\n", encoding="utf-8")
+    bad = subprocess.run(
+        [sys.executable, str(RENDERER), "--index", "--root", str(tmp_path)],
+        capture_output=True, text=True, check=False,
+    )
+    assert bad.returncode == 2, bad.stdout + bad.stderr
+    assert "NOT DERIVED" in (tmp_path / "docs/ai/state/reports-index.html").read_text("utf-8")
 
 
 def test_work_file_paths_are_promised():

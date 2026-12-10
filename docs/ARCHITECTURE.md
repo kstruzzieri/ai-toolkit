@@ -167,6 +167,8 @@ a generic markdown viewer would render embedded HTML that the trusted renderer e
 These constraints, the alternatives rejected on the way to them, and the deferred work with
 its upgrade path are recorded in `DECISIONS.md`. Read it before removing one of them.
 
-Exit codes: `0` when the derived verdict is `APPROVE`, `1` for any blocking derived
-verdict (`NEEDS_HUMAN_REVIEW`, `REQUEST_CHANGES`, or `CRITICAL_FINDINGS_PRESENT`), and
-`2` when the record or tool fails.
+Exit codes for single-record mode: `0` when the derived verdict is `APPROVE`, `1` for any
+blocking derived verdict (`NEEDS_HUMAN_REVIEW`, `REQUEST_CHANGES`, or
+`CRITICAL_FINDINGS_PRESENT`), and `2` when the record or tool fails. With `--index`: `0`
+when every discovered record is derived (regardless of verdicts), and `2` when any record
+cannot be read or parsed or the tool fails.

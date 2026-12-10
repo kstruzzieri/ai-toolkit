@@ -552,10 +552,10 @@ def is_locked(findings: list[Finding]) -> bool:
     return derive_counts(findings)["Critical"] > 0
 
 
-def verdict_disagreement(rec: Record) -> dict[str, str] | None:
+def verdict_disagreement(rec: Record, derived: str | None = None) -> dict[str, str] | None:
     """Report any difference between the stated and the derived verdict."""
     stated = rec.meta.get("ai_stated_verdict", "")
-    derived = derive_verdict(rec)
+    derived = derive_verdict(rec) if derived is None else derived
     if stated not in VERDICT_ORDER:
         return {"stated": stated or "(none)", "derived": derived, "direction": "unrecognised",
                 "reason": "the stated verdict is not one this kit recognises"}
@@ -1338,13 +1338,29 @@ def _discard(path: Path, record: Path) -> None:
         path.unlink()
 
 
+SENSITIVITY_STATES = ("answered", "unreviewed", "unguarded", "unanswered")
+
+
 def sensitivity_gap(state: str) -> str | None:
     """The `missing:` line a checkout without a section 7 answer adds to every record."""
+    if state not in SENSITIVITY_STATES:
+        raise ValueError(f"unknown sensitivity state: {state!r}")
     if state in ("answered", "unreviewed"):
         return None
     if not _secure_opens_available():
         return PLATFORM_GAP
     return NO_SAFEGUARDS_GAP if state == "unguarded" else SENSITIVITY_GAP
+
+
+def _sensitivity_note(state: str) -> tuple[str, str] | None:
+    """Map a checkout sensitivity state to ('advisory'|'missing', notice) or None."""
+    if state not in SENSITIVITY_STATES:
+        raise ValueError(f"unknown sensitivity state: {state!r}")
+    if state == "unreviewed":
+        return ("advisory", UNREVIEWED_NOTICE)
+    if gap := sensitivity_gap(state):
+        return ("missing", gap)
+    return None
 
 
 def apply_checkout_gates(rec: Record, state: str) -> list[str]:
@@ -1355,12 +1371,10 @@ def apply_checkout_gates(rec: Record, state: str) -> list[str]:
     never derive a verdict that --validate on the same record would not.
     """
     notes = []
-    if state == "unreviewed":
-        rec.advisories.append(UNREVIEWED_NOTICE)
-        notes.append(UNREVIEWED_NOTICE)
-    elif gap := sensitivity_gap(state):
-        rec.context_missing.append(gap)
-        notes.append(gap)
+    if item := _sensitivity_note(state):
+        kind, text = item
+        (rec.advisories if kind == "advisory" else rec.context_missing).append(text)
+        notes.append(text)
     if independence_unestablished(rec):
         rec.advisories.append(INDEPENDENCE_NOTICE)
         notes.append(INDEPENDENCE_NOTICE)
@@ -1389,7 +1403,7 @@ class IndexRow:
     failure: str | None = None
 
 
-def index_marks(rec: Record) -> list[str]:
+def index_marks(rec: Record, derived: str | None = None) -> list[str]:
     """Counts and flags that explain a derived verdict, never the record's own text."""
     counts = derive_counts(rec.findings)
     marks = [f"{n} {sev}" for sev, n in counts.items() if n]
@@ -1404,11 +1418,11 @@ def index_marks(rec: Record) -> list[str]:
         marks.append("reviewer independence not established")
     if UNREVIEWED_NOTICE in rec.advisories:
         marks.append("data sensitivity unreviewed")
-    stated = rec.meta.get("ai_stated_verdict", "")
-    if stated not in VERDICT_ORDER:
-        marks.append("AI stated an unrecognised verdict")
-    elif stated != derive_verdict(rec):
-        marks.append(f"AI stated {stated}")
+    if dis := verdict_disagreement(rec, derived=derived):
+        if dis["direction"] == "unrecognised":
+            marks.append("AI stated an unrecognised verdict")
+        else:
+            marks.append(f"AI stated {dis['stated']}")
     return marks
 
 
@@ -1418,18 +1432,25 @@ def _index_row(dir_fd: int, name: str, globs: list[str], state: str) -> IndexRow
     if matches_any(relative, globs):
         return IndexRow(name, failure="matches sensitive_paths; not opened")
     try:
-        if stat.S_ISLNK(os.stat(name, dir_fd=dir_fd, follow_symlinks=False).st_mode):
+        st = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+        if stat.S_ISLNK(st.st_mode):
             return IndexRow(name, failure="symlink; not followed")
+        if not stat.S_ISREG(st.st_mode):
+            return IndexRow(name, failure="not a regular file; not opened")
         # O_NOFOLLOW and the fstat close the gap between that check and the open.
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0),
                      dir_fd=dir_fd)
-    except OSError:
+    except OSError as exc:
+        print(f"{relative}: {exc}", file=sys.stderr)
         return IndexRow(name, failure="symlink or unreadable; not opened")
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
-        os.close(fd)
-        return IndexRow(name, failure="not a regular file; not opened")
-    with os.fdopen(fd, "rb") as handle:
-        data = handle.read()
+    try:
+        with os.fdopen(fd, "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return IndexRow(name, failure="not a regular file; not opened")
+            data = handle.read()
+    except OSError as exc:
+        print(f"{relative}: {exc}", file=sys.stderr)
+        return IndexRow(name, failure="unreadable; not derived")
     try:
         rec = parse_record(data.decode("utf-8"))
     except (RecordError, UnicodeDecodeError) as exc:
@@ -1438,8 +1459,9 @@ def _index_row(dir_fd: int, name: str, globs: list[str], state: str) -> IndexRow
         return IndexRow(name, failure="invalid record; run --validate on it for the line")
     apply_checkout_gates(rec, state)
     workflow = rec.meta["workflow"]
+    derived = derive_verdict(rec)
     return IndexRow(name, workflow if workflow in INDEX_WORKFLOWS else "(unrecognised)",
-                    derive_verdict(rec), index_marks(rec))
+                    derived, index_marks(rec, derived))
 
 
 def build_index(root: Path, globs: list[str], state: str) -> list[IndexRow]:
@@ -1503,6 +1525,28 @@ tr.failed td{border-left-color:var(--crit)}tr.failed td.v{color:var(--crit)}
 """
 
 
+def _discard_index(root: Path) -> None:
+    """Remove a stale generated index without following a symlink in any ancestor or leaf."""
+    if not _secure_opens_available():
+        return
+    parent_rel, _, name = INDEX_RELPATH.rpartition("/")
+    with contextlib.suppress(OSError, RuntimeError):
+        dir_fd = _open_no_follow(root, parent_rel)
+        try:
+            if not stat.S_ISDIR(os.fstat(dir_fd).st_mode):
+                return
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0),
+                         dir_fd=dir_fd)
+            with os.fdopen(fd, "rb") as handle:
+                if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                    return
+                if not handle.read(200).startswith(GENERATED_MARKER.encode("utf-8")):
+                    return
+            os.unlink(name, dir_fd=dir_fd)
+        finally:
+            os.close(dir_fd)
+
+
 def index_main(root: Path) -> int:
     """--index: rescan, re-derive and rewrite the index. Exit 2 if any row failed."""
     out = root / INDEX_RELPATH
@@ -1511,8 +1555,8 @@ def index_main(root: Path) -> int:
             raise UsageError(f"--index: {NO_SECURE_OPEN}; {RUN_ELSEWHERE}")
         globs = read_sensitive_globs((root / MANIFEST_RELPATH).read_text(encoding="utf-8"))
         state = sensitivity_state(root, globs)
-        notes = [UNREVIEWED_NOTICE] if state == "unreviewed" else []
-        notes += [gap] if (gap := sensitivity_gap(state)) else []
+        item = _sensitivity_note(state)
+        notes = [item[1]] if item else []
         try:
             rows = build_index(root, globs, state)
         except OSError as exc:
@@ -1521,11 +1565,13 @@ def index_main(root: Path) -> int:
         out = _resolve_output(root / REPORTS_RELPATH, out)
         _write_atomic(out, render_index(rows, notes))
     except (ManifestError, UsageError, OSError, UnicodeError) as exc:
-        # A stale page would show verdicts this run could not re-derive. _discard removes
-        # only a file this tool generated, never a hand-written one or a symlink.
-        _discard(out, root / REPORTS_RELPATH)
+        # A stale page would show verdicts this run could not re-derive. _discard_index
+        # walks ancestors without following symlinks and removes only a generated index.
+        _discard_index(root)
         print(f"{INDEX_RELPATH}: {exc}", file=sys.stderr)
         return 2
+    for text in notes:
+        print(f"{INDEX_RELPATH}: {text}", file=sys.stderr)
     failed = [r for r in rows if r.failure]
     for r in failed:
         print(f"{REPORTS_RELPATH}/{r.name}: not derived - {r.failure}", file=sys.stderr)
@@ -1564,7 +1610,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--index takes no record, --output or --validate")
         try:
             root = args.root.resolve()
-        except RuntimeError as exc:
+        except (OSError, RuntimeError) as exc:
             print(f"cannot resolve repository root {args.root}: {exc}", file=sys.stderr)
             return 2
         return index_main(root)

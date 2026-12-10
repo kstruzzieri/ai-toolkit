@@ -264,12 +264,81 @@ def test_a_symlinked_reports_directory_is_refused(tmp_path):
     assert not (tmp_path / INDEX).exists()
 
 
-def test_a_directory_named_like_a_record_is_flagged(tmp_path):
+def test_a_directory_named_like_a_record_is_flagged_before_open(tmp_path, monkeypatch):
+    rr = _load_module()
     reports = _checkout(tmp_path, records={"ok.txt": REVIEW})
     (reports / "dir.txt").mkdir()
+    opened = []
+    real_open = rr.os.open
 
-    assert _run(tmp_path).returncode == 2
+    def spy_open(path, *args, **kwargs):
+        opened.append(path)
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(rr.os, "open", spy_open)
+    monkeypatch.setattr(rr.os, "supports_dir_fd", {*rr.os.supports_dir_fd, spy_open})
+    assert rr.main(["--index", "--root", str(tmp_path)]) == 2
+    assert "dir.txt" not in opened
     assert "not a regular file" in _rows(tmp_path)["dir.txt"]
+
+
+def test_an_open_oserror_reports_cause_on_stderr_and_flags_the_row(tmp_path, monkeypatch, capsys):
+    rr = _load_module()
+    _checkout(tmp_path, records={"locked.txt": REVIEW, "ok.txt": REVIEW})
+    real_open = rr.os.open
+
+    def deny_open(path, *args, **kwargs):
+        if path == "locked.txt":
+            raise PermissionError(13, "Permission denied", "locked.txt")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(rr.os, "open", deny_open)
+    monkeypatch.setattr(rr.os, "supports_dir_fd", {*rr.os.supports_dir_fd, deny_open})
+    assert rr.main(["--index", "--root", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "docs/ai/state/reports/locked.txt:" in err
+    assert "Permission denied" in err
+    rows = _rows(tmp_path)
+    assert "NOT DERIVED" in rows["locked.txt"]
+    assert "v-APPROVE" in rows["ok.txt"]
+
+
+def test_a_read_oserror_flags_only_that_row_and_keeps_the_page(tmp_path, monkeypatch, capsys):
+    rr = _load_module()
+    _checkout(tmp_path, records={"a-bad.txt": REVIEW, "b-ok.txt": REVIEW})
+    real_fdopen = rr.os.fdopen
+    failed_once = False
+
+    def failing_fdopen(fd, mode="r", *args, **kwargs):
+        nonlocal failed_once
+        handle = real_fdopen(fd, mode, *args, **kwargs)
+        if mode == "rb" and not failed_once:
+            failed_once = True
+
+            class _Broken:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *exc):
+                    handle.close()
+
+                def fileno(self):
+                    return handle.fileno()
+
+                def read(self):
+                    raise OSError(5, "Input/output error")
+
+            return _Broken()
+        return handle
+
+    monkeypatch.setattr(rr.os, "fdopen", failing_fdopen)
+    assert rr.main(["--index", "--root", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "docs/ai/state/reports/a-bad.txt:" in err
+    assert "Input/output error" in err
+    rows = _rows(tmp_path)
+    assert "unreadable" in rows["a-bad.txt"]
+    assert "v-APPROVE" in rows["b-ok.txt"]
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs mkfifo")
@@ -357,11 +426,30 @@ def test_the_checkout_sensitivity_gate_is_applied_to_every_row(tmp_path):
     (tmp_path / "docs/ai/PROJECT-CONTEXT.md").write_text(
         "## 7. Data sensitivity\n\n> **Fill in:** what data is sensitive?\n", encoding="utf-8")
 
-    assert _run(tmp_path).returncode == 0
+    result = _run(tmp_path)
+    assert result.returncode == 0
     row = _rows(tmp_path)["r.txt"]
     assert "v-NEEDS_HUMAN_REVIEW" in row
     assert "1 missing context" in row
     assert "answer it in either file" in (tmp_path / INDEX).read_text(encoding="utf-8")
+    assert "answer it in either file" in result.stderr
+
+
+def test_sensitivity_gap_rejects_unknown_state():
+    rr = _load_module()
+    with pytest.raises(ValueError, match="unknown sensitivity state"):
+        rr.sensitivity_gap("bogus")
+
+
+def test_an_unrecognised_stated_verdict_is_not_echoed(tmp_path):
+    hostile = REVIEW.replace("ai_stated_verdict: APPROVE",
+                             "ai_stated_verdict: <script>SECRET-VERDICT</script>")
+    _checkout(tmp_path, records={"r.txt": hostile})
+
+    assert _run(tmp_path).returncode == 0
+    html = (tmp_path / INDEX).read_text(encoding="utf-8")
+    assert "SECRET-VERDICT" not in html
+    assert "AI stated an unrecognised verdict" in _rows(tmp_path)["r.txt"]
 
 
 def test_reviewer_independence_is_marked(tmp_path):
@@ -483,6 +571,33 @@ def test_a_symlink_at_the_index_path_is_not_written_through(tmp_path):
 
     assert _run(tmp_path).returncode == 2
     assert not target.exists()
+
+
+def test_a_symlinked_state_dir_is_refused_without_discarding_its_target(tmp_path):
+    _checkout(tmp_path, records={"ok.txt": REVIEW})
+    state_dir = tmp_path / "docs" / "ai" / "state"
+    outside = tmp_path / "outside-state"
+    outside.mkdir()
+    decoy = outside / "reports-index.html"
+    decoy.write_text("<!-- generated by render_report.py -->\nkeep me\n", encoding="utf-8")
+    (state_dir / "reports" / "ok.txt").unlink()
+    (state_dir / "reports").rmdir()
+    state_dir.rmdir()
+    state_dir.symlink_to(outside)
+
+    assert _run(tmp_path).returncode == 2
+    assert decoy.read_text(encoding="utf-8") == "<!-- generated by render_report.py -->\nkeep me\n"
+
+
+def test_an_oserror_resolving_root_in_index_mode_exits_2(tmp_path, monkeypatch, capsys):
+    rr = _load_module()
+
+    def boom(self):
+        raise OSError(2, "No such file or directory")
+
+    monkeypatch.setattr(rr.Path, "resolve", boom)
+    assert rr.main(["--index", "--root", str(tmp_path)]) == 2
+    assert "cannot resolve repository root" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("extra", [["r.txt"], ["--validate"], ["--output", "x.html"]])
