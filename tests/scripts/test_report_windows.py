@@ -70,3 +70,19 @@ def test_native_windows_refuses_and_names_the_platform(tmp_path):
     assert "answer it in either file" not in result.stderr
     assert html.count("cannot open files without following symlinks") == 2  # gap, screenshot
     assert "data:image/png" not in html
+
+
+def test_native_windows_index_refuses_and_names_the_platform(tmp_path):
+    (tmp_path / "docs" / "ai" / "state" / "reports").mkdir(parents=True)
+    (tmp_path / "docs" / "ai" / "ai-kit.yaml").write_text("sensitive_paths: []\n")
+    (tmp_path / "docs" / "ai" / "PROJECT-CONTEXT.md").write_text(
+        "## 7. Data sensitivity\n\nNone. This project holds no regulated data.\n")
+    (tmp_path / "docs" / "ai" / "state" / "reports" / "r.txt").write_text(RECORD)
+
+    result = subprocess.run([sys.executable, str(TOOL), "--index", "--root", str(tmp_path)],
+                            capture_output=True, text=True, check=False)
+
+    assert result.returncode == 2
+    assert "cannot open files without following symlinks" in result.stderr
+    assert "WSL" in result.stderr
+    assert not (tmp_path / "docs" / "ai" / "state" / "reports-index.html").exists()

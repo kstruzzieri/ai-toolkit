@@ -10,7 +10,8 @@ For example, “Saving a report record is allowed” means write the `.txt` file
 it before the final reply. Without authorization, keep the record in chat.
 
 `tools/render_report.py` renders a record as HTML. The renderer decides the verdict; your
-stated verdict is recorded and compared, never accepted.
+stated verdict is recorded and compared, never accepted. `tools/render_report.py --index
+--root .` lists every saved record with its re-derived verdict.
 
 ## Grammar
 

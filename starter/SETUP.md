@@ -411,6 +411,21 @@ still writes the HTML), `2` the record or tool failed (malformed record, unreada
 manifest, unsafe output path, write error, wrong arguments, or Python older than 3.11).
 An unexpected error exits 1 with a Python traceback on stderr, so treat only `0` as approved.
 
+To list every saved record on one page:
+
+```bash
+python3 tools/render_report.py --index --root .
+```
+
+This rescans `docs/ai/state/reports/*.txt` on every run and rewrites
+`docs/ai/state/reports-index.html`; there is no cache to go stale. Each row shows the file
+name, the workflow, the verdict re-derived exactly as `--validate` would, and marks that
+explain it, such as `1 High` or `1 blocking unknown`. Titles, locations and excerpts are
+left out. A file that is a symlink, is not a regular file, matches `sensitive_paths` or
+does not parse is listed as `NOT DERIVED`, its reason is printed on stderr, and the run exits
+`2`. Otherwise it exits `0`, whatever the verdicts are: the index lists records, and each
+record's own `--validate` is what gates CI.
+
 ## Optional: pull request template
 
 The overlay ships an example pull request template, `docs/ai/pr-template.md`, with a

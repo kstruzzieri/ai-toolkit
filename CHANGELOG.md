@@ -9,6 +9,14 @@ what may change only in a major version.
 
 ### Added
 
+- `tools/render_report.py --index --root .` lists every saved record in
+  `docs/ai/state/reports-index.html`. It rescans `docs/ai/state/reports/*.txt` on every run
+  and keeps no manifest, so the page cannot go stale. Each row shows the file name, the
+  workflow, the verdict re-derived exactly as `--validate` derives it, and marks such as
+  `1 High` or `1 blocking unknown`; no titles, locations or excerpts. Symlinks, non-regular
+  files, records under `sensitive_paths` and records that do not parse are listed as
+  `NOT DERIVED`, and the run exits 2. Zero JavaScript, every value escaped, written
+  atomically. Cross-report trend stays deferred (#2).
 - Report records take an optional `author:` header line naming who wrote the reviewed change.
   When it is absent or names the reviewing assistant, `tools/render_report.py` prints a notice
   beside the verdict, on the page and on stderr, that reviewer independence is not
