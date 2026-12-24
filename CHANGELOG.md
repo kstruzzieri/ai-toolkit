@@ -5,7 +5,7 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## v1.4.0 — 2026-12-23
+## v1.4.0 — 2026-12-24
 
 Plan records and a reports index. `/ai-plan-feature` now ends with a report record that needs
 human review while any Unknown is blocking, and one command lists every saved record with its
@@ -77,9 +77,9 @@ Regenerate context adapters afterwards. Nothing in this release is breaking.
   and validated its report. Copilot in VS Code first produced a valid record in chat and
   skipped the save and validation, so the debug instructions now say to do both when the user
   explicitly permits saving the report. With the revised instructions, Copilot and Claude Code
-  on `claude-sonnet-5-5` each saved and validated their report before replying. In every one of
-  these harnesses the new test failed before the fix and passed after it, and the record
-  derived `APPROVE`.
+  on `claude-sonnet-5-5` each saved and validated their report before replying. In all three
+  harnesses the new test failed before the fix and passed after it, and the record derived
+  `APPROVE`.
 - `ai-review`'s Pass 2 tries to break the change, not only re-check Pass 1's findings. It
   names up to three inputs, callers or states most likely to make the change fail, traces
   each one, and reports it as HELD, citing the line that handles it, or BROKE, as a finding.
@@ -98,6 +98,9 @@ Regenerate context adapters afterwards. Nothing in this release is breaking.
 - Claude Code's live `ai-debug` and `ai-plan-feature` runs used `claude-sonnet-5-5`. Its default
   model at the time, `claude-opus-5-5`, declined the debug fixture before any tool call, and
   `ai-plan-feature` was not tried on it.
+- `/ai-plan-feature` can stop without a plan or report when the request does not say who will
+  use the new feature. In one live run, Copilot Chat in VS Code paused to ask, the question was
+  skipped, and nothing was saved. Name the caller in the request to avoid it (#85).
 - `tools/render_report.py --index` exits 2 without writing a page when `docs/ai/state/reports/`
   does not exist yet, and on native Windows Python, where it points to WSL or a dev container.
 
