@@ -5,7 +5,14 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## Unreleased
+## v1.4.0 — 2026-12-24
+
+Plan records and a reports index. `/ai-plan-feature` now ends with a report record that needs
+human review while any Unknown is blocking, and one command lists every saved record with its
+verdict derived again. Reviews say when the reviewer may also be the author, check a change
+against its work file, and try to break it. An upgrade from v1.3.1 replaces untouched copies of
+13 installed files, and an edited copy gets the new version as a `.kit-new` file to merge.
+Regenerate context adapters afterwards. Nothing in this release is breaking.
 
 ### Added
 
@@ -65,12 +72,14 @@ what may change only in a major version.
 
 ### Changes
 
-- Live `ai-debug` runs on the empty-average fixture covered Codex CLI and Copilot in
-  VS Code, with an additional Golem run (#65). Codex saved and validated its report.
-  Copilot produced a valid record in chat and skipped the save and validation. The debug
-  instructions now say to do both when the user explicitly permits saving the report.
-  Claude Code's default model declined the task before producing a record.
-
+- `ai-debug` records were run live in all three harnesses on the empty-average fixture, with an
+  additional Golem run (#65). This closes the known limit listed for v1.3.0. Codex CLI saved
+  and validated its report. Copilot in VS Code first produced a valid record in chat and
+  skipped the save and validation, so the debug instructions now say to do both when the user
+  explicitly permits saving the report. With the revised instructions, Copilot and Claude Code
+  on `claude-sonnet-5-5` each saved and validated their report before replying. In all three
+  harnesses the new test failed before the fix and passed after it, and the record derived
+  `APPROVE`.
 - `ai-review`'s Pass 2 tries to break the change, not only re-check Pass 1's findings. It
   names up to three inputs, callers or states most likely to make the change fail, traces
   each one, and reports it as HELD, citing the line that handles it, or BROKE, as a finding.
@@ -83,6 +92,17 @@ what may change only in a major version.
   records. An upgrade replaces untouched copies of the review guides and rubric; an
   edited copy gets the new version as a `.kit-new` file to merge. Regenerate context
   adapters to pick up the one-line change in their review block.
+
+### Known limits
+
+- Claude Code's live `ai-debug` and `ai-plan-feature` runs used `claude-sonnet-5-5`. Its default
+  model at the time, `claude-opus-5-5`, declined the debug fixture before any tool call, and
+  `ai-plan-feature` was not tried on it.
+- `/ai-plan-feature` can stop without a plan or report when the request does not say who will
+  use the new feature. In one live run, Copilot Chat in VS Code paused to ask, the question was
+  skipped, and nothing was saved. Name the caller in the request to avoid it (#85).
+- `tools/render_report.py --index` exits 2 without writing a page when `docs/ai/state/reports/`
+  does not exist yet, and on native Windows Python, where it points to WSL or a dev container.
 
 ## v1.3.1 — 2026-11-28
 
