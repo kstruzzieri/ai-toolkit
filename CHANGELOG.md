@@ -5,7 +5,14 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## Unreleased
+## v1.4.1 — 2026-12-25
+
+Two wording fixes to the plan and report instructions. A plan now finishes when the request does
+not say who will use the feature, and a report record's command lines are commands a reader can
+run. An upgrade from v1.4.0 replaces untouched copies of five installed files: the plan and debug
+packs, the cheatsheet, the review guide and the format guide. An edited copy gets the new version
+as a `.kit-new` file to merge. Nothing in this release is breaking. The other v1.4.0 known limits
+still apply.
 
 ### Changes
 
@@ -15,15 +22,20 @@ what may change only in a major version.
   entry point the request asks for now stays a step, with the missing consumer listed as an
   Unknown; `Deferred:` is for entry points nobody asked for. A test does not count as a
   consumer, and a run lists what is missing instead of stopping to ask. This addresses the
-  v1.4.0 known limit (#85).
+  v1.4.0 known limit (#85). In live command-line runs the requested entry point stayed a
+  step with the missing consumer as an Unknown: Claude Code on `claude-sonnet-5-6`, Codex CLI
+  and Copilot CLI. Those runs cannot ask a question, so they do not show that the stop is
+  gone. One run in Copilot Chat in VS Code, where the stop was seen, finished and saved its
+  record with the missing consumer as an Unknown. The fix is an instruction, so a run can
+  still stop.
 - A `- command:` line under a report record's `## Verification` holds exactly one command a
   reader can copy and run, and nothing else. Assistants had put descriptions of searches and
   results there, which read as checks that ran. The format guide and the review, debug and
   plan instructions all say so. The renderer does not enforce it, so existing records parse
   and derive as before (#86).
-
-An upgrade replaces untouched copies of the plan and debug packs, the cheatsheet, the review
-guide and the format guide; an edited copy gets the new version as a `.kit-new` file to merge.
+- The macOS CI job, started by hand before a release, gets 30 minutes, up from 10. Both runs
+  for v1.4.0 were cut off at 10 with no test failed; the hosted Mac ran the tests at about
+  half the Linux job's speed (#89).
 
 ## v1.4.0 — 2026-12-24
 
