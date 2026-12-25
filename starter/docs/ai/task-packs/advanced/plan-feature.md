@@ -86,7 +86,7 @@ If the AI produces a vague step (e.g., "implement the feature logic"), ask it to
 
 ## Verification steps
 
-1. Read the plan against the feature description. Confirm every requirement in the description is addressed by at least one step or named on the `Deferred:` line. If a requirement is missing, return to the AI with the gap identified.
+1. Read the plan against the feature description. Confirm every requirement in the description is addressed by at least one step. If a requirement is missing, return to the AI with the gap identified.
 2. Walk the Dependencies section and confirm the ordering is feasible given your actual codebase state. If a dependency is wrong, note it and re-run the prompt with the correction.
 3. Pick one changed interface and search the repository for its callers yourself. If your count differs from the one under Blast radius, the caller search was incomplete; return the plan to the AI.
 4. Confirm that every step flagged in Human sign-off required has been reviewed by a qualified human reviewer before that step is scheduled for execution.

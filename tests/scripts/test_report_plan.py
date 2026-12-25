@@ -127,10 +127,12 @@ def test_a_feature_that_names_no_consumer_still_gets_a_plan():
             "A test is not a consumer.",
             "rather than assuming or stopping to ask",
             "Every run ends with a plan.",
+            "Confirm every requirement in the description is addressed by at least one step.",
             "Finish every plan with its **report record**",
         ]:
             assert phrase in section, phrase
         assert "clarify it before running this pack" not in section
+        assert "or named on the `Deferred:` line" not in section
 
 
 # --- parse --------------------------------------------------------------------
