@@ -5,7 +5,14 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
-## Unreleased
+## v1.4.1 — 2026-12-25
+
+Two wording fixes to the plan and report instructions. A plan now finishes when the request does
+not say who will use the feature, and a report record's command lines are commands a reader can
+run. An upgrade from v1.4.0 replaces untouched copies of five installed files: the plan and debug
+packs, the cheatsheet, the review guide and the format guide. An edited copy gets the new version
+as a `.kit-new` file to merge. Nothing in this release is breaking. The other v1.4.0 known limits
+still apply.
 
 ### Changes
 
@@ -21,9 +28,6 @@ what may change only in a major version.
   results there, which read as checks that ran. The format guide and the review, debug and
   plan instructions all say so. The renderer does not enforce it, so existing records parse
   and derive as before (#86).
-
-An upgrade replaces untouched copies of the plan and debug packs, the cheatsheet, the review
-guide and the format guide; an edited copy gets the new version as a `.kit-new` file to merge.
 
 ## v1.4.0 — 2026-12-24
 
