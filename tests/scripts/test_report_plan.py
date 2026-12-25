@@ -113,6 +113,26 @@ def test_plan_final_reply_contract_is_visible_in_the_pack_and_guide():
         assert "quote the renderer's derived verdict and exit status in the final reply" in section
 
 
+def test_a_feature_that_names_no_consumer_still_gets_a_plan():
+    """The pack sent every entry point without a named consumer to `Deferred:`, including
+    the one the person asked for, and told the reader to clarify a vague description first.
+    A live VS Code run stopped to ask for the consumer and ended with no plan or record."""
+    packs = [s for s in _plan_sections() if "You are creating an implementation plan" in s]
+    assert len(packs) == 2  # the pack and its copy in PACKS.md
+    for section in packs:
+        for phrase in [
+            "An entry point the feature description asks for stays a step when no consumer is "
+            "named: list the missing consumer as an Unknown.",
+            "Any other entry point without a named consumer is not a step",
+            "A test is not a consumer.",
+            "rather than assuming or stopping to ask",
+            "Every run ends with a plan.",
+            "Finish every plan with its **report record**",
+        ]:
+            assert phrase in section, phrase
+        assert "clarify it before running this pack" not in section
+
+
 # --- parse --------------------------------------------------------------------
 
 

@@ -28,8 +28,11 @@ stated verdict is recorded and compared, never accepted. `tools/render_report.py
 - A continuation line is indented two spaces and joins to the key above it.
 - No section may be omitted. If there are no findings, `## Findings` must contain exactly
   the line `findings: none`. An empty Findings section is an error, not an approval.
-- `## Verification` entries use `- human: ...` or `- command: ...`. Distinguish a check
-  actually run from a check someone still needs to perform.
+- `## Verification` entries use `- human: ...` or `- command: ...`. A `- command:` line under
+  `## Verification` holds exactly one command a reader can copy and run, and nothing else.
+  It does not say whether the command was run. Put a search you made or a result you saw
+  with the finding, hypothesis or plan step it supports, never on that line. A check that
+  is not a single command is a `- human:` line.
 - When there is nothing to list in `## Escalation` or `## Next`, keep the heading and
   leave its body empty. Do not invent `none`, `- none` or unbulleted prose as empty syntax.
 - `## Context` accepts only `loaded:` and `missing:`. An unreviewed sensitivity baseline
@@ -263,6 +266,9 @@ and High or Critical findings still take precedence, as in a review. The rendere
 run your test: `command-observed` is your report of a run, so write it only for a run that
 happened, and leave the other `unresolved`.
 
+A `- command:` line under `## Verification` holds exactly one command a reader can copy
+and run, and nothing else.
+
 ```text
 # Report: Discount skipped at a quantity of exactly 10
 
@@ -341,8 +347,10 @@ Any other mark, such as `- Blocking:`, `- non_blocking:` or `- open:`, is an err
 A context gap belongs in `## Context`, never also in `## Unknowns`, as the plan keeps it to
 the `Context gaps:` line. Only information that prevented planning a step is a `missing:`
 line, and it derives `NEEDS_HUMAN_REVIEW`. An unfilled template section is not by itself
-missing context: note it on that file's `loaded:` line. Each item under the plan's Human sign-off required goes under
-`## Escalation` as an `- asserted:` line.
+missing context: note it on that file's `loaded:` line. Each item under the plan's Human
+sign-off required goes under `## Escalation` as an `- asserted:` line. A `- command:` line
+under `## Verification` holds exactly one command a reader can copy and run, and nothing
+else.
 
 The renderer derives `NEEDS_HUMAN_REVIEW` when any Unknown is `blocking`, and names each
 one on stderr and in the HTML view. Non-blocking Unknowns never change the verdict. Missing

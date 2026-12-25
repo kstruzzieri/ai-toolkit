@@ -212,6 +212,8 @@ A work file read as the specification is a `loaded:` line, such as
 stay in the chat review; in the record, report the in-scope coverage gaps from dimension 6 as findings.
 Pass 2's break attempts stay in the chat review too; in the record, a BROKE attempt is its finding.
 This also applies to Verification: omit HELD outcomes there, including paraphrases.
+A `- command:` line under `## Verification` holds exactly one command a reader can copy
+and run, and nothing else. A result you saw belongs in the finding it supports.
 
 Name who wrote the change in an `author:` header line, in the same shape as `assistant:`.
 When this session wrote it, `author:` equals `assistant:`. Leave it out when nobody says who

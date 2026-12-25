@@ -8,7 +8,7 @@ Do not skip this pack for features that touch more than one module or that chang
 
 ## Inputs
 
-- **Feature description**: a clear, scoped statement of what the feature must do and what it must not do. One paragraph maximum. If the description is vague, clarify it before running this pack.
+- **Feature description**: a clear, scoped statement of what the feature must do and what it must not do. One paragraph maximum. The person writing it settles anything vague beforehand; once the run starts, whatever is still unclear is listed as an Unknown.
 - **Entry point**: the part of the codebase where the change begins — the relevant module, service, or file.
 - **Deadline or sequencing constraint**: whether there is a hard ship date or a dependency that fixes ordering (e.g., "backend must land before frontend").
 
@@ -45,7 +45,7 @@ If section 7 of `PROJECT-CONTEXT.md`, or the guidance used in its place, holds `
 
 Then use the following structure:
 
-1. Steps: a numbered list of implementation steps in the order they must be executed. Each step must name the file(s) it touches and state the specific change in one sentence. No step may be "write the feature" — break it down until each step is a single, verifiable unit of work. Every new API, endpoint, command, or other entry point must name its consumer: a step in this plan, an existing caller, or a client named in the feature description or sequencing constraint. One without a named consumer is not a step: list it on a single `Deferred:` line after the steps.
+1. Steps: a numbered list of implementation steps in the order they must be executed. Each step must name the file(s) it touches and state the specific change in one sentence. No step may be "write the feature" — break it down until each step is a single, verifiable unit of work. Every new API, endpoint, command, or other entry point must name its consumer: a step in this plan, an existing caller, or a client named in the feature description or sequencing constraint. A test is not a consumer. An entry point the feature description asks for stays a step when no consumer is named: list the missing consumer as an Unknown. Any other entry point without a named consumer is not a step: list it on a single `Deferred:` line after the steps.
 
 2. Interfaces: for each interface the plan adds or changes, give its signature, the errors it raises, and any configuration keys with their defaults — no implementation bodies. State each behavioral decision (ownership, lifetime, cancellation, error handling) as a short line under the signature it governs, not as free-standing prose. Omit this section if no interface changes.
 
@@ -64,14 +64,14 @@ Then use the following structure:
 
 7. Human sign-off required: list any step that has a Blast radius, Data, or Irreversibility risk. These steps must be reviewed by a human before execution, even if the AI considers the plan sound.
 
-Cite every claim about existing code behavior with its file path and line number; a claim you cannot cite is an Unknown. Do not include implementation code: the signatures under Interfaces are the only code allowed. Do not suggest tooling, libraries, or architectural changes beyond what the feature description requires. If a step cannot be planned without information that is not in the provided context, list it as a blocking Unknown rather than assuming.
+Cite every claim about existing code behavior with its file path and line number; a claim you cannot cite is an Unknown. Do not include implementation code: the signatures under Interfaces are the only code allowed. Do not suggest tooling, libraries, or architectural changes beyond what the feature description requires. If a step cannot be planned without information that is not in the provided context, list it as a blocking Unknown rather than assuming or stopping to ask. Every run ends with a plan.
 ```
 
 ---
 
 ## Expected output
 
-A structured plan that opens with a one-line `Context gaps:` statement, followed by labeled sections: Steps (then a `Deferred:` line when an entry point has no named consumer), Interfaces (when an interface is added or changed), Risks, Dependencies, Tests, Deliverables, and Human sign-off required.
+A structured plan that opens with a one-line `Context gaps:` statement, followed by labeled sections: Steps (then a `Deferred:` line when the plan leaves out an entry point nobody asked for or uses), Interfaces (when an interface is added or changed), Risks, Dependencies, Tests, Deliverables, and Human sign-off required.
 
 - Steps are specific enough that any developer on the team could execute each one without asking for clarification.
 - Risks are assigned per step, not as a general list at the end. Blast radius lists the callers or readers and tests of every changed interface or shared state, with counts, and every Unknown is marked blocking or non-blocking.
@@ -129,6 +129,9 @@ a blocking one non-blocking to obtain approval. Any blocking Unknown derives
 `unknowns: none`. A context gap stays in `## Context` and is not repeated as an Unknown.
 Each item under Human sign-off required becomes an `- asserted:` line under
 `## Escalation`; it does not change the derived verdict, and `APPROVE` does not clear it.
+
+A `- command:` line under `## Verification` holds exactly one command a reader can copy
+and run, and nothing else. A search you ran belongs with the plan step it supports.
 
 Information that prevented planning a step goes in `## Context` as a `missing:` line, as it
 does for a review, and derives `NEEDS_HUMAN_REVIEW`. An unfilled template section is not by
