@@ -5,6 +5,26 @@ any contract (report grammar, overlay layout, manifest format), and breaking cha
 were called out explicitly. From 1.0, `README.md` (Versioning and compatibility) lists
 what may change only in a major version.
 
+## Unreleased
+
+### Changes
+
+- `/ai-plan-feature` no longer stops when a request does not say who will use the feature.
+  The plan pack sent every new entry point without a named consumer to the `Deferred:` line,
+  the requested one included, and told the reader to clarify a vague description first. An
+  entry point the request asks for now stays a step, with the missing consumer listed as an
+  Unknown; `Deferred:` is for entry points nobody asked for. A test does not count as a
+  consumer, and a run lists what is missing instead of stopping to ask. This addresses the
+  v1.4.0 known limit (#85).
+- A `- command:` line under a report record's `## Verification` holds exactly one command a
+  reader can copy and run, and nothing else. Assistants had put descriptions of searches and
+  results there, which read as checks that ran. The format guide and the review, debug and
+  plan instructions all say so. The renderer does not enforce it, so existing records parse
+  and derive as before (#86).
+
+An upgrade replaces untouched copies of the plan and debug packs, the cheatsheet, the review
+guide and the format guide; an edited copy gets the new version as a `.kit-new` file to merge.
+
 ## v1.4.0 — 2026-12-24
 
 Plan records and a reports index. `/ai-plan-feature` now ends with a report record that needs

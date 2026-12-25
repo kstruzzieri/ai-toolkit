@@ -96,3 +96,22 @@ def test_the_plan_pack_documents_its_record():
         "Do not remove real findings or blocking gaps",
     ]:
         assert phrase in text, phrase
+
+
+def test_every_record_workflow_says_what_a_command_line_holds():
+    """In live plan runs `- command:` held prose about searches and results, which reads as
+    a check that ran and cannot be copied and run. Runs often read only their own section
+    of the guide, so each place a record workflow reads states the rule."""
+    rule = ("A `- command:` line under `## Verification` holds exactly one command a reader "
+            "can copy and run, and nothing else.")
+    guide = (REPO_ROOT / "starter" / "docs" / "ai" / "report-format.md").read_text(encoding="utf-8")
+    places = {
+        "guide, Grammar": guide.split("## Grammar", 1)[1].split("\n## ", 1)[0],
+        "guide, Debug records": guide.split("## Debug records", 1)[1].split("```text", 1)[0],
+        "guide, Plan records": guide.split("## Plan records", 1)[1].split("```text", 1)[0],
+        "review": PILOT.read_text(encoding="utf-8").split("## Report record", 1)[1],
+        "debug pack": DEBUG_PACK.read_text(encoding="utf-8").split("## Report record", 1)[1],
+        "plan pack": PLAN_PACK.read_text(encoding="utf-8").split("## Report record", 1)[1],
+    }
+    for name, text in places.items():
+        assert rule in " ".join(text.split()), name

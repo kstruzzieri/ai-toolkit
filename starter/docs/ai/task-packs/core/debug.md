@@ -110,6 +110,9 @@ it with the fix and saw it pass. Otherwise write `unresolved`. If a run showed t
 result, write `unresolved` and say what it showed in a `- human:` verification line.
 Verification step 3 is the check this records; do not claim a run that did not happen.
 
+A `- command:` line under `## Verification` holds exactly one command a reader can copy
+and run, and nothing else.
+
 Information that prevented a check goes in `## Context` as a `missing:` line, as it does
 for a review. Data sensitivity is declared under the same rules as
 `docs/ai/review/core-review.md`, Report record.
